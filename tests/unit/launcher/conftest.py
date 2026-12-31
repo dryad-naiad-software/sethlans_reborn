@@ -30,7 +30,7 @@ import pytest
 
 from launcher import children_record
 from launcher import running_children as rc
-from launcher import supervision
+from launcher import supervision, web_shutdown
 from tests.unit.launcher._loop_fakes import FakeProc
 
 
@@ -43,9 +43,11 @@ def _reset_supervision_state():
     after-clear protects subsequent tests from this test.
     """
     supervision._reset_quit_requested_for_tests()
+    web_shutdown.reset_for_tests()
     supervision.get_shutdown_event().clear()
     yield
     supervision._reset_quit_requested_for_tests()
+    web_shutdown.reset_for_tests()
     supervision.get_shutdown_event().clear()
 
 

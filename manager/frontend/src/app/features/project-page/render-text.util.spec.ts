@@ -2,13 +2,15 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { TestBed } from '@angular/core/testing';
+import { Job } from '../../core/services/job.service';
 import { howText, spokenText } from '../../shared/project-card/project-card.util';
 import { version } from '../projects/sequence.fixtures';
 import { job, render } from './project-page.fixtures';
 import { formatTime } from './part-text.util';
 import { formatOf } from './picture-dialog.component';
 import { prefillOf } from './render-again.util';
-import { settingsOf } from './render-settings.component';
+import { RenderSettingsComponent, settingsOf } from './render-settings.component';
 import { aboutText, actionText, besideText, factsOf, headline, splitActions } from './render-text.util';
 import { BlenderRecord } from './top-render.data';
 
@@ -99,6 +101,36 @@ describe('The words of a part, a picture and the settings (#869)', () => {
       Tiles: '2 x 2 for each frame', Blender: '4.5.3',
     }));
     expect(settingsOf(tiled).find(fact => fact.label === 'Samples')?.value).toBe('as in the scene');
+  });
+
+  const NO_MACHINE = { assigned_worker_name: null, assigned_worker_hostname: null };
+  const machines: [string, Partial<Job>, string | undefined][] = [
+    ['the card', { rendered_on: 'Radeon RX 7900 XT' }, 'Workstation 1, Radeon RX 7900 XT'],
+    ['that the card was not recorded', { rendered_on_unknown: 'not_recorded' }, 'Workstation 1, card not recorded'],
+    ['that the card is not known', { rendered_on_unknown: 'not_known' }, 'Workstation 1, card not known'],
+    ['only the machine before it starts', {}, 'Workstation 1'],
+    ['that the machine was removed', { ...NO_MACHINE, rendered_on: 'Radeon RX 7900 XT' }, 'removed machine, Radeon RX 7900 XT'],
+    ['nothing of a removed machine without a card', { ...NO_MACHINE, rendered_on_unknown: 'not_recorded' }, undefined],
+    ['nothing to a person', NO_MACHINE, undefined],
+  ];
+  for (const [what, patch, expected] of machines) {
+    it(`#881: a single image says ${what}`, () => {
+      expect(settingsOf(job(patch)).find(fact => fact.label === 'Machine')?.value).toBe(expected);
+    });
+  }
+
+  it('#881: says why the card of an Eevee or Workbench image is not known, and only there', () => {
+    const note = (patch: Partial<Job>): string => {
+      const fixture = TestBed.createComponent(RenderSettingsComponent);
+      fixture.componentRef.setInput('record', job(patch));
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.card-note')?.textContent ?? '';
+    };
+    for (const render_engine of ['BLENDER_EEVEE_NEXT', 'WORKBENCH']) {
+      expect(note({ render_engine, rendered_on_unknown: 'not_known' })).toBe('Eevee and Workbench may use any card of the machine.');
+    }
+    expect(note({ rendered_on_unknown: 'not_known' })).toBe('');
+    expect(note({ render_engine: 'WORKBENCH', rendered_on_unknown: 'not_recorded' })).toBe('');
   });
 
   it('#437: a new render with the same settings starts from all of them, the Cycles feature set included', () => {

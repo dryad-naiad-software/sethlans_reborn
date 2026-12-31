@@ -87,7 +87,7 @@ def target_for(decision: rp.Decision, now: float, why: str, component: str) -> T
         return Target(PAUSED, reason=rp.paused_reason(component))
     if decision.kind == rp.NOT_RESTARTABLE:
         return Target(NOT_RESTARTABLE, reason=why)
-    return Target(STOPPED, reason=why)
+    return Target(STOPPED, reason=None if decision.kind == rp.SHUT_DOWN else why)
 
 
 class Components:

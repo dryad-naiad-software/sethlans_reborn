@@ -14,6 +14,9 @@ import { components } from '../api-types';
 
 type JobApi = components['schemas']['Job'];
 
+/** Why nothing says which card a started job ran on. */
+export type RenderedOnUnknown = 'not_known' | 'not_recorded';
+
 export interface EffectiveBlenderVersion {
   series: string;
   resolved_version: string;
@@ -35,6 +38,10 @@ export interface Job {
   assigned_worker: number | null;
   assigned_worker_hostname: string | null;
   assigned_worker_name: string | null;
+  /** The card or cards of its last try, "2 x Radeon RX 7900 XT", or "Processor"; null for people who are not admins. */
+  rendered_on: string | null;
+  /** Set where a job that has started has no `rendered_on`. */
+  rendered_on_unknown: RenderedOnUnknown | null;
   animation: number | null;
   tiled_job: string | null;
   animation_frame: number | null;

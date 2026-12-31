@@ -11,6 +11,7 @@ from workers.models import (
 from workers.parent_dispatch import dispatch_animation, dispatch_for_job, dispatch_parents
 
 from .estimate_helpers import NOW, add_pieces, animation, done, rendering, tiled_job, waiting
+from .file_answers import close_file_answer
 from .render_action_helpers import listed
 from .requeue_tile_helpers import anim, finish_tiles, media_root
 from .test_project_cards import PROJECTS, put
@@ -71,7 +72,7 @@ def test_the_frames_so_far_and_no_video(admin_client, asset, no_builds):
     assert act(admin_client, row).status_code == 200
     download = admin_client.get(f'/api/animations/{row.pk}/download/')
     assert download.status_code == 200
-    download.close()
+    close_file_answer(download)
     card = admin_client.get(f'{PROJECTS}{asset.project_id}/').data['current_render']
     assert (card['state'], card['done'], card['total'], card['finished_at']) == ('canceled', 2, 4, '2026-01-02T12:00:00Z')
     shown = listed(admin_client, asset.project_id)

@@ -7,7 +7,7 @@
   }
   <!-- Not on a phone: there it is an entry of the menu. -->
   @if (!viewport.phone() && !none()) {
-    <button mat-raised-button color="primary" type="button" class="new-project" (click)="openCreateDialog()">New project</button>
+    <a mat-raised-button color="primary" class="new-project" routerLink="/projects/new">New project</a>
   }
 </div>
 
@@ -32,7 +32,9 @@
   } @else {
     <div class="empty-state">
       <p>No projects yet. A project holds a scene and its renders.</p>
-      <button mat-raised-button color="primary" type="button" class="first-project" (click)="openCreateDialog()">New project</button>
+      @if (!viewport.phone()) {
+        <a mat-raised-button color="primary" class="first-project" routerLink="/projects/new">New project</a>
+      }
     </div>
   }
 } @else if (!failed()) {

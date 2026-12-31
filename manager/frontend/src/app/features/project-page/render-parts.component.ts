@@ -13,7 +13,7 @@ import { ProjectRender, ProjectRendersService, RenderPiece, RenderPieces } from 
 import { stateText, stateTone } from '../../shared/project-card/project-card.util';
 import { JobErrorMessageComponent } from '../projects/job-error-message.component';
 import { askWhenMoved } from './ask-when-moved.util';
-import { formatTime } from './part-text.util';
+import { formatTime, machineText } from './part-text.util';
 import { PictureDialogComponent, PictureDialogData } from './picture-dialog.component';
 import { RenderActionsService } from './render-actions.service';
 import { rowFocusKeeper } from './row-focus.util';
@@ -51,13 +51,13 @@ const PAGE = 25;
             @for (part of rows(); track part.id) {
               <tr>
                 <th scope="row">{{ part.name }}</th>
-                <td>
+                <td class="how">
                   <span class="part-state" [style.color]="'var(--' + tone(part.state) + ')'">{{ text(part.state) }}</span>
                   @if (part.reason) { <app-job-error-message [message]="part.reason" /> }
                   @else if (part.attempt_note) { <div class="quiet">{{ part.attempt_note }}</div> }
                 </td>
-                @if (auth.isAdmin) { <td>{{ part.machine }}</td> }
-                <td>{{ time(part.render_time_seconds) }}</td>
+                @if (auth.isAdmin) { <td class="machine">{{ machine(part.machine, part.rendered_on) }}</td> }
+                <td class="time">{{ time(part.render_time_seconds) }}</td>
                 <td class="do">
                   @if (part.job !== null && part.actions.includes('retry')) {
                     <button mat-button type="button" class="again" [attr.aria-label]="'Try again: ' + part.name" (click)="retry(part)">Try again</button>
@@ -91,9 +91,17 @@ const PAGE = 25;
     [aria-disabled='true'] { opacity: .5; }
     @media (max-width: 599.98px) {
       thead { display: none; }
-      tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+      tr {
+        display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px;
+        padding: 4px 0; border-bottom: 1px solid var(--line);
+      }
       th, td { padding: 0; border: 0; }
-      .do { margin-left: auto; }
+      .how { display: contents; }
+      .machine, .time { grid-row: 2; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+      .time { grid-column: 1; }
+      .machine { grid-column: 2 / 4; }
+      .do { grid-area: 1 / 4 / 3; }
+      .how app-job-error-message, .how .quiet { grid-area: 3 / 1 / auto / -1; }
     }
   `],
 })
@@ -150,14 +158,15 @@ export class RenderPartsComponent {
   protected text = stateText;
   protected tone = stateTone;
   protected time = formatTime;
+  protected machine = machineText;
 
   protected go(step: number): void {
     const next = this.page() + step;
     if (next >= 0 && next < this.pages()) this.page.set(next);
   }
 
-  protected retry({ job, name }: RenderPiece): void {
-    const target = { kind: 'single' as const, id: String(job), name, state: 'failed' as const, priority: this.render().priority, actions: [] };
+  protected retry({ job, name, state }: RenderPiece): void {
+    const target = { kind: 'single' as const, id: String(job), name, state, priority: this.render().priority, actions: [] };
     this.actions.run('retry', target, this.projectId()).subscribe(() => {
       this.round++;
       this.changed.emit();

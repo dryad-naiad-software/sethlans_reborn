@@ -20,7 +20,7 @@ const FIELDS = ['username', 'password', 'email'];
   standalone: true,
   imports: [ReactiveFormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule, MatFormFieldModule, MatInputModule],
   template: `
-    <h2 mat-dialog-title>Create an account</h2>
+    <h2 mat-dialog-title>Add a person</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="fields">
         <mat-form-field>
@@ -45,8 +45,8 @@ const FIELDS = ['username', 'password', 'email'];
         @for (text of errors['email'] ?? []; track text) {
           <p class="error email-error">{{ text }}</p>
         }
-        <mat-checkbox formControlName="is_admin" class="admin-box">Administrator</mat-checkbox>
-        <mat-checkbox formControlName="may_send_unreal" class="unreal-box">May send Unreal work</mat-checkbox>
+        <mat-checkbox formControlName="is_admin" class="admin-box">Admin</mat-checkbox>
+        <mat-checkbox formControlName="may_send_unreal" class="unreal-box">May use Unreal</mat-checkbox>
         @if (message) {
           <p class="error form-error">{{ message }}</p>
         }
@@ -54,7 +54,7 @@ const FIELDS = ['username', 'password', 'email'];
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancel</button>
         <button mat-raised-button color="primary" type="submit" class="create-submit"
-                [disabled]="form.invalid || submitting">Create</button>
+                [disabled]="form.invalid || submitting">Add</button>
       </mat-dialog-actions>
     </form>
   `,

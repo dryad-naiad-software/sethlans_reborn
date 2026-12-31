@@ -2403,14 +2403,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Whether Sethlans can be shut down from the web app. */
+        get: operations["system_shutdown_retrieve"];
         put?: never;
         /**
-         * @description Trigger a graceful shutdown of the Django manager process.
+         * @description Stop Sethlans on the manager's computer until a person starts it again.
          *
-         *     Sends SIGINT to the current process after a short delay so the
-         *     HTTP response can be delivered to the client first.  This is
-         *     equivalent to the user pressing Ctrl+C in the terminal.
+         *     The answer comes first; then the manager stops in order. An installed
+         *     Sethlans stops this computer's worker as well, which hands its render
+         *     back. In Docker this is refused (409 ``runs_in_docker``).
          */
         post: operations["system_shutdown_create"];
         delete?: never;
@@ -3389,8 +3390,9 @@ export interface components {
          *     This serializer is used by the API for creating, viewing, and updating jobs.
          *     It includes read-only fields for human-readable status and worker hostname.
          *     Fields updated by the worker agent during its lifecycle (e.g., `assigned_worker`,
-         *     `started_at`, `completed_at`, `last_output`, `error_message`) are now
-         *     writable to allow status updates via PATCH requests.
+         *     `started_at`, `last_output`, `error_message`) are now
+         *     writable to allow status updates via PATCH requests. `completed_at` is noted by
+         *     the manager when the job finishes; a value that is sent is ignored.
          */
         Job: {
             readonly id: number;
@@ -3450,8 +3452,11 @@ export interface components {
             readonly submitted_at: string;
             /** Format: date-time */
             started_at?: string | null;
-            /** Format: date-time */
-            completed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the job finished, by the manager's clock; set by the manager.
+             */
+            readonly completed_at: string | null;
             blender_version?: number | null;
             readonly effective_blender_version: components["schemas"]["EffectiveBlenderVersion"] | null;
             render_engine?: components["schemas"]["RenderEngineEnum"];
@@ -4069,8 +4074,9 @@ export interface components {
          *     This serializer is used by the API for creating, viewing, and updating jobs.
          *     It includes read-only fields for human-readable status and worker hostname.
          *     Fields updated by the worker agent during its lifecycle (e.g., `assigned_worker`,
-         *     `started_at`, `completed_at`, `last_output`, `error_message`) are now
-         *     writable to allow status updates via PATCH requests.
+         *     `started_at`, `last_output`, `error_message`) are now
+         *     writable to allow status updates via PATCH requests. `completed_at` is noted by
+         *     the manager when the job finishes; a value that is sent is ignored.
          */
         PatchedJob: {
             readonly id?: number;
@@ -4130,8 +4136,11 @@ export interface components {
             readonly submitted_at?: string;
             /** Format: date-time */
             started_at?: string | null;
-            /** Format: date-time */
-            completed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the job finished, by the manager's clock; set by the manager.
+             */
+            readonly completed_at?: string | null;
             blender_version?: number | null;
             readonly effective_blender_version?: components["schemas"]["EffectiveBlenderVersion"] | null;
             render_engine?: components["schemas"]["RenderEngineEnum"];
@@ -5280,6 +5289,13 @@ export interface components {
             /** @description How many shots were stored. */
             shots: number;
         };
+        ShutdownInfo: {
+            /** @description False in Docker, where the container has to be stopped. */
+            available: boolean;
+        };
+        ShutdownStarted: {
+            status: string;
+        };
         /** @description Body of ``POST /api/auth/signup/``. */
         SignUpRequest: {
             username: string;
@@ -5987,6 +6003,13 @@ export interface components {
             estimated_percent: number | null;
             /** @description False for a memory test, a sound job or a shot discovery of an Unreal project. */
             is_render: boolean;
+            /** @description Which part of its render it is: 'Frame 12', 'Tile 1, 2' (row and column, counted from 0), 'Frame 12, tile 1, 2', or for a sequence the shot, 'first to last' when the piece covers several. 'Memory test', 'Sound' or 'Reading the shots' when it is no render; null for an image of its own. */
+            piece: string | null;
+            /**
+             * Format: uri
+             * @description Address of the newest finished picture of the same render; null when it has none.
+             */
+            thumbnail: string | null;
         };
         /**
          * @description * `PENDING` - Waiting for approval
@@ -10924,6 +10947,25 @@ export interface operations {
             };
         };
     };
+    system_shutdown_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShutdownInfo"];
+                };
+            };
+        };
+    };
     system_shutdown_create: {
         parameters: {
             query?: never;
@@ -10933,12 +10975,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ShutdownStarted"];
+                };
             };
         };
     };

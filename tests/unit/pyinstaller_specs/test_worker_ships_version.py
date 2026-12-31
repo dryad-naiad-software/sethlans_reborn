@@ -30,3 +30,12 @@ def test_worker_dockerfile_copies_version(flavour):
         pytest.skip("deploy/ is not in the Docker test image (#446)")
     text = (DOCKER_DIR / f"worker-{flavour}" / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY VERSION /app/VERSION" in text
+
+
+@pytest.mark.parametrize("flavour", ["cpu", "nvidia", "rocm"])
+def test_the_worker_page_files_are_in_the_bundle_and_the_images(flavour):
+    """#884: worker.spec takes the whole static folder (scripts, styles, fonts); the images take all of worker/."""
+    assert "'sethlans_worker_agent/web_ui/static'" in (SPEC_DIR / "worker.spec").read_text(encoding="utf-8")
+    if not DOCKER_DIR.is_dir():
+        pytest.skip("deploy/ is not in the Docker test image (#446)")
+    assert "COPY worker/ /app/" in (DOCKER_DIR / f"worker-{flavour}" / "Dockerfile").read_text(encoding="utf-8")

@@ -39,6 +39,10 @@ class TestLaunchDualListeners:
         """The fake servers are mocks; the real hook's self-test would
         refuse them (it is covered in test_waitress_body_limits)."""
         self.limit_bodies = mocker.patch.object(waitress_launcher, "limit_request_bodies")
+        # The ordered stop of real servers: test_waitress_stop_connections (#887).
+        self.stopped = []
+        mocker.patch.object(waitress_launcher.waitress_connections, "stop",
+                            side_effect=lambda servers, threads, _until: self.stopped.append((*servers, *threads)) or [])
         # The build queue's start hook needs the database; it is
         # covered by the sequence video integration tests.
         self.start_hook = mocker.patch("workers.video_startup.on_server_start")
@@ -149,8 +153,7 @@ class TestLaunchDualListeners:
     def test_shutdown_drains_both_listeners(
         self, mocker, tmp_path,
     ):
-        """After ``launch`` returns, both ``server.close()`` must have
-        been invoked (the shared drain helper handles join)."""
+        """After ``launch`` returns, both servers went through the ordered stop with their threads."""
         srv_a = mocker.MagicMock(name="public")
         srv_b = mocker.MagicMock(name="internal")
         mocker.patch.object(
@@ -160,8 +163,6 @@ class TestLaunchDualListeners:
         mocker.patch.object(waitress_launcher, "get_waitress_tuning", return_value=TUNING)
         mocker.patch("sethlans_manager.wsgi.application", new=object())
         fake_threads = [mocker.MagicMock(), mocker.MagicMock()]
-        for t in fake_threads:
-            t.is_alive.return_value = False
         thread_cls = mocker.patch.object(
             waitress_launcher.threading, "Thread",
         )
@@ -176,10 +177,7 @@ class TestLaunchDualListeners:
             internal_port=8088,
             ini_path=tmp_path / "manager.ini",
         )
-        srv_a.close.assert_called_once()
-        srv_b.close.assert_called_once()
-        for t in fake_threads:
-            t.join.assert_called_once()
+        assert self.stopped == [(srv_a, srv_b, *fake_threads)]
 
     def test_listeners_get_per_path_body_limits(self, mocker, tmp_path):
         """Issue #260: the public listener limits non-upload paths; the
@@ -296,5 +294,5 @@ class TestLaunchDualListeners:
 
         with pytest.raises(OSError) if listeners_error or runner_error else contextlib.nullcontext():
             waitress_launcher.launch(public_port=8090, internal_port=8088, ini_path=tmp_path / "manager.ini")
-        assert events == ["listeners", "ffmpeg", ("runner", {"join_timeout": waitress_launcher.BLENDER_CACHE_JOIN_SECONDS}),
+        assert events == ["ffmpeg", "listeners", ("runner", {"join_timeout": waitress_launcher.BLENDER_CACHE_JOIN_SECONDS}),
                           ("watch", {"join_timeout": waitress_launcher.WORKER_WATCH_JOIN_SECONDS})]

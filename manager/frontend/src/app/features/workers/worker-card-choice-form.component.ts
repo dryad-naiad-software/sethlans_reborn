@@ -18,7 +18,7 @@ import {
   isMethod, revisionOf, shownCards, takeSnapshot, tickBlockNote,
 } from './worker-card-choice.util';
 
-export const STALE_TEXT = 'The worker\'s choice changed since you opened this form.';
+export const STALE_TEXT = 'The machine\'s choice changed since you opened this form.';
 
 /**
  * The form that sends a graphics card change to a worker (FR-CF-5). It
@@ -76,7 +76,7 @@ export const STALE_TEXT = 'The worker\'s choice changed since you opened this fo
         <p class="missing-note">Missing cards are not listed; sending this change unticks them.</p>
       }
       <p class="help">
-        Unreal renders on a ticked card when it is switched on in the worker's settings.
+        Unreal renders on a ticked card when it is switched on in the machine's own settings.
         Blender uses the ticked cards only when the method includes GPU.
       </p>
       @if (pendingNow) {

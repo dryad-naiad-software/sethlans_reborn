@@ -210,8 +210,7 @@ class JobViewSet(
                 record_exits(job.pk, RecordResult.CANCELED)
                 job.status = JobStatus.CANCELED
                 job.is_paused = False
-                if not job.completed_at:
-                    job.completed_at = timezone.now()
+                job.completed_at = timezone.now()
                 job.save()
         except Job.DoesNotExist:
             return Response(

@@ -99,6 +99,20 @@ html {
     container-shape: 8px,
     container-elevation-shadow: 0 0 0 1px var(--line),
   ));
+  // A switch that is on is green, as in "Active".
+  @include mat.slide-toggle-overrides((
+    selected-track-color: var(--go),
+    selected-hover-track-color: var(--go),
+    selected-focus-track-color: var(--go),
+    selected-pressed-track-color: var(--go),
+    selected-hover-state-layer-color: var(--go),
+    selected-focus-state-layer-color: var(--go),
+    selected-pressed-state-layer-color: var(--go),
+    selected-handle-color: var(--card),
+    selected-hover-handle-color: var(--card),
+    selected-focus-handle-color: var(--card),
+    selected-pressed-handle-color: var(--card),
+  ));
   @include mat.sidenav-overrides((container-shape: 0));
   @include mat.progress-bar-overrides((active-indicator-color: var(--run)));
   @include mat.progress-spinner-overrides((active-indicator-color: var(--run)));

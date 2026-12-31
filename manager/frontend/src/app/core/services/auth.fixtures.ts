@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { Observable, of } from 'rxjs';
 import { UserInfo } from './auth.service';
 
 export const ADMIN_USER: UserInfo = {
@@ -17,6 +18,11 @@ export class AuthStub {
   constructor(public user: UserInfo | null = ADMIN_USER) {}
 
   get isAdmin(): boolean { return this.user?.is_admin ?? false; }
+
+  setNewProjectMode(mode: NonNullable<UserInfo['new_project_mode']>): Observable<unknown> {
+    this.user = this.user && { ...this.user, new_project_mode: mode };
+    return of({});
+  }
 
   get canSendUnreal(): boolean {
     return !!this.user && (this.user.is_admin || this.user.may_send_unreal);

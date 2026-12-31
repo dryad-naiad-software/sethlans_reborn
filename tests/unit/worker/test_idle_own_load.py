@@ -6,9 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from sethlans_worker_agent import config, hold, idle_detection, job_lifecycle, own_load
+from sethlans_worker_agent import hold, idle_detection, job_lifecycle, own_load, render_rules
 from sethlans_worker_agent.benchmark import runner
 from sethlans_worker_agent.idle_detection import contention
+from sethlans_worker_agent.render_rules import RenderRules
 
 VERDICT = hold.verdict  # the autouse isolation fixture replaces it in each test
 
@@ -52,7 +53,7 @@ def computer(mocker):
                         side_effect=lambda: computer.now - computer.last_input)
     mocker.patch.object(idle_detection, '_headless_result', False)
     mocker.patch.object(idle_detection, '_cooldown_until', 0.0)
-    mocker.patch.object(config, 'get_schedule_config', return_value={})
+    mocker.patch.object(render_rules, 'current', return_value=RenderRules())
     yield computer
     own_load.reset_for_tests()
     contention._cpu_samples.clear()

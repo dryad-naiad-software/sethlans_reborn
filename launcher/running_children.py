@@ -40,7 +40,7 @@ import logging
 from typing import Optional
 
 from launcher import (caddy_wiring, cascade, child_stop, components, front_door, health_probe, manager_ports,
-                      running_stopping, setup_state, supervision, waitress_ready)
+                      running_stopping, setup_state, supervision, waitress_ready, web_shutdown)
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -103,6 +103,8 @@ def _ended(ctx: LoopContext, name: str, code: Optional[int], now: float) -> None
     logger.warning("The %s ended (exit code %s): %s", name, code, why)
     if decision.kind == rp.NO_ADMIN:
         ctx.states.setup_reason = why
+    elif decision.kind == rp.SHUT_DOWN:
+        web_shutdown.manager_ended()  # #887: the loop quits before anything starts again
     ctx.states.enter(name, cs.target_for(decision, now, why, name))
 
 

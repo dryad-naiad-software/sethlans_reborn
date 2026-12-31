@@ -23,12 +23,12 @@ import zipfile
 from unittest import mock
 
 import pytest
-from django.db import connections
 from django.test import Client
 
 from workers.models import SequenceFrame, SequenceShot, SequenceSubmission
 from workers.views.zip_stream import SLOTS
 
+from ..file_answers import close_file_answer
 from ..unreal_helpers import unreal_asset
 from .build_helpers import RUN_FFMPEG, FakeFfmpeg, build_all, finish_pieces, finish_sound, manual_queue, version
 from .submission_helpers import SUBMISSIONS, VIDEO
@@ -68,24 +68,9 @@ def _url(submission, action, index=None):
     return f'{SUBMISSIONS}{submission.pk}/{shot}{action}/'
 
 
-def _close(resp):
-    """Close a streamed response the way the WSGI server does.
-
-    ``close()`` sends ``request_finished``, whose ``close_old_connections``
-    closes a connection inside the test's transaction on MySQL, MariaDB and
-    PostgreSQL (SQLite's in-memory test database ignores it), which breaks
-    every later query of the test. Taking that receiver off is not enough:
-    for a stream read part-way, the test client's close wrapper runs inside
-    this close and connects it again before the signal goes out. So the
-    connection's close check does nothing here.
-    """
-    with mock.patch.object(connections['default'], 'close_if_unusable_or_obsolete'):
-        resp.close()
-
-
 def _body(resp):
     data = b''.join(resp.streaming_content)
-    _close(resp)
+    close_file_answer(resp)
     return data
 
 
@@ -181,7 +166,7 @@ class TestZip:
                 "render its shot again.")})
         other = admin_client.get(_url(done, 'download-frames', 1))
         assert other.status_code == 200
-        _close(other)
+        close_file_answer(other)
         SequenceFrame.objects.filter(pk=frame.pk).update(file='../../outside.png')
         assert admin_client.get(_url(done, 'download-frames')).status_code == 409
 
@@ -195,22 +180,22 @@ class TestZip:
         third = admin_client.get(_url(done, 'download-frames'))
         assert (first.status_code, second.status_code) == (200, 200)
         assert (third.status_code, third.data) == (429, {'error': "Too many zip downloads at once; try again shortly."})
-        _close(first)
-        _close(second)
+        close_file_answer(first)
+        close_file_answer(second)
         again = admin_client.get(_url(done, 'download-frames'))
         assert again.status_code == 200
-        _close(again)
+        close_file_answer(again)
 
     def test_disconnect_frees_the_slot(self, admin_client, done):
         """AC-39: a client that drops a started zip frees its slot, so two more downloads start."""
         dropped = admin_client.get(_url(done, 'download-frames'))
         held = admin_client.get(_url(done, 'download-frames'))
         assert next(iter(dropped.streaming_content))
-        _close(dropped)
+        close_file_answer(dropped)
         never_read = admin_client.get(_url(done, 'download-frames'))
         assert never_read.status_code == 200
-        _close(never_read)
-        _close(held)
+        close_file_answer(never_read)
+        close_file_answer(held)
         two = [admin_client.get(_url(done, 'download-frames')) for _ in range(2)]
         assert [resp.status_code for resp in two] == [200, 200]
         for resp in two:

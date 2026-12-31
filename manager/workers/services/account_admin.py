@@ -23,7 +23,7 @@ from .row_locks import lock_own_rows
 from .sign_up import TAKEN_TEXT, username_taken
 from .user_alerts import clear_signup_alerts
 
-PENDING_TEXT = "This account is waiting for approval. Approve or reject it first."
+PENDING_TEXT = "This account is waiting for approval. Accept or refuse it first."
 NOT_PENDING_TEXT = "This account is not waiting for approval."
 IN_USE_TEXT = "This account still owns something that cannot be moved."
 

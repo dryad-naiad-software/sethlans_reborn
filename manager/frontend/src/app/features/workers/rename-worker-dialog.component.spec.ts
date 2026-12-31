@@ -43,7 +43,7 @@ describe('RenameWorkerDialogComponent', () => {
 
   const failures = [
     { status: 400, detail: 'A worker name has 1 to 63 characters.' },
-    { status: 409, detail: 'Another worker already uses this name.' },
+    { status: 409, detail: 'Another machine already uses this name.' },
   ];
   for (const f of failures) {
     it(`WM-NM-7: a ${f.status} shows the server text and keeps the dialog open`, () => {

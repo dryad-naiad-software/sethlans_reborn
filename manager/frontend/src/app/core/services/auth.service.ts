@@ -7,6 +7,7 @@ import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, finalize, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { components } from '../api-types';
+import { dropAllDrafts } from './render-drafts.util';
 
 export interface UserInfo {
   username: string;
@@ -15,6 +16,8 @@ export interface UserInfo {
   may_send_unreal: boolean;
   /** True until the own-password change; every other API route is refused meanwhile. */
   must_change_password: boolean;
+  /** How this user's new projects start: step by step, or everything on one page. */
+  new_project_mode?: components['schemas']['NewProjectModeEnum'];
 }
 
 /** The 400 field errors of `POST auth/password/`, or a coded refusal's `detail`. */
@@ -75,6 +78,7 @@ export class AuthService {
   logout(): Observable<void> {
     return this.http.post<void>(`${this.authUrl}/logout/`, {}).pipe(
       tap(() => {
+        dropAllDrafts();
         this.currentUser.set(null);
         this.isAuthenticated$.next(false);
       })
@@ -99,6 +103,13 @@ export class AuthService {
     this.getCurrentUser()
       .pipe(finalize(() => { this.reloading = false; }))
       .subscribe({ error: () => undefined });
+  }
+
+  /** Store how new projects start; the signed-in user follows once the manager has it. */
+  setNewProjectMode(mode: components['schemas']['NewProjectModeEnum']): Observable<unknown> {
+    return this.http.put(`${this.authUrl}/new-project-mode/`, { new_project_mode: mode }).pipe(
+      tap(() => this.currentUser.update(user => user && { ...user, new_project_mode: mode }))
+    );
   }
 
   /** Change the own password (204; the session stays). Reload the user afterwards. */

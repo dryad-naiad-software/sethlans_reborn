@@ -62,8 +62,10 @@ export class TopRenderData {
       const over = one.state === 'done' || one.state === 'failed' || one.state === 'canceled';
       return this.wantsShots() && !over ? `${++this.asked}` : moved(one);
     }, one => this.sequences.get(Number(one.id)), this.version);
-    // The record of a single render says on which machines it failed before.
-    this.follow(render, one => one.kind === 'single' || (this.wantsRecord() && one.kind !== 'sequence') ? moved(one) : null,
+    // The record of a single render says on which machine and card it renders, and where it failed before: each
+    // new try has another start.
+    this.follow(render, one => one.kind === 'single' ? [moved(one), one.started_at, one.machines].join()
+      : this.wantsRecord() && one.kind !== 'sequence' ? moved(one) : null,
       one => this.recordOf(one)!, this.record);
   }
 

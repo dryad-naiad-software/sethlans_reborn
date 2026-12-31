@@ -6,7 +6,7 @@ Canceling a disabled worker's queued memory tests at once (worker
 management WM-ST-3).
 
 ``machine_test_cancel`` cancels a project's QUEUED targeted pilots whose
-worker is no longer eligible, "This worker is disabled." for a disabled one,
+worker is no longer eligible, "This machine is turned off for Sethlans." for a disabled one,
 even while it is offline.  The sweep and the triggers call it per project;
 :func:`cancel_pilots_of` is the Disable action calling it for every project
 that has such a pilot, one transaction per project in the sweep's lock order

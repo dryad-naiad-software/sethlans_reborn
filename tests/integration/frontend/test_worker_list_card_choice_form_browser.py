@@ -86,7 +86,8 @@ def test_stale_revision_disables_send_until_start_again(manager, trip, ui_page):
     trip.beat()
     assert trip.last_report()['revision'] == BASE_REVISION + 1
 
-    expect(form.locator('.stale')).to_have_text(cb.STALE_TEXT, timeout=lb.POLL_WAIT_MS)
+    lb.wait_for_list_poll(ui_page)
+    expect(form.locator('.stale')).to_have_text(cb.STALE_TEXT)
     expect(send).to_be_disabled()
     expect(form.locator('button.start-again')).to_be_visible()
     cb.expect_ticked(form, True, False)  # R1: the poll did not reset the form's snapshot
@@ -125,7 +126,7 @@ def test_read_only_worker_has_no_change_button(manager, trip, ui_page, monkeypat
     expect(panel.locator('.read-only')).to_have_text(sentence)
     expect(panel.locator('button.change')).to_have_count(0)
     expect(panel.locator('section.choice-form')).to_have_count(0)
-    cb.expect_nothing_pending(ui_page, panel)
+    cb.expect_nothing_pending(panel)
     assert errors == []
 
 
@@ -170,8 +171,8 @@ def test_hostile_reason_and_card_name_render_as_text(manager, ui_page, raw_row):
     _body, answer = cb.send(ui_page, form, worker.row.uuid)
     reason, requested_by = _hostile_outcome(worker, report, answer['card_choice_request'], raw_row)
 
-    expect(panel.locator('.outcome.refused')).to_have_text(cb.outcome_text('Refused', reason),
-                                                           timeout=lb.POLL_WAIT_MS)
+    lb.wait_for_list_poll(ui_page)
+    expect(panel.locator('.outcome.refused')).to_have_text(cb.outcome_text('Refused', reason))
     expect(panel.locator('.requested')).to_have_text(cb.requested_text(requested_by))
     expect(panel.locator('.card-name')).to_have_text([name, name])
     assert ui_page.locator('img:not([src="logo-white.png"])').count() == 0  # the menu's own logo aside

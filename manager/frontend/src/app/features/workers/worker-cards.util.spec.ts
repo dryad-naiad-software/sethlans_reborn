@@ -4,7 +4,7 @@
 
 import { CARD_OUTCOME_CODES, CardEntry, CardState, CardStatus } from '../../core/services/worker-cards.model';
 import {
-  actionErrorText, addressLabel, alertCount, brandNote, cardBrand, cardName, gpuColumnText, hasCardStatus, heldText,
+  actionErrorText, addressLabel, alertCount, brandNote, cardBrand, cardName, hasCardStatus, heldText,
   noticeText, oneFamily, screenLabels, shortAddress, stateLabel, stateTone, validTime,
 } from './worker-cards.util';
 import { makeAlert, makeCard, makeStatus } from './worker-cards.fixtures';
@@ -95,28 +95,6 @@ describe('worker-cards.util', () => {
     });
   });
 
-  describe('gpuColumnText', () => {
-    it('shows the ticked cards when the report has cards', () => {
-      const status = makeStatus({ cards: [
-        makeCard({ name: 'RTX 5090' }),
-        makeCard({ key: 'pci:0000:02:00.0', name: 'RTX 5080', ticked: false, state: 'unticked' }),
-        makeCard({ key: 'pci:0000:03:00.0', name: 'RTX 5070 Ti' }),
-      ] });
-      expect(gpuColumnText(status, 'old')).toBe('RTX 5090, RTX 5070 Ti');
-    });
-
-    it('says no card is ticked when none is', () => {
-      const status = makeStatus({ cards: [makeCard({ ticked: false, state: 'unticked' })] });
-      expect(gpuColumnText(status, 'old')).toBe('No card ticked');
-    });
-
-    it('falls back to gpu_name without cards', () => {
-      expect(gpuColumnText(null, 'old')).toBe('old');
-      expect(gpuColumnText({}, 'old')).toBe('old');
-      expect(gpuColumnText(makeStatus({ cards: [] }), 'old')).toBe('old');
-    });
-  });
-
   it('applies the one-family rule', () => {
     expect(oneFamily([{ backend: 'CUDA' }, { backend: 'OPTIX' }])).toBeTrue();
     expect(oneFamily([{ backend: 'HIP' }, { backend: 'HIP' }, { backend: null }])).toBeTrue();
@@ -167,8 +145,8 @@ describe('worker-cards.util', () => {
   });
 
   it('heldText names the holding job and its renderer, null when free or invalid (FR-PC-MGR-4)', () => {
-    expect(heldText({ job_id: 12, renderer: 'BLENDER' })).toBe('Rendering job 12 (Blender)');
-    expect(heldText({ job_id: 7, renderer: 'UNREAL' })).toBe('Rendering job 7 (Unreal)');
+    expect(heldText({ job_id: 12, renderer: 'BLENDER' })).toBe('Render 12 (Blender)');
+    expect(heldText({ job_id: 7, renderer: 'UNREAL' })).toBe('Render 7 (Unreal)');
     expect(heldText({ job_id: null, renderer: null })).toBeNull();
     expect(heldText({})).toBeNull();
     expect(heldText({ job_id: 12, renderer: null })).toBeNull();

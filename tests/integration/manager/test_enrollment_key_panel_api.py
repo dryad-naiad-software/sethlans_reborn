@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The "Add a worker" panel's API: the summary shows the key in its display form and is
+The "Add a machine" panel's API: the summary shows the key in its display form and is
 never cached (WM-KEY-2); Regenerate can also remove the workers waiting for approval
 (WM-KEY-1, WM-ADM-4).
 """

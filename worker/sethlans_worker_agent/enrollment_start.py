@@ -31,7 +31,7 @@ thread after the worker page is up and before the main loop:
   name request yet, so it never undoes a later rename. A value that breaks
   WM-NM-3's rule stops the worker (``ENROLL_FAILED``) with a clear error.
 - A 409 "already enrolled" answer is logged clearly, saves nothing and is not
-  retried: the admin has to use Force re-enroll or Remove first.
+  retried: the admin has to make it join again or remove it first.
 - No token and no key: log "not enrolled; run setup" and look again every
   60 s; the worker keeps running (its page stays reachable) instead of exiting.
 - When the page's HTTPS front end has failed for good (``front_end_failed``),
@@ -182,9 +182,9 @@ def _request_name_from_env() -> bool:
 def _log_gave_up(was_issued: bool) -> None:
     if was_issued:
         logger.error("Unattended enrollment: the manager issued a token but it could not be saved after %d tries. "
-                     "Enrolling again would be refused (409) for an accepted worker: the admin must use Force "
-                     "re-enroll (or Remove) on the Machines page; a worker still waiting for approval gets a "
-                     "fresh token by enrolling again.", len(BACKOFF_SECONDS))
+                     "Enrolling again would be refused (409) for an accepted worker: the admin must use "
+                     "'Make it join again' or 'Remove' in the '...' menu of the machine on the Machines page; a worker "
+                     "still waiting for approval gets a fresh token by enrolling again.", len(BACKOFF_SECONDS))
     else:
         logger.error("Unattended enrollment failed after %d attempts.", len(BACKOFF_SECONDS))
 

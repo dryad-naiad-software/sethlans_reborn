@@ -28,7 +28,6 @@ export function isLoopbackHost(host: string): boolean {
     MatSelectModule, SetupFieldErrorsComponent],
   template: `
     @let db = form.database;
-    <h2>Database</h2>
     <app-setup-field-errors [messages]="err('database')" />
     <mat-form-field class="full-width">
       <mat-label>Database</mat-label>
@@ -110,13 +109,13 @@ export class SetupDatabaseFieldsComponent implements OnInit {
 
   /**
    * Until the person sets "Use TLS", it follows the host: on unless
-   * loopback (FR-WZ-7b). A stored PostgreSQL or MySQL setting keeps its
-   * stored value.
+   * loopback (FR-WZ-7b). A database that has a host already, stored or
+   * entered before this part was opened again, keeps its value.
    */
   tlsTouched = false;
 
   ngOnInit(): void {
-    this.tlsTouched = this.form.database.engine !== 'sqlite';
+    this.tlsTouched = this.form.database.engine !== 'sqlite' && this.form.database.host.trim() !== '';
   }
 
   err(key: string): string[] {

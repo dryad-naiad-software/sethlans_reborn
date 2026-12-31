@@ -44,7 +44,7 @@ ROUTES = _table([
     ('farm-summary/', {'get': 'person'}),
     ('render-history/', {'get': 'person'}),
     ('health/', {'get': 'anyone'}),
-    ('system/shutdown/', {'post': 'admin'}),
+    ('system/shutdown/', {'get': 'admin', 'post': 'admin'}),
     ('ffmpeg-status/', {'get': 'person worker'}),
     ('auth/csrf/', {'get': 'anyone'}),
     ('auth/login/', {'post': 'anyone'}),

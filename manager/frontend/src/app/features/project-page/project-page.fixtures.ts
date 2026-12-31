@@ -25,7 +25,8 @@ export function picture(frame: number | null, overrides: Partial<RenderPicture> 
 export function piece(frame: number, overrides: Partial<RenderPiece> = {}): RenderPiece {
   return {
     id: String(frame), job: frame, name: `Frame ${frame}`, state: 'done', thumbnail: null, image: `/media/${frame}.png`,
-    render_time_seconds: 125, attempt_note: null, reason: null, machine: 'Workstation 1', actions: [], ...overrides,
+    render_time_seconds: 125, attempt_note: null, reason: null, machine: 'Workstation 1', rendered_on: null,
+    rendered_on_unknown: null, actions: [], ...overrides,
   };
 }
 
@@ -37,7 +38,7 @@ export function job(overrides: Partial<Job> = {}): Job {
   return {
     id: 5, name: 'Final_Frame_0003', asset: {} as Job['asset'], output_file_pattern: 'a_####', start_frame: 3, end_frame: 3,
     status: 'DONE', is_paused: false, status_display: '', priority: 1, assigned_worker: 1, assigned_worker_hostname: 'ws1',
-    assigned_worker_name: 'Workstation 1', animation: 1, tiled_job: null, animation_frame: null,
+    assigned_worker_name: 'Workstation 1', rendered_on: null, rendered_on_unknown: null, animation: 1, tiled_job: null, animation_frame: null,
     submitted_at: '2026-06-15T06:00:00Z', started_at: null, completed_at: null, blender_version: 1,
     effective_blender_version: { series: '4.5', resolved_version: '4.5.3' }, render_engine: 'CYCLES', render_device: 'GPU',
     cycles_feature_set: 'EXPERIMENTAL', render_settings: { 'cycles.samples': 64, 'render.resolution_percentage': 50 },

@@ -99,6 +99,7 @@ from sethlans_manager.waitress_launcher import (  # noqa: E402
     launcher_gone,
     stop_waitress_listeners,
 )
+from sethlans_manager import shutdown_request  # noqa: E402
 from shared import launcher_watch  # noqa: E402
 from shared.stop_limits import ORPHAN_MANAGER_LIMIT_SECONDS  # noqa: E402
 
@@ -201,6 +202,18 @@ def _dispatch_dev_mode() -> None:
     sys.exit(rc)
 
 
+def _serve(public_port, internal_port, ini_path):
+    """Serve until a stop is asked for; exit 14 when a person shut Sethlans down under the launcher (#887)."""
+    try:
+        _launch_waitress(public_port, internal_port, ini_path)
+    except KeyboardInterrupt:
+        stop_waitress_listeners()
+        print("\n--- Sethlans Manager stopped ---")
+    code = shutdown_request.exit_code()  # #887: 14 tells the launcher that a person shut Sethlans down
+    if code:
+        sys.exit(code)
+
+
 def main():
     """Entry point for ``python manager/run_manager.py``."""
     if '--manage' in sys.argv:
@@ -215,6 +228,7 @@ def main():
 
     # Before anything that can block (migrations): a launcher that ends without stopping the manager (#610).
     launcher_watch.start(launcher_gone, ORPHAN_MANAGER_LIMIT_SECONDS)
+    shutdown_request.take_request_file()  # #887: before anything is started that would inherit it
 
     from sethlans_manager.data_folder_check import require_usable_data_folder
     require_usable_data_folder()  # exit 13 with one line, before the settings load
@@ -263,11 +277,7 @@ def main():
     )
     print("--- To stop the server, press CTRL+C ---")
 
-    try:
-        _launch_waitress(public_port, internal_port, ini_path)
-    except KeyboardInterrupt:
-        stop_waitress_listeners()
-        print("\n--- Sethlans Manager stopped ---")
+    _serve(public_port, internal_port, ini_path)
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ describe('The machines on Home (#863)', () => {
     expect(lines.map(line => [line.name, line.state, line.tone, line.detail])).toEqual([
       ['Zeta', 'Rendering', 'run', 'Kitchen, Harbour'],
       ['Studio', 'In use', 'hold', 'someone is using it'],
-      ['Box', 'Free', 'dim', 'nothing to do'],
+      ['Box', 'Ready', 'dim', 'nothing to do'],
       ['Attic', 'Waiting for approval', 'hold', ''],
       ['Old laptop', 'Offline', 'bad', 'last seen 07:55'],
     ]);

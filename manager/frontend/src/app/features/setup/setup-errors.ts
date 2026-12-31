@@ -12,7 +12,7 @@ export const NON_FIELD = 'non_field_errors';
  * form, so no message is ever lost.
  */
 export const SECTION_KEYS: Record<string, readonly string[]> = {
-  mode: ['mode'],
+  mode: ['mode', 'launcher', 'launcher.start_at_login'],
   admin: ['admin', 'admin.keep_existing', 'admin.username', 'admin.email',
     'admin.password', 'admin.replace_password'],
   advanced: ['server', 'server.host', 'server.port', 'database', 'database.engine',

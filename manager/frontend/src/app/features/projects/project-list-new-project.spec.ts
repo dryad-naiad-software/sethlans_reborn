@@ -3,32 +3,33 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { Location } from '@angular/common';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { EMPTY, of } from 'rxjs';
+import { of } from 'rxjs';
 import { ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { ProjectListComponent } from './project-list.component';
 
+@Component({ template: '' })
+class BlankComponent {}
+
 describe('ProjectListComponent: New project', () => {
   const phone = signal(false);
-  let dialog: jasmine.Spy;
   let harness: RouterTestingHarness;
 
   beforeEach(() => {
     phone.set(false);
-    dialog = jasmine.createSpy('open').and.returnValue({ afterClosed: () => EMPTY });
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule],
       providers: [
-        provideRouter([{ path: 'projects', component: ProjectListComponent }]),
+        provideRouter([
+          { path: 'projects', component: ProjectListComponent }, { path: 'projects/new', component: BlankComponent },
+        ]),
         { provide: ProjectService, useValue: { pollList: () => of([]) } },
         { provide: ViewportService, useValue: { phone, wide: signal(true) } },
-        { provide: MatDialog, useValue: { open: dialog } },
       ],
     });
   });
@@ -38,14 +39,10 @@ describe('ProjectListComponent: New project', () => {
     return harness.routeNativeElement!;
   }
 
-  it('#856: the menu entry opens the dialog once per use and its parameter goes, the others stay', async () => {
+  it('#871: an old ?new=1 link leads to the page of a new project', async () => {
     await open('/projects?new=1&state=done');
     await harness.fixture.whenStable();
-    expect(dialog).toHaveBeenCalledTimes(1);
-    expect(TestBed.inject(Location).path()).toBe('/projects?state=done');
-    await TestBed.inject(Router).navigateByUrl('/projects?new=1');
-    await harness.fixture.whenStable();
-    expect(dialog).toHaveBeenCalledTimes(2);
+    expect(TestBed.inject(Location).path()).toBe('/projects/new');
   });
 
   for (const onPhone of [true, false]) {
@@ -53,24 +50,11 @@ describe('ProjectListComponent: New project', () => {
       phone.set(onPhone);
       const page = await open('/projects?state=done');
       expect(page.querySelector('.new-project') === null).toBe(onPhone);
-      expect(dialog).not.toHaveBeenCalled();
     });
   }
 
-  it('goes to the project the dialog made', async () => {
-    dialog.and.returnValue({ afterClosed: () => of({ id: 'made' }) });
+  it('#871: the button is a link to the page of a new project', async () => {
     const page = await open('/projects?state=done');
-    const navigate = spyOn(TestBed.inject(Router), 'navigate');
-    page.querySelector<HTMLElement>('.new-project')!.click();
-    expect(navigate).toHaveBeenCalledOnceWith(['/projects', 'made']);
-  });
-
-  it('#863: a cancelled dialog goes nowhere', async () => {
-    dialog.and.returnValue({ afterClosed: () => of(undefined) });
-    const page = await open('/projects?state=done');
-    const navigate = spyOn(TestBed.inject(Router), 'navigate');
-    page.querySelector<HTMLElement>('.new-project')!.click();
-    expect(dialog).toHaveBeenCalledTimes(1);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(page.querySelector('.new-project')!.getAttribute('href')).toBe('/projects/new');
   });
 });

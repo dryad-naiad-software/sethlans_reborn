@@ -16,7 +16,9 @@ Every such write now runs inside ``transaction.atomic()`` and:
    and still assigned to that worker, under the same
    claim (``claim_generation.py``, #224); a requested status change must be
    valid from the job's *current* status (``VALID_STATUS_TRANSITIONS``);
-3. saves with ``update_fields`` limited to the fields the request sent.
+3. saves with ``update_fields`` limited to the fields the request sent.  A
+   write that finishes the job also notes the end time, by this manager's
+   clock like ``started_at`` (#858); nobody can send it.
 
 A failed re-check raises :class:`JobWriteConflict` (the views map it to
 HTTP 409) and nothing is written.  ``post_save`` still fires for the
@@ -34,6 +36,7 @@ transaction.
 import logging
 
 from django.db import transaction
+from django.utils import timezone
 
 from ..models import Job, JobStatus
 from ..serializers.jobs import VALID_STATUS_TRANSITIONS
@@ -53,15 +56,18 @@ logger = logging.getLogger(__name__)
 # and the crash report of the job thread.
 WORKER_PATCH_FIELDS = frozenset({
     'status',
-    'completed_at',
     'last_output',
     'error_message',
     'render_time_seconds',
 })
 
-# Keys a worker's status PATCH may carry that are not columns of the job: read by the write, never saved
-# (RT-12 ``failure_kind``).  The Unreal PATCH allowlist may name them next to ``WORKER_PATCH_FIELDS``.
-WORKER_REPORT_ONLY_FIELDS = frozenset({'failure_kind'})
+# Keys a worker's status PATCH may carry that are never saved: ``failure_kind`` (RT-12) is read by the write,
+# ``completed_at`` is ignored (#858: an end time by the worker's clock, which may be wrong).
+# The Unreal PATCH allowlist may name them next to ``WORKER_PATCH_FIELDS``.
+WORKER_REPORT_ONLY_FIELDS = frozenset({'failure_kind', 'completed_at'})
+
+# A job with one of these has ended; ``ensure_valid_transition`` lets none of them follow another.
+_FINISHED = frozenset({JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELED})
 
 # The 409 text for a worker write on a job not assigned to it.
 NOT_ASSIGNED_MESSAGE = "Job is no longer assigned to this worker; the update was not applied."
@@ -166,8 +172,13 @@ def _locked_write(job_pk, apply, before=None):
 def _set_and_save(job, changes):
     if changes.get('status') == JobStatus.QUEUED:
         changes['unreal_memory_report'] = None  # per-machine FR-MT-R-2: queued again, no accepted report
+<<<<<<< HEAD
     if changes.get('status') in RESULT_OF:
         record_exits(job.pk, RESULT_OF[changes['status']], seconds=changes.get('render_time_seconds'))
+=======
+    if changes.get('status') in _FINISHED:
+        changes = {**changes, 'completed_at': timezone.now()}  # #858: once, a finished job takes no second end
+>>>>>>> feature/record-card
     for field, value in changes.items():
         setattr(job, field, value)
     job.save(update_fields=sorted(changes))

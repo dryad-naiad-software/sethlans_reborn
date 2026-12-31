@@ -19,6 +19,11 @@ are skipped on a machine with no desktop, while a claim window that overrides
 idle detection is in force, and while the last input is older than the gate's
 limit or unknown: a program that starts by itself then stops nothing.
 
+Each look uses the rules in effect at that moment, as one set (``render_rules``,
+#886). With idle detection off it checks nothing. Where a saved change makes it
+watch for a person who did not count until then, only what happens from then on
+counts, as at the start of a render.
+
 Thread safety contract:
 - YieldMonitor writes ``_reason`` and ``_progress`` BEFORE calling
   ``_yield_event.set()``.
@@ -49,7 +54,7 @@ from sethlans_worker_agent.idle_detection.started_programs import (
 from sethlans_worker_agent.idle_detection.progress_parser import (
     parse_blender_progress,
 )
-from sethlans_worker_agent import blender_executor
+from sethlans_worker_agent import blender_executor, render_rules
 
 logger = logging.getLogger(__name__)
 
@@ -102,12 +107,13 @@ class YieldMonitor:
         self._unlocks_before = unlock_count()
         self._presence_start: Optional[float] = None  # slow path
 
-        # Frozen config at construction time
-        from sethlans_worker_agent import config
-        self._started = StartedPrograms(
-            _validated_creative_apps(config.IDLE_CREATIVE_APP_NAMES)
-        )
-        self._slow_path_threshold = config.IDLE_SLOW_PATH_THRESHOLD_SECONDS
+        # The art programs and the time of input are the ones at the start of the render
+        rules = render_rules.current()
+        self._art_programs = _validated_creative_apps(rules.art_programs)
+        self._started = StartedPrograms(self._art_programs)
+        self._slow_path_threshold = rules.slow_path_seconds
+        self._limit = _person_limit(rules)  # seconds without input, None: nobody is waited for
+        self._watching = False  # whether the last look checked for a person
 
     @property
     def yield_event(self) -> threading.Event:
@@ -116,7 +122,7 @@ class YieldMonitor:
 
     def start(self) -> None:
         """Note what runs already, then start the monitoring daemon thread."""
-        if self._watch_person:
+        if self._watch_person and self._limit is not None:
             self._note_running_programs()
         self._thread = threading.Thread(
             target=self._monitor_loop,
@@ -172,21 +178,23 @@ class YieldMonitor:
             self._stop_event.wait(_POLL_INTERVAL)
 
     def _look(self) -> None:
-        """One round of checks (re-reads the schedule); the first that fires ends it."""
-        from sethlans_worker_agent import config
-        window_cfg = config.get_schedule_config()
-        self._check_schedule_window(window_cfg)
+        """One round of checks under the rules in effect now; the first that fires ends it."""
+        rules = render_rules.current()
+        if rules.idle_enabled:
+            self._check_schedule_window(rules.window)
         if self._triggered or not self._watch_person:
+            return
+        self._follow(_person_limit(rules))
+        self._watching = False
+        if self._limit is None:
+            self._presence_start = None
             return
         self._started.note_on_card()  # at the first look, also when nobody is here
         idle_secs = get_seconds_since_last_input()
-        if (
-            overrides_idle_detection(window_cfg)
-            or idle_secs is None
-            or idle_secs >= config.IDLE_THRESHOLD_SECONDS  # the claim gate's own input rule
-        ):
+        if idle_secs is None or idle_secs >= self._limit:  # the claim gate's own input rule
             self._presence_start = None
             return
+        self._watching = True
         for check in (
             self._check_gpu_contention,
             self._check_creative_app_launch,
@@ -196,6 +204,19 @@ class YieldMonitor:
             if self._triggered:
                 return
         self._check_slow_path(idle_secs)
+
+    def _follow(self, limit: Optional[int]) -> None:
+        """Take over the limit in effect now (#886).
+
+        A saved change must not stop the render for something that did not count when it happened: where
+        the last look did not check for a person and a higher limit makes this one do so, begin afresh.
+        """
+        before, self._limit = self._limit, limit
+        if limit is None or self._watching or (before is not None and limit <= before):
+            return
+        self._started = StartedPrograms(self._art_programs)
+        self._note_running_programs()
+        self._unlocks_before = unlock_count()
 
     def _check_schedule_window(self, window_cfg) -> None:
         """Check if the schedule window just closed (FR-8g).
@@ -242,6 +263,13 @@ class YieldMonitor:
             self._presence_start = now
         if now - self._presence_start >= self._slow_path_threshold:
             self._fire_trigger("artist_return_sustained_activity")
+
+
+def _person_limit(rules: render_rules.RenderRules) -> Optional[int]:
+    """Seconds without input after which nobody is there; None where the claim gate waits for nobody."""
+    if not rules.idle_enabled or overrides_idle_detection(rules.window):
+        return None
+    return rules.idle_seconds
 
 
 def _validated_creative_apps(raw_list):

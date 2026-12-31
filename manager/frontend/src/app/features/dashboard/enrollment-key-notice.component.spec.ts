@@ -100,7 +100,7 @@ describe('EnrollmentKeyNoticeComponent', () => {
     });
   }
 
-  it('WM-KEY-3: links to the Add a worker panel of the Machines page', () => {
+  it('WM-KEY-3: links to the Add a machine panel of the Machines page', () => {
     render(of({ show: true, enrollment_key: KEY }));
     const link = fixture.nativeElement.querySelector('a.add-worker-link') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/workers#add-worker');

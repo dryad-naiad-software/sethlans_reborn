@@ -38,8 +38,9 @@ export class LargePictureComponent {
   protected readonly small = computed(() => this.picture().thumbnail);
   protected readonly broken = signal<string | null>(null);
   /**
-   * The large picture keeps its address when the frame is rendered again, but its preview or file does not.
-   * Naming that file in the address asks for the new picture, and only then.
+   * The large picture keeps its address when the frame is rendered again. The name of its file is added, so a
+   * frame whose new file has another name is asked for again, and an unchanged one is not. A new file may also
+   * get the old name: the browser then keeps the old large picture until the page is loaded again.
    */
   private readonly address = computed(() => {
     const { large, image, thumbnail } = this.picture();

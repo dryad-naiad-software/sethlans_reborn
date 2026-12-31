@@ -71,7 +71,7 @@ describe('WorkerCardChoiceFormComponent', () => {
       .toContain('Drives a screen');
     expect(el.querySelector('.missing-note')).not.toBeNull();
     expect(el.querySelector('.help')!.textContent).toContain(
-      'Unreal renders on a ticked card when it is switched on in the worker\'s settings.');
+      'Unreal renders on a ticked card when it is switched on in the machine\'s own settings.');
   });
 
   it('disables Send while the method includes GPU and nothing is ticked', () => {

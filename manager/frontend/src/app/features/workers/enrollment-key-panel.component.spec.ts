@@ -8,8 +8,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute } from '@angular/router';
-import { of, throwError } from 'rxjs';
-import { AuthService } from '../../core/services/auth.service';
+import { Observable, of, throwError } from 'rxjs';
 import { ManagerSummary, ManagerSummaryService } from '../../core/services/manager-summary.service';
 import { EnrollmentKeyPanelComponent } from './enrollment-key-panel.component';
 
@@ -25,9 +24,9 @@ describe('EnrollmentKeyPanelComponent', () => {
   let fixture: ComponentFixture<EnrollmentKeyPanelComponent>;
   let removed: number;
 
-  async function render(isAdmin = true, fragment: string | null = null): Promise<void> {
+  async function render(fragment: string | null = null, answer: Observable<ManagerSummary> = of(SUMMARY)): Promise<void> {
     service = jasmine.createSpyObj('ManagerSummaryService', ['get', 'regenerateKey']);
-    service.get.and.returnValue(of(SUMMARY));
+    service.get.and.returnValue(answer);
     clipboard = jasmine.createSpyObj('Clipboard', ['copy']);
     snack = jasmine.createSpyObj('MatSnackBar', ['open']);
     await TestBed.configureTestingModule({
@@ -37,7 +36,6 @@ describe('EnrollmentKeyPanelComponent', () => {
         { provide: Clipboard, useValue: clipboard },
         { provide: ActivatedRoute, useValue: { snapshot: { fragment } } },
         { provide: MatSnackBar, useValue: snack },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: isAdmin } } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(EnrollmentKeyPanelComponent);
@@ -63,7 +61,7 @@ describe('EnrollmentKeyPanelComponent', () => {
 
   it('WM-KEY-3: opening the page with #add-worker scrolls the panel into view', async () => {
     const scroll = spyOn(Element.prototype, 'scrollIntoView');
-    await render(true, 'add-worker');
+    await render('add-worker');
     await fixture.whenStable();
     expect(scroll).toHaveBeenCalled();
   });
@@ -75,10 +73,13 @@ describe('EnrollmentKeyPanelComponent', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
-  it('WM-KEY-1: a non-admin neither asks nor sees the panel', async () => {
-    await render(false);
-    expect(service.get).not.toHaveBeenCalled();
-    expect(el().querySelector('#add-worker')).toBeNull();
+  it('#878: says so when the key could not be loaded, and can be closed', async () => {
+    await render(null, throwError(() => new Error('500')));
+    expect(el().querySelector('[role=alert]')!.textContent).toContain('Could not load the enrollment key.');
+    let closed = 0;
+    fixture.componentInstance.closed.subscribe(() => closed++);
+    (el().querySelector('.close-btn') as HTMLButtonElement).click();
+    expect(closed).toBe(1);
   });
 
   it('WM-ADM-4, WM-KEY-1: Regenerate sends the checkbox choice, shows the new key and reloads when pending workers went', async () => {

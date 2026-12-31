@@ -43,8 +43,8 @@ FIELD_BY_CODE = {
 # Codes whose text the manager words itself (worker management WM-ID-3, WM-PA-4, WM-ID-1), so the page
 # shows one clear sentence whatever the worker program wrote.
 MESSAGE_BY_CODE = {
-    "already_enrolled": ("This worker is already enrolled on the manager. Ask the admin to use Force re-enroll "
-                         "or Remove on the Machines page, then try again."),
+    "already_enrolled": ('This worker is already enrolled on the manager. Ask the admin to use "Make it join again" '
+                         'or "Remove" in the "..." menu of the machine on the Machines page, then try again.'),
     "config_unreadable": ("The worker's settings file could not be read, so nothing was saved. Fix or remove "
                           "the file, then try again."),
     "token_changed": ("A newer manager token was saved while setup ran; it was kept and nothing was saved. "

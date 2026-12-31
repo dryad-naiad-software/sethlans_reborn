@@ -57,14 +57,14 @@ describe('WorkerCardChoiceStatusComponent', () => {
     jasmine.clock().install();
     jasmine.clock().mockDate(new Date('2026-11-19T10:05:30Z'));
     render(makeWorker({ card_choice_request: makeRequest({ requested_at: '2026-11-19T10:00:00Z' }) }));
-    expect(text('.pending')).toBe('Change sent 5 minutes ago, waiting for the worker.');
+    expect(text('.pending')).toBe('Change sent 5 minutes ago, waiting for the machine.');
     expect(el.querySelector('.offline')).toBeNull();
     expect(el.querySelector('button.withdraw')).not.toBeNull();
   });
 
   it('adds the offline note when the worker is OFFLINE', () => {
     render(makeWorker({ status: 'OFFLINE', card_choice_request: makeRequest() }));
-    expect(text('.offline')).toBe('The worker is offline; the change waits for its next heartbeat.');
+    expect(text('.offline')).toBe('The machine is offline; the change waits until it is back.');
   });
 
   it('shows nothing pending for null and {}', () => {

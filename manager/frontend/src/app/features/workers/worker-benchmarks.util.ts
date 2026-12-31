@@ -19,15 +19,15 @@ function relativeText(relative: number): string {
   return relative < 1 ? 'faster than every online machine' : `${text}x slower`;
 }
 
-/** One line of the worker row for one device (BM-16). */
+/** One line of the machine's details for one device (BM-16). */
 export function benchmarkLine(item: WorkerBenchmarkItem): string {
   const name = item.device_name || item.device_key;
-  if (!item.settings_reported) return `${name}: benchmark settings not reported`;
+  if (!item.settings_reported) return `${name}: speed test settings not reported`;
   if (item.status === 'failed') {
-    return `${name}: benchmark failed${item.error ? `: ${item.error}` : ''}; takes no Blender job`;
+    return `${name}: speed test failed${item.error ? `: ${item.error}` : ''}; takes no Blender renders`;
   }
   if (item.status !== 'done' || item.seconds === null) {
-    return `${name}: not run yet; takes no Blender job`;
+    return `${name}: not run yet; takes no Blender renders`;
   }
   const isCpu = item.device_key === 'cpu';
   let label = name;

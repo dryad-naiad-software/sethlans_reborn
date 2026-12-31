@@ -16,7 +16,7 @@ export type CardTone = 'bad' | 'amber' | 'good' | 'plain';
 
 const STATE_LABELS: Record<CardState, string> = {
   ok: 'OK',
-  unticked: 'Not ticked',
+  unticked: 'Not used',
   lost: 'Missing',
   changed: 'A different card is in this slot',
   held: 'Held until its alert is dismissed',
@@ -110,17 +110,6 @@ export function noticeText(notice: CardNotice): string {
   return lookup(NOTICE_PREFIX, notice.kind, 'Card notice: ') + cardName(notice);
 }
 
-/**
- * The GPU column: the ticked cards' names when the report has cards, else
- * the worker's `gpu_name` as before.
- */
-export function gpuColumnText(status: CardStatus | null | undefined, gpuName: string): string {
-  const cards = cardsOf(status);
-  if (cards.length === 0) return gpuName;
-  const ticked = cards.filter(c => c.ticked === true).map(c => cardName(c));
-  return ticked.length > 0 ? ticked.join(', ') : 'No card ticked';
-}
-
 /** FR-CC-4: at least two non-null backends, all of one family. */
 export function oneFamily(cards: Pick<CardEntry, 'backend'>[]): boolean {
   const families = cards
@@ -166,14 +155,14 @@ export function brandNote(own: string | null, tickedBrands: readonly (string | n
 const RENDERER_NAMES: Record<CardRenderer, string> = { BLENDER: 'Blender', UNREAL: 'Unreal' };
 
 /**
- * FR-PC-MGR-4: "Rendering job <id> (Blender | Unreal)" for a held card, or
+ * FR-PC-MGR-4: "Render <id> (Blender | Unreal)" for a held card, or
  * `null` when it is free or the pair is not a positive job id and a known renderer.
  */
 export function heldText(card: Pick<CardEntry, 'job_id' | 'renderer'>): string | null {
   const id = card.job_id;
   if (typeof id !== 'number' || !Number.isInteger(id) || id < 1) return null;
   const renderer = lookup<string | null>(RENDERER_NAMES, card.renderer, null);
-  return renderer === null ? null : `Rendering job ${id} (${renderer})`;
+  return renderer === null ? null : `Render ${id} (${renderer})`;
 }
 
 /** The time text for `DatePipe`, or `null` when absent or not a date (the pipe would throw). */

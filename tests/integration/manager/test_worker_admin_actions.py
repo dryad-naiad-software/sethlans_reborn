@@ -195,7 +195,7 @@ class TestRename:
         response = admin_client.post(_url(worker, 'rename'), {'name': other.name.upper()}, format='json')
 
         assert response.status_code == 409
-        assert response.json() == {'detail': 'Another worker already uses this name.'}
+        assert response.json() == {'detail': 'Another machine already uses this name.'}
         worker.refresh_from_db()
         assert worker.name != other.name.upper()
 

@@ -19,7 +19,7 @@ import { formatSize, osLabel } from './plugins-text.util';
   standalone: true,
   imports: [RouterLink, MatButtonModule],
   template: `
-    <section class="plugin">
+    <section class="plugin panel padded">
       <h2>Unreal Engine plugin</h2>
       <p class="version">
         @if (loading) {
@@ -65,11 +65,12 @@ import { formatSize, osLabel } from './plugins-text.util';
     </section>
   `,
   styles: [`
-    .plugin { max-width: 720px; margin-top: 32px; }
+    .plugin { max-width: 820px; box-sizing: border-box; margin-top: 20px; }
+    h2 { margin-top: 0; }
     .version { color: var(--dim); }
-    .build { display: flex; align-items: center; gap: 16px; margin: 8px 0; }
+    .build { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 8px 0; }
     .os { min-width: 80px; }
-    .sha256 { font-family: monospace; word-break: break-all; }
+    .sha256 { font-family: Consolas, 'Courier New', monospace; font-size: 13px; word-break: break-all; }
     .steps { margin-top: 16px; }
   `],
 })

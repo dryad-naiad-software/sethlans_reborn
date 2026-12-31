@@ -64,7 +64,7 @@ logger = logging.getLogger(__name__)
 
 NO_LONGER_ELIGIBLE = "This machine no longer uses this card kind."
 REFUSED_ASSET = "This machine refuses this project until its worker is restarted."
-DISABLED_MESSAGE = "This worker is disabled."
+DISABLED_MESSAGE = "This machine is turned off for Sethlans."
 
 
 class _Share:

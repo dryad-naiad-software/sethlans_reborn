@@ -17,6 +17,11 @@ export function partTone({ status, is_paused }: Pick<Job, 'status' | 'is_paused'
   return status === 'QUEUED' && is_paused ? 'hold' : TONES[status] ?? 'dim';
 }
 
+/** "Workstation 1, Radeon RX 7900 XT"; a machine that was removed has no name any more. */
+export function machineText(machine: string | null, renderedOn: string | null): string {
+  return renderedOn ? `${machine || 'removed machine'}, ${renderedOn}` : machine ?? '';
+}
+
 /** "45 s", "2 min 5 s"; '' when it is not known. */
 export function formatTime(seconds: number | null): string {
   if (!seconds || seconds <= 0) return '';

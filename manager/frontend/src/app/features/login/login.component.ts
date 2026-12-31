@@ -66,7 +66,7 @@ import {
               @if (submitting) {
                 <mat-spinner diameter="20" />
               } @else {
-                Login
+                Sign in
               }
             </button>
           </form>
@@ -93,6 +93,7 @@ import {
       padding: 24px;
     }
     app-logo { margin: 0 16px 12px; }
+    mat-card-header { padding-bottom: 12px; }
     .full-width { width: 100%; }
     .signup-row { margin: 16px 0 0; text-align: center; }
     .error-message {
@@ -141,7 +142,7 @@ export class LoginComponent implements OnInit {
       error: (err: HttpErrorResponse) => {
         this.submitting = false;
         this.errorMessage =
-          err.error?.detail || err.error?.message || 'Login failed.';
+          err.error?.detail || err.error?.message || 'Signing in failed.';
       },
     });
   }

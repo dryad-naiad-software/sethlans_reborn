@@ -4,6 +4,11 @@
 
 // What every page shares: text, headings, links, focus, wide tables.
 
+@use '@angular/cdk';
+
+// Text for screen readers only. Material brings this class along only with some of its parts.
+@include cdk.a11y-visually-hidden();
+
 html {
   // Both are offered; the choice made in the menu narrows it (theme-init.js, ThemeService).
   color-scheme: light dark;
@@ -87,4 +92,34 @@ a { color: var(--run); }
   > li + li { border-top: 1px solid var(--line); }
   .row-name { font-weight: 600; }
   .row-more { color: var(--dim); font-size: 13px; }
+}
+
+// Text or a form in the same frame.
+.panel.padded { padding: 16px 20px; }
+
+// A panel of settings, one row each (app-setting-row).
+.panel.settings app-setting-row { padding: 14px 20px; }
+.panel.settings > * + *, .panel.settings app-setting-row + app-setting-row { border-top: 1px solid var(--line); }
+
+// The top of a page: its name, one sentence about it, and at the right what it is mostly for.
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+
+  h1 { margin: 0; outline: none; }
+  .sentence { min-height: 23px; margin: 0; color: var(--dim); font-size: 16px; }
+}
+
+// Somebody or something waits for an answer.
+.asks-box {
+  padding: 15px 20px;
+  border: 1px solid var(--hold);
+  border-radius: 8px;
+  background: var(--card);
+
+  .accept:not([aria-disabled='true']) { --mat-button-outlined-label-text-color: var(--go); }
+  @media (max-width: 599.98px) { padding: 13px 16px; }
 }
