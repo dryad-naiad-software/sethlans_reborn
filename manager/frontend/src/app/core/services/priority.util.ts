@@ -29,11 +29,6 @@ export function priorityOptionsFor(isAdmin: boolean): ReadonlyArray<{ value: Job
   return isAdmin ? PRIORITY_OPTIONS : PRIORITY_OPTIONS.filter(o => o.value <= PERSON_MAX_PRIORITY);
 }
 
-/** Whether the priority action is offered: a person has none on work at High or Urgent. */
-export function mayChangePriority(isAdmin: boolean, current: number | null | undefined): boolean {
-  return isAdmin || (current ?? DEFAULT_PRIORITY) <= PERSON_MAX_PRIORITY;
-}
-
 /** The word shown for a priority; a missing value reads as Normal. */
 export function priorityLabel(priority: number | null | undefined): string {
   return PRIORITY_OPTIONS.find(o => o.value === priority)?.label ?? 'Normal';

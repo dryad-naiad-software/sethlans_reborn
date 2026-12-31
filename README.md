@@ -383,7 +383,7 @@ The API answers JSON. Every owned object is scoped: an admin sees everything, a 
 
 | Endpoint | Description |
 |---|---|
-| `projects/` | CRUD + pause/unpause actions |
+| `projects/` | CRUD + pause/unpause actions; `cancel_all_jobs/`; `renders/` lists the renders of a project, with their pictures and pieces below it |
 | `assets/` | Scene upload (multipart): a `.blend`, or a `.zip` holding one, up to 10 GiB; the scene is read at upload. Actions: `choose-blend/` picks the `.blend` of a zip, `read-scene/` reads a failed scene again (both for the owner or an admin), `scene/` serves the scene file to a worker rendering a job on it |
 | `jobs/` | Job distribution: poll, claim, update status, upload output; `cancel/`, `pause/`, `unpause/`, `requeue/`, `yield-requeue/`, `priority/` |
 | `animations/` | Create animations (auto-spawns child Jobs per frame); `download/` streams the finished frames as a zip; `retry-assembly/` (POST, admins) runs failed frame assemblies again; `cancel/`, `pause/`, `unpause/`, `requeue/`, `priority/` |
