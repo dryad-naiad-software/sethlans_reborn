@@ -12,12 +12,13 @@ import { SequenceShot, SequenceSubmission } from '../../core/services/sequence.t
 import { SequenceDownloadsComponent } from '../projects/sequence-downloads.component';
 import { PART_STATES, partTone } from './part-text.util';
 import { rowFocusKeeper } from './row-focus.util';
+import { ShowLogComponent } from './show-log.component';
 
 /** The shots of a sequence: how each stands and why it failed, its downloads, and what to do with it. */
 @Component({
   selector: 'app-sequence-shots',
   standalone: true,
-  imports: [MatButtonModule, SequenceDownloadsComponent],
+  imports: [MatButtonModule, SequenceDownloadsComponent, ShowLogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="table-scroll">
@@ -37,6 +38,9 @@ import { rowFocusKeeper } from './row-focus.util';
               </td>
               <td class="files"><app-sequence-downloads [submissionId]="version().id" [shotIndex]="shot.index" [downloads]="shot.downloads" /></td>
               <td class="do">
+                @if (shot.failed_piece !== null) {
+                  <app-show-log [job]="shot.failed_piece" [name]="shot.name" [title]="version().name + ', shot ' + shot.name" />
+                }
                 @if (auth.canSendUnreal) {
                   @if (shot.status === 'ERROR' || shot.status === 'CANCELED') {
                     <button mat-button type="button" class="rerender" [attr.aria-label]="'Try again: ' + shot.name"

@@ -138,7 +138,7 @@ class TestExecutorGpuCheckFailure:
 
         result = blender_executor.execute_blender_job(_gpu_job(), reservation=_SLOT)
 
-        assert result[5] == 'Blender exited with code 1. Details: Error: boom'
+        assert result[5] == 'Blender exited with code 1. Last error in its output: Error: boom'
         assert capacity_module.gpu_list_recheck_pending() is False
 
 

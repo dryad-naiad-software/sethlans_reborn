@@ -12,12 +12,13 @@ import { ProgressBarComponent } from '../../shared/progress-bar.component';
 import { percentOf, progressText, spokenText, stateTone } from '../../shared/project-card/project-card.util';
 import { RenderButtonsComponent } from './render-buttons.component';
 import { aboutText, besideText, factsOf, headline, sizeText } from './render-text.util';
+import { ShowLogComponent } from './show-log.component';
 
 /** Beside the picture: what the render is, how it stands, and what to do with it next. */
 @Component({
   selector: 'app-render-facts',
   standalone: true,
-  imports: [MatButtonModule, ProgressBarComponent, RenderButtonsComponent],
+  imports: [MatButtonModule, ProgressBarComponent, RenderButtonsComponent, ShowLogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 tabindex="-1" class="name">{{ render().name }}</h2>
@@ -28,6 +29,9 @@ import { aboutText, besideText, factsOf, headline, sizeText } from './render-tex
     </div>
     <app-progress-bar [percent]="percent()" [tone]="tone()" [name]="render().name" [spoken]="spoken()" />
     @if (render().reason) { <p class="reason" tabindex="0" role="group" aria-label="Why it failed">{{ render().reason }}</p> }
+    @if (render().kind === 'single' && render().state === 'failed') {
+      <app-show-log class="log" [job]="+render().id" [name]="render().name" [title]="render().name" />
+    }
     @for (hint of hints(); track hint) { <p class="hint">{{ hint }}</p> }
     <dl>
       @for (fact of facts(); track fact.label) {
@@ -53,6 +57,7 @@ import { aboutText, besideText, factsOf, headline, sizeText } from './render-tex
     .how { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; margin: 16px 0 8px; }
     .state { font-size: 16px; font-weight: 600; }
     .reason { max-height: 96px; margin: 10px 0 0; overflow-y: auto; color: var(--bad); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+    .log { margin-left: -12px; }
     .hint { margin: 8px 0 0; overflow-wrap: anywhere; }
     dl { margin: 14px 0; font-size: 14px; }
     dl div { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; }

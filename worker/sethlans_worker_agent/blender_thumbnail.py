@@ -227,7 +227,7 @@ def render_exr_hdr_thumbnail(
             # settings script (#240) or any other error only drops the
             # thumbnail, never the primary job.
             stderr_text = "".join(stderr_lines)
-            reason = describe_blender_failure(return_code, stderr_text)
+            reason = describe_blender_failure(return_code, stderr_text, "".join(stdout_lines))
             # A failed device check may mean a stale card list (#239).
             request_recheck_if_check_failed(return_code, stderr_text)
             logger.warning(

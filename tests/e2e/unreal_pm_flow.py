@@ -103,9 +103,9 @@ class MachineTestFlow(UnrealChecks):
         return self._get(f"{VERSIONS}/{version_id}/")
 
     def _version_jobs(self, version_id):
-        """``(pieces, audio jobs)`` of the version, in edit order."""
+        """``(pieces, audio jobs)`` of the version, in edit order; each read alone, as no list holds ``last_output``."""
         rows = rows_of(self._get(f"/api/jobs/?asset__project={self.project_id}"))
-        mine = sorted((job for job in rows if job["sequence_submission"] == version_id),
+        mine = sorted((self._job(job["id"]) for job in rows if job["sequence_submission"] == version_id),
                       key=lambda job: (job["start_frame"], job["id"]))
         return ([job for job in mine if job["unreal_kind"] == "render"],
                 [job for job in mine if job["unreal_kind"] == "audio"])
@@ -191,7 +191,7 @@ class MachineTestFlow(UnrealChecks):
 
     def _assert_no_old_minimum(self):
         """U-2 / AC-E1: no job summary of the project mentions the removed 12,478 MB pilot minimum."""
-        rows = rows_of(self._get(f"/api/jobs/?asset__project={self.project_id}"))
+        rows = [self._job(job["id"]) for job in rows_of(self._get(f"/api/jobs/?asset__project={self.project_id}"))]
         hits = [(job["id"], mark) for job in rows for mark in OLD_MINIMUM_MARKS
                 if mark in (job.get("last_output") or "") or mark in (job.get("error_message") or "")]
         assert not hits, f"Job summaries still mention the 12,478 MB minimum: {hits}"

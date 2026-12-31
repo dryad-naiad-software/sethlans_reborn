@@ -122,7 +122,8 @@ class TestUnrealRenderPerCard(UnrealChecks):
     def _pieces(self, version_id):
         data = self._get(f"/api/jobs/?asset__project={self.project_id}")
         rows = data["results"] if isinstance(data, dict) else data
-        return sorted((job for job in rows if job["sequence_submission"] == version_id
+        # Each read alone: no list holds ``last_output``.
+        return sorted((self._get(f"/api/jobs/{job['id']}/") for job in rows if job["sequence_submission"] == version_id
                        and job["unreal_kind"] == "render"), key=lambda job: job["start_frame"])
 
     # -- plan ----------------------------------------------------------------
