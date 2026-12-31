@@ -5,11 +5,12 @@
 OpenAPI post-processing: fields that are read-only and sometimes left out of an answer.
 
 drf-spectacular lists every read-only field as required. A field the server
-drops for some callers (``ProjectDetail.owner_username``, admins only, UR-OW-1)
+drops for some callers (``ProjectDetail.owner_username``, admins only, UR-OW-1;
+``Job.estimated_percent``, never for a worker, #857)
 must be optional, or a client built from the schema fails on the answer.
 """
 
-OPTIONAL_READ_ONLY = {'ProjectDetail': ('owner_username',)}
+OPTIONAL_READ_ONLY = {'ProjectDetail': ('owner_username',), 'Job': ('estimated_percent',)}
 
 
 def make_optional(result, generator, request, public):

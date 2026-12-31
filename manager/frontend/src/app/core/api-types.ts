@@ -2692,6 +2692,8 @@ export interface components {
              *     * `3` - Urgent
              */
             priority?: components["schemas"]["JobPriorityEnum"];
+            /** @description Estimated seconds until the running and waiting pictures are rendered, rounded; without failed, canceled or paused ones, joining tiles, sound or video. Null before the first piece is finished, while nothing of it renders, and while a paused project or queue holds waiting pieces. */
+            readonly estimated_seconds_left: number | null;
         };
         /** @description Serializer for the individual, assembled frames of a tiled animation. */
         AnimationFrame: {
@@ -3268,6 +3270,8 @@ export interface components {
             readonly scene_guard: boolean;
             /** @description How many times the job has been claimed; a worker's writes must name the current claim. */
             readonly claim_generation: number;
+            /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
+            readonly estimated_percent?: number | null;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -3746,6 +3750,8 @@ export interface components {
              *     * `3` - Urgent
              */
             priority?: components["schemas"]["JobPriorityEnum"];
+            /** @description Estimated seconds until the running and waiting pictures are rendered, rounded; without failed, canceled or paused ones, joining tiles, sound or video. Null before the first piece is finished, while nothing of it renders, and while a paused project or queue holds waiting pieces. */
+            readonly estimated_seconds_left?: number | null;
         };
         /**
          * @description Serializer for the `Asset` model, handling scene uploads.
@@ -3919,6 +3925,8 @@ export interface components {
             readonly scene_guard?: boolean;
             /** @description How many times the job has been claimed; a worker's writes must name the current claim. */
             readonly claim_generation?: number;
+            /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
+            readonly estimated_percent?: number | null;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -4066,6 +4074,8 @@ export interface components {
              *     * `3` - Urgent
              */
             priority?: components["schemas"]["JobPriorityEnum"];
+            /** @description Estimated seconds until the running and waiting pictures are rendered, rounded; without failed, canceled or paused ones, joining tiles, sound or video. Null before the first piece is finished, while nothing of it renders, and while a paused project or queue holds waiting pieces. */
+            readonly estimated_seconds_left?: number | null;
         };
         /**
          * @description * `prep` - prep
@@ -4560,6 +4570,8 @@ export interface components {
             /** @description Why the version's next job is not picked up (FR-SR-3), or null. */
             readonly routing_note: string | null;
             readonly downloads: components["schemas"]["Downloads"];
+            /** @description Estimated seconds until the running and waiting pictures are rendered, rounded; without failed, canceled or paused ones, joining tiles, sound or video. Null before the first piece is finished, while nothing of it renders, and while a paused project or queue holds waiting pieces. */
+            readonly estimated_seconds_left: number | null;
             readonly shots_total: number;
             readonly shots_done: number;
             readonly shots_error: number;
@@ -4664,6 +4676,8 @@ export interface components {
             /** @description Why the version's next job is not picked up (FR-SR-3), or null. */
             readonly routing_note: string | null;
             readonly downloads: components["schemas"]["Downloads"];
+            /** @description Estimated seconds until the running and waiting pictures are rendered, rounded; without failed, canceled or paused ones, joining tiles, sound or video. Null before the first piece is finished, while nothing of it renders, and while a paused project or queue holds waiting pieces. */
+            readonly estimated_seconds_left: number | null;
             readonly shots_total: number;
             readonly shots_done: number;
             readonly shots_error: number;
@@ -4941,6 +4955,8 @@ export interface components {
              *     * `3` - Urgent
              */
             priority?: components["schemas"]["JobPriorityEnum"];
+            /** @description Estimated seconds until the running and waiting pictures are rendered, rounded; without failed, canceled or paused ones, joining tiles, sound or video. Null before the first piece is finished, while nothing of it renders, and while a paused project or queue holds waiting pieces. */
+            readonly estimated_seconds_left: number | null;
         };
         /**
          * @description * `QUEUED` - Queued
@@ -5191,6 +5207,8 @@ export interface components {
             primary_screen?: boolean | null;
             job_id?: number | null;
             renderer?: (components["schemas"]["RendererEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description Worker list only, while the held job renders on this worker: its estimated progress, null before the render's first finished piece. */
+            estimated_percent?: number | null;
         };
         WorkerCardAlert: {
             id?: string;

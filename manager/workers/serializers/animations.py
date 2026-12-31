@@ -19,6 +19,7 @@ from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
 from .fixed_after_creation import FixedAfterCreationMixin
 from .job_assignment_fields import PriorityFieldsMixin
+from .render_estimates import TimeLeftMixin
 from .output_pattern import validate_output_pattern_location
 from .job_renderer import check_blender_scene, ensure_feature_supported
 from .validation_utils import (
@@ -57,7 +58,7 @@ class AnimationFrameSerializer(serializers.ModelSerializer):
         ]
 
 
-class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serializers.ModelSerializer):
+class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, TimeLeftMixin, serializers.ModelSerializer):
     """
     Serializer for the `Animation` model.
 
@@ -70,6 +71,7 @@ class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serializ
         'render_settings', 'tiling_config',
     )
     fixed_message = 'This cannot be changed after the jobs were made; create a new animation.'
+    time_left_column = 'animation_id'
     progress = serializers.SerializerMethodField(
         help_text="Human-readable progress string (e.g., '3 of 10 frames complete')."
     )
@@ -114,7 +116,7 @@ class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serializ
             'submitted_at', 'completed_at',
             'total_render_time_seconds', 'thumbnail', 'frames',
             'video_settings', 'videos',
-            'error_message', 'priority',
+            'error_message', 'priority', 'estimated_seconds_left',
         ]
         read_only_fields = (
             'status', 'progress', 'total_frames', 'completed_frames',

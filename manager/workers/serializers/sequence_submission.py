@@ -25,6 +25,7 @@ from ..services.sequence_routing import routing_note
 from .job_assignment_fields import PriorityField
 from .machine_facts import ShotMachineFactsMixin, SubmissionMachineFactsMixin
 from .machine_rows import MachineRowSerializer, submission_machines
+from .render_estimates import TimeLeftMixin
 from .sequence_discovery import CREATE_KEYS as DISCOVERY_KEYS, SequenceDiscoveryCreateSerializer
 from .sequence_validation import request_errors
 from .unreal_measurement import StrictBooleanField, StrictCharField, StrictIntegerField
@@ -132,8 +133,10 @@ class SequenceShotSerializer(ShotMachineFactsMixin, serializers.ModelSerializer)
 COUNT_FIELDS = ('shots_total', 'shots_done', 'shots_error', 'pieces_total', 'pieces_done')
 
 
-class SequenceSubmissionSerializer(serializers.ModelSerializer):
+class SequenceSubmissionSerializer(TimeLeftMixin, serializers.ModelSerializer):
     """A submission (version) as the list shows it; read-only."""
+
+    time_left_column = 'sequence_submission_id'
 
     shots_total = serializers.IntegerField(read_only=True)
     shots_done = serializers.IntegerField(read_only=True)
@@ -157,7 +160,7 @@ class SequenceSubmissionSerializer(serializers.ModelSerializer):
             'priority', 'status', 'cancel_requested', 'error_message', 'warnings', 'submitted_at', 'completed_at',
             'total_render_time_seconds', 'video_status', 'video_error', 'sound_status', 'sound_error',
             'sound_video_status', 'sound_video_error', 'routing_note', 'downloads',
-            *COUNT_FIELDS,
+            'estimated_seconds_left', *COUNT_FIELDS,
         ]
         read_only_fields = fields
 
