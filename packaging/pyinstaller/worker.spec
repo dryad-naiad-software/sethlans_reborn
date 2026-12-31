@@ -10,6 +10,7 @@ Usage: pyinstaller packaging/pyinstaller/worker.spec
 """
 
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -73,6 +74,12 @@ hiddenimports += [
     'urllib3',
     'tqdm',
 ]
+
+# Issue #888: the time zone data for working hours in a named zone. Python looks for it by name only where the
+# system has none (Windows always), so nothing imports it; PyInstaller's own hook for it brings the data files.
+if find_spec('tzdata') is None:
+    raise SystemExit("tzdata is not installed. Run `pip install -r worker/requirements.txt` before building the worker.")
+hiddenimports += ['tzdata']
 
 # --- Data files ---
 datas = []

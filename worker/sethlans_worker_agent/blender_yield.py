@@ -128,7 +128,7 @@ def handle_yield(process, job_id, render_engine, yield_monitor,
     from sethlans_worker_agent.idle_detection.progress_parser import (
         parse_blender_progress,
     )
-    from sethlans_worker_agent import config
+    from sethlans_worker_agent import render_rules
     from sethlans_worker_agent.blender_executor import get_last_output_line
 
     reason = yield_monitor.get_reason()
@@ -147,7 +147,7 @@ def handle_yield(process, job_id, render_engine, yield_monitor,
     grace_outcome = "aborted"
 
     if allow_finish and process.poll() is None:
-        grace_cap = config.IDLE_GRACE_PERIOD_CAP_SECONDS
+        grace_cap = render_rules.current().grace_cap_seconds
         deadline = time.monotonic() + grace_cap
         logger.info(
             "[Job %s] Yield (%s). Allowing finish (progress=%s, cap=%ds).",

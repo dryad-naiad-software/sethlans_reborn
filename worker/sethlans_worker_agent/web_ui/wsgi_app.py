@@ -13,8 +13,9 @@ Routes:
                          /api/health/; full removal waits for the worker
                          dashboard rewrite)
   GET  /api/cards/     -- anonymous graphics card list (runtime/handlers_cards)
+  GET  /api/when/      -- anonymous: when this machine renders (runtime/handlers_when)
   POST /api/control/*  -- authenticated control endpoints (cards/* in
-                         runtime/handlers_cards)
+                         runtime/handlers_cards, when in runtime/handlers_when)
 
 The worker has no setup routes (setup-rebuild FR-WK-7): setup runs through
 the worker program's one-shot commands (``setup_cli``). Control actions need
@@ -106,6 +107,9 @@ def _handle_get(
     if path in ('/api/cards/', '/api/cards'):
         from sethlans_worker_agent.web_ui.runtime.handlers_cards import handle_cards_get
         return handle_cards_get(environ, start_response)
+    if path in ('/api/when/', '/api/when'):
+        from sethlans_worker_agent.web_ui.runtime.handlers_when import handle_when_get
+        return handle_when_get(start_response)
     return send_json_wsgi(start_response, {'error': 'Not Found'}, 404)
 
 
@@ -148,9 +152,19 @@ def _handle_control(
         return _handle_set_password(start_response, body_bytes)
     if action == 'update':
         return _handle_config_update(start_response, body_bytes)
+    return _handle_saved_setting(action, start_response, body_bytes)
+
+
+def _handle_saved_setting(
+    action: str, start_response: Callable, body_bytes: bytes,
+) -> Iterable[bytes]:
+    """The settings of ``config.json``: the graphics cards, and when this machine renders."""
     if action == 'cards' or action.startswith('cards/'):
         from sethlans_worker_agent.web_ui.runtime.handlers_cards import handle_cards_control
         return handle_cards_control(action, start_response, body_bytes)
+    if action == 'when':
+        from sethlans_worker_agent.web_ui.runtime.handlers_when import handle_when_save
+        return handle_when_save(start_response, body_bytes)
     return send_json_wsgi(start_response, {'error': 'Not Found'}, 404)
 
 

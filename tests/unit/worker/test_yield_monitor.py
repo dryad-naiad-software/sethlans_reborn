@@ -18,6 +18,7 @@ import threading
 import pytest
 
 from sethlans_worker_agent.idle_detection.started_programs import StartedPrograms
+from sethlans_worker_agent.render_rules import RenderRules
 
 MODULE = 'sethlans_worker_agent.idle_detection.yield_monitor'
 
@@ -31,11 +32,7 @@ def mock_dependencies(mocker):
     mocker.patch.object(StartedPrograms, 'art_program', return_value=None)
     mocker.patch(f'{MODULE}.get_seconds_since_last_input', return_value=60.0)
     mocker.patch(f'{MODULE}.is_inside_claim_window', return_value=True)
-    mocker.patch(
-        'sethlans_worker_agent.config.IDLE_CREATIVE_APP_NAMES',
-        ['blender', 'maya'],
-    )
-    mocker.patch('sethlans_worker_agent.config.IDLE_SLOW_PATH_THRESHOLD_SECONDS', 90)
+    mocker.patch('sethlans_worker_agent.render_rules.current', return_value=RenderRules(art_programs=('blender', 'maya')))
 
 
 @pytest.fixture
@@ -87,10 +84,7 @@ class TestSlowPath:
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
 
         # Speed up: set threshold to 0.1s for test
-        mocker.patch(
-            'sethlans_worker_agent.config.IDLE_SLOW_PATH_THRESHOLD_SECONDS',
-            0.1,
-        )
+        mocker.patch('sethlans_worker_agent.render_rules.current', return_value=RenderRules(slow_path_seconds=0.1))
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,
         )
@@ -175,10 +169,6 @@ class TestScheduleWindowClose:
 
     def test_window_close_triggers_yield(self, mocker, mock_dependencies):
         mocker.patch(f'{MODULE}.is_inside_claim_window', return_value=False)
-        mocker.patch(
-            'sethlans_worker_agent.config.get_schedule_config',
-            return_value={'enabled': True, 'start': '18:00', 'end': '07:00'},
-        )
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,
@@ -201,10 +191,6 @@ class TestScheduleWindowClose:
     ):
         """Schedule check skipped within 30s of render start (race guard)."""
         mocker.patch(f'{MODULE}.is_inside_claim_window', return_value=False)
-        mocker.patch(
-            'sethlans_worker_agent.config.get_schedule_config',
-            return_value={'enabled': True, 'start': '18:00', 'end': '07:00'},
-        )
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,

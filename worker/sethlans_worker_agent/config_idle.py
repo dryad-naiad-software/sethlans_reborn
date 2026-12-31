@@ -5,7 +5,7 @@
 Idle detection and scheduling configuration (FR-1 through FR-8).
 
 Separated from ``config.py`` to keep both modules under the 300-line
-ceiling. All values are re-exported by ``config`` for a flat API.
+ceiling. ``render_rules`` builds the values in effect from these loaders.
 """
 import logging
 import re
@@ -112,20 +112,7 @@ def _load_creative_app_names(get_config_value):
 
 
 def load_schedule_config(json_config):
-    """Load the scheduling.claim_window config from the JSON store."""
+    """The ``scheduling.claim_window`` object of a JSON config just read, or ``{}``."""
     scheduling = json_config.get('scheduling')
-    if isinstance(scheduling, dict):
-        return scheduling.get('claim_window', {})
-    return {}
-
-
-def get_schedule_config_live(config_store):
-    """Return the claim_window config, re-reading from the store.
-
-    Called by YieldMonitor on each poll to support live schedule changes.
-    """
-    fresh = config_store.load()
-    scheduling = fresh.get('scheduling')
-    if isinstance(scheduling, dict):
-        return scheduling.get('claim_window', {})
-    return {}
+    window = scheduling.get('claim_window') if isinstance(scheduling, dict) else None
+    return window if isinstance(window, dict) else {}

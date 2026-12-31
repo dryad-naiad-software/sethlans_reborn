@@ -29,6 +29,7 @@ from sethlans_worker_agent import config, config_compute, config_store, job_proc
 from sethlans_worker_agent.capacity import card_check, rebuild
 from sethlans_worker_agent.cards import inventory, os_probe, startup_log
 from sethlans_worker_agent.cards.os_probe import OsCard
+from sethlans_worker_agent.render_rules import RenderRules
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 from ._card_choice_harness import _CARDS, BLENDER_LIST, KEY_A, KEY_C, VENDOR, blender_job, saved_record
@@ -90,7 +91,7 @@ def worker(mocker):
     mocker.patch.object(job_processor.system_monitor, 'get_gpu_device_details', return_value=list(BLENDER_LIST))
     mocker.patch.object(job_processor.system_monitor, 'get_cpu_thread_count', return_value=8)
     mocker.patch.object(config, 'CPU_THREADS', 0)
-    mocker.patch.object(config, 'IDLE_DETECTION_ENABLED', False)
+    mocker.patch('sethlans_worker_agent.render_rules.current', return_value=RenderRules(idle_enabled=False))
     mocker.patch.object(config, 'HEARTBEAT_INTERVAL_SECONDS', 30)
     mocker.patch.object(tool_manager_instance, 'scan_for_local_blenders', return_value=[])
     renders = Renders((1, 2))

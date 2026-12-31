@@ -16,7 +16,7 @@ import pytest
 
 from tools import _worker_script_files as scripts
 
-from .conftest import ALL_SPECS, SPEC_DIR
+from .conftest import ALL_SPECS, REPO_ROOT, SPEC_DIR
 
 DETECT_GPUS = "sethlans_worker_agent/utils/detect_gpus.py"
 PREPARE_QUEUE = "sethlans_worker_agent/unreal_executor/ue_scripts/sethlans_prepare_queue.py"
@@ -26,8 +26,8 @@ class _AnalysisReached(Exception):
     pass
 
 
-def _worker_datas(monkeypatch, missing: str = "") -> list:
-    """The ``datas`` worker.spec gives ``Analysis``; ``missing`` names a file that is then not there."""
+def _worker_analysis(monkeypatch, missing: str = "") -> dict:
+    """What worker.spec gives ``Analysis``; ``missing`` names a file that is then not there."""
     seen = {}
 
     def analysis(*_args, **kwargs):
@@ -45,7 +45,11 @@ def _worker_datas(monkeypatch, missing: str = "") -> list:
     code = compile(spec.read_text(encoding="utf-8"), str(spec), "exec")
     with pytest.raises(_AnalysisReached):
         exec(code, {"SPECPATH": str(SPEC_DIR), "Analysis": analysis})
-    return seen["datas"]
+    return seen
+
+
+def _worker_datas(monkeypatch, missing: str = "") -> list:
+    return _worker_analysis(monkeypatch, missing)["datas"]
 
 
 def _write(root: Path, files: dict) -> Path:
@@ -69,6 +73,14 @@ def test_worker_spec_stops_the_build_without_the_card_detection_script(monkeypat
     """#722: a missing script stops the build, as for the Unreal scripts."""
     with pytest.raises(SystemExit, match="detect_gpus.py"):
         _worker_datas(monkeypatch, missing="detect_gpus.py")
+
+
+def test_the_worker_brings_the_time_zone_data(monkeypatch):
+    """#888: Windows has none of its own, and nothing imports the package, so no search finds it."""
+    assert "tzdata" in _worker_analysis(monkeypatch)["hiddenimports"]
+    pins = [next(line for line in (REPO_ROOT / part / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                 if line.startswith("tzdata")) for part in ("worker", "manager")]
+    assert pins[0] == pins[1]
 
 
 @pytest.mark.parametrize("files, expected", [
