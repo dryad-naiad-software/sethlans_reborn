@@ -8,6 +8,7 @@ import struct
 
 import pytest
 from django.core.files.storage import FileSystemStorage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.fields.files import FieldFile
 from PIL import Image
 
@@ -15,6 +16,7 @@ from workers import image_utils, jpeg_work, tile_images
 from workers.models import Job
 from workers.parent_status_rules import AssemblyError
 from workers.services import large_pictures
+from workers.views import upload_helpers
 
 SIZE = (64, 48)
 
@@ -44,8 +46,12 @@ def _before_the_picture(added, data=None):
 
 
 def _refusal(data):
-    with Image.open(io.BytesIO(data), formats=('JPEG', 'TIFF', 'PNG')) as image:
-        return jpeg_work.refusal(image)
+    try:
+        with jpeg_work.open_picture(io.BytesIO(data), ('JPEG', 'TIFF', 'PNG')) as image:
+            jpeg_work.check(image)
+    except jpeg_work.Refused as reason:
+        return str(reason)
+    return None
 
 
 @pytest.mark.parametrize('data, scans', [
@@ -63,8 +69,8 @@ def _refusal(data):
 def test_an_ordinary_file_passes(data, scans):
     """#891: and it can still be read afterwards."""
     assert data.count(b'\xff\xda') == scans
-    with Image.open(io.BytesIO(data)) as image:
-        assert jpeg_work.refusal(image) is None
+    with jpeg_work.open_picture(io.BytesIO(data), ('JPEG',)) as image:
+        jpeg_work.check(image)
         image.load()
 
 
@@ -100,11 +106,48 @@ def test_more_data_than_the_picture_can_need(monkeypatch):
     pytest.param(_file().replace(b'\xff\xc0', b'\xff\xc9'), id='arithmetic'),
     pytest.param(_before_the_picture(_segment(0xE5, b'\xff\xc0'), _file(progressive=True).replace(
         b'\xff\xc2', b'\xff\xca')), id='arithmetic-behind-a-false-header'),
-    pytest.param(_before_the_picture(_segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS), id='too-many-segments'),
 ])
 def test_an_unusual_coding(data):
     """#891: arithmetic coding makes much work from few bytes."""
     assert _refusal(data) == 'the JPEG is coded in an unusual way'
+
+
+TOO_MANY = _before_the_picture(_segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS)
+IN_FRONT = 'the JPEG has far too much in front of its picture'
+
+
+@pytest.mark.parametrize('added', [
+    pytest.param(_segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS, id='comments'),
+    pytest.param(b'\xff' * jpeg_work.MAX_SEGMENTS, id='fill-bytes'),
+    pytest.param(b'\xff\xfe\0\2' + bytes(jpeg_work.MAX_SEGMENTS), id='junk'),
+    # The reader knows no length for this marker, so the comments behind it count.
+    pytest.param(b'\xff\xf0\xff\xff' + _segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS, id='hidden-behind-a-length'),
+    pytest.param(_segment(0xE5, bytes(65_000)) * 520, id='more-than-32-MiB'),
+])
+def test_too_much_in_front_of_the_picture(added, mocker):
+    """#891: refused before Pillow opens it, which is what costs the time."""
+    opened = mocker.patch.object(jpeg_work.Image, 'open')
+    assert _refusal(_before_the_picture(added)) == IN_FRONT
+    opened.assert_not_called()
+
+
+def test_large_metadata_is_ordinary():
+    """#891: the largest colour profile, a preview and 12 MiB of XMP in full segments."""
+    added = (_segment(0xE2, b'ICC_PROFILE\0' + bytes(65_521)) * 255 + _segment(0xE1, bytes(65_533)) * 200
+             + b'\xff' * 20)
+    assert _refusal(_before_the_picture(added)) is None
+
+
+@pytest.mark.parametrize('data, message', [
+    pytest.param(TOO_MANY, 'Uploaded file is not a valid image.', id='too-many-segments'),
+    pytest.param(_with_scans(4000), None, id='scans-are-no-reason'),
+    pytest.param(_file().replace(b'\xff\xc0', b'\xff\xc9'), None, id='nor-is-the-coding'),
+])
+def test_the_upload_itself(data, message):
+    """#891: only what makes opening the file slow refuses an upload; a finished render is never lost for its scans."""
+    file = SimpleUploadedFile('out.jpg', data)
+    assert upload_helpers.validate_upload(file) == message
+    assert message or file.tell() == 0
 
 
 def test_a_tiff_with_jpeg_data():
@@ -135,18 +178,27 @@ def test_no_preview_and_one_plain_line(stored, mocker, module, make, what):
     assert make(stored(_with_scans(20))) is not None
     log = mocker.patch.object(module, 'logger')
     load = mocker.patch('PIL.ImageFile.ImageFile.load', side_effect=AssertionError)
-    file = stored(_with_scans(4000))
-    assert make(file) is None
+    assert make(stored(_with_scans(4000))) is None
     load.assert_not_called()
     (level, (text, *values), _options), = log.method_calls
     assert (level, text % tuple(values)) == ('warning', f'No {what} out.jpg: the JPEG has more than 32 scans.')
 
 
-def test_a_tile(tmp_path):
+def test_a_stored_file_with_too_much_in_front(stored, mocker):
+    """#891: stored before uploads were checked: no small preview, and no large one is offered."""
+    log = mocker.patch.object(image_utils, 'logger')
+    file = stored(TOO_MANY)
+    assert image_utils.generate_thumbnail(file) is None and not large_pictures.can_make(file)
+    log.warning.assert_called_once()
+    assert str(log.warning.call_args.args[-1]) == IN_FRONT
+
+
+@pytest.mark.parametrize('data', [_with_scans(4000), TOO_MANY], ids=['scans', 'in-front'])
+def test_a_tile(tmp_path, data):
     """#891: it is not joined; the reason of the job is the one of any unreadable tile."""
     path, edges = tmp_path / 'tile.jpg', ([0, SIZE[0]], [0, SIZE[1]])
     path.write_bytes(_with_scans(20))
     tile_images.read_tile(path, (0, 0), edges).close()
-    path.write_bytes(_with_scans(4000))
+    path.write_bytes(data)
     with pytest.raises(AssemblyError, match=r'^The image of tile 0, 0 could not be read\.$'):
         tile_images.read_tile(path, (0, 0), edges)

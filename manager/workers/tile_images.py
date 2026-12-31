@@ -110,21 +110,21 @@ def _judged(path, position, edges, use):
         if exc.strerror is None:
             raise AssemblyError(f"The image of tile {label} could not be read.") from exc
         raise
+    except jpeg_work.Refused as exc:  # a ValueError: before DAMAGED
+        logger.warning("The image of tile %s (%s) is not read: %s.", label, path, exc)
+        raise AssemblyError(f"The image of tile {label} could not be read.") from exc
     except DAMAGED as exc:
         raise AssemblyError(f"The image of tile {label} could not be read.") from exc
 
 
 def _open(path, expected, label, use):
-    image = Image.open(path, formats=PILLOW_OPEN_FORMATS)
+    image = jpeg_work.open_picture(path, PILLOW_OPEN_FORMATS)
     try:
         if image.size != expected:
             raise AssemblyError(
                 f"Tile {label} is {image.size[0]}x{image.size[1]} px, expected {expected[0]}x{expected[1]}."
             )
-        refusal = jpeg_work.refusal(image)
-        if refusal:
-            logger.warning("The image of tile %s (%s) is not read: %s.", label, path, refusal)
-            raise AssemblyError(f"The image of tile {label} could not be read.")
+        jpeg_work.check(image)
         return use(image)
     except BaseException:
         image.close()

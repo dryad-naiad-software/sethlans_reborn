@@ -62,7 +62,7 @@ def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixel
     try:
         # Open the source image using a context manager
         with source_file_field.open(mode='rb') as f:
-            img = Image.open(f, formats=formats)
+            img = jpeg_work.open_picture(f, formats)
             if max_pixels and img.size[0] * img.size[1] > max_pixels:
                 logger.warning("No thumbnail for %s: %dx%d pixels are too many.", source_file_field.name, *img.size)
                 return None
@@ -70,10 +70,7 @@ def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixel
             if height > MAX_HEIGHT_PER_WIDTH * width:
                 logger.warning("No thumbnail for %s: %dx%d is too tall for its width.", source_file_field.name, width, height)
                 return None
-            refusal = jpeg_work.refusal(img)
-            if refusal:
-                logger.warning("No thumbnail for %s: %s.", source_file_field.name, refusal)
-                return None
+            jpeg_work.check(img)
             img = eight_bit_grey(img)
 
             # Calculate the new height to maintain aspect ratio
@@ -94,6 +91,10 @@ def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixel
             # Create a Django-compatible file object
             file_name = f"thumb_{Path(source_file_field.name).stem}.png"
             return ContentFile(buffer.getvalue(), name=file_name)
+
+    except jpeg_work.Refused as reason:
+        logger.warning("No thumbnail for %s: %s.", source_file_field.name, reason)
+        return None
 
     except UnidentifiedImageError:
         logger.warning(
