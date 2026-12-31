@@ -44,7 +44,7 @@ export class RenderActionsService {
     return this.asked(action, render).pipe(
       switchMap(choice => this.call(action, render, projectId, choice)),
       tap(() => {
-        const text = DONE_TEXT[action];
+        const text = action === 'retry' && render.state === 'canceled' ? 'Missing parts wait to be rendered again' : DONE_TEXT[action];
         if (text) this.say(text, 3000);
       }),
       map(() => undefined),
@@ -70,8 +70,12 @@ export class RenderActionsService {
   }
 
   private question(action: RenderAction, { kind, name, state }: RenderTarget): ConfirmDialogData | null {
-    if (action === 'cancel' && (kind === 'sequence' || state === 'rendering')) {
-      return { title: 'Cancel render', message: `Cancel "${name}"? What renders now is stopped.`, confirmText: 'Cancel render' };
+    if (action === 'cancel' && (kind !== 'single' || state === 'rendering')) {
+      const kept = { animation: ' Finished frames stay.', tiled: ' Finished tiles stay.', sequence: ' Finished frames stay.', single: '' };
+      return {
+        title: 'Cancel render', confirmText: 'Cancel render', dismissText: 'Keep it going',
+        message: `Cancel "${name}"? What renders now is stopped.${kept[kind]}`,
+      };
     }
     if (action !== 'delete') return null;
     const what = { animation: 'all its frames and videos', sequence: 'its frames, videos and sound', tiled: 'its picture', single: 'its picture' };
@@ -97,6 +101,7 @@ export class RenderActionsService {
     switch (action) {
       case 'pause': return service.pause(id);
       case 'resume': return service.unpause(id);
+      case 'cancel': return service.cancel(id);
       case 'retry': return service.requeue(id);
       case 'retry_assembly': return service.retryAssembly(id);
       case 'delete': return service.delete(id);
@@ -173,6 +178,7 @@ class ShotsRefused extends Error {
 interface ParentService<T> {
   pause(id: T): Observable<unknown>;
   unpause(id: T): Observable<unknown>;
+  cancel(id: T): Observable<unknown>;
   requeue(id: T): Observable<unknown>;
   retryAssembly(id: T): Observable<unknown>;
   delete(id: T): Observable<unknown>;

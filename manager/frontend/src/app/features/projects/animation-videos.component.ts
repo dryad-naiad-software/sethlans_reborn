@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, Input, OnDestroy, OnInit, inject, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -14,6 +14,7 @@ import {
   Animation, AnimationService, AnimationVideo, animationVideoErrorText,
 } from '../../core/services/animation.service';
 import { FFmpegStatusService } from '../../core/services/ffmpeg-status.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { AnimationVideoPlayerComponent } from './animation-video-player.component';
 import {
@@ -42,9 +43,9 @@ function building(videos: AnimationVideo[]): boolean {
     AnimationVideoPlayerComponent, VideoOutputSectionComponent,
   ],
   template: `
-    <div class="videos"><h3>Videos</h3>
+    <div class="videos"><h3 #heading tabindex="-1">Videos</h3>
       @for (v of videos; track v.id) {
-        <div class="video-line">
+        <div class="video-line" tabindex="-1">
           <span class="video-text">{{ v.settings.container }} ({{ v.settings.codec }}) {{ rateText(v) }} fps</span>
           <span class="video-status">{{ v.status }}</span>
           @switch (v.status) {
@@ -59,7 +60,7 @@ function building(videos: AnimationVideo[]): boolean {
             @case ('ASSEMBLING') { <mat-spinner class="video-spinner" diameter="20" /> }
             @case ('ERROR') {
               <span class="video-error" [matTooltip]="v.error" matTooltipTouchGestures="off">{{ shortError(v.error) }}</span>
-              <button mat-stroked-button color="warn" class="retry-video" [disabled]="retrying.has(v.id)" (click)="retry(v)"><mat-icon>replay</mat-icon> Retry</button>
+              <button mat-stroked-button color="warn" class="retry-video" [attr.aria-disabled]="retrying.has(v.id)" (click)="retry(v)"><mat-icon>replay</mat-icon> Retry</button>
             }
           }
           @if (v.status !== 'ASSEMBLING') {
@@ -75,7 +76,7 @@ function building(videos: AnimationVideo[]): boolean {
               [assemblyReady]="ffmpeg.videoAssemblyReady()" [assemblyLoading]="ffmpeg.loading()" />
             @if (rateHint) { <p class="rate-hint">{{ rateHint }}</p> }
             <button mat-raised-button color="primary" class="create-video" [disabled]="!canCreate" (click)="create()">Create</button>
-            <button mat-button class="cancel-video" (click)="form = null">Cancel</button>
+            <button mat-button class="cancel-video" (click)="closeForm()">Cancel</button>
           </div>
         } @else {
           <button mat-stroked-button class="make-video" (click)="openForm()"><mat-icon>add</mat-icon> Make another video</button>
@@ -84,7 +85,8 @@ function building(videos: AnimationVideo[]): boolean {
     </div>
   `,
   styles: [`
-    .videos { margin: 12px 0; } .videos h3 { margin: 0 0 8px; font-size: 15px; }
+    .videos { margin: 12px 0; } .videos h3 { margin: 0 0 8px; font-size: 15px; } .videos h3:focus { outline: none; }
+    [aria-disabled='true'] { opacity: .5; }
     .video-line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
     .video-status { font-size: 13px; color: var(--dim); }
     .video-error { font-size: 13px; color: var(--bad); word-break: break-word; flex-basis: 100%; }
@@ -96,6 +98,12 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   readonly ffmpeg = inject(FFmpegStatusService);
+  private readonly changes = inject(ChangeDetectorRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  /** Where the focus goes when the button that had it has gone with a new answer. */
+  private next: () => HTMLElement | null | undefined = () => null;
+  private readonly keepFocus = focusKeeper(this.heading, () => this.next() ?? undefined);
   private sub?: Subscription;
   private readonly actions = new Subscription();
 
@@ -150,6 +158,8 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
   togglePlay(v: AnimationVideo): void { this.playingId = this.playingId === v.id ? null : v.id; }
 
   openForm(): void {
+    this.next = () => this.host.querySelector<HTMLElement>('.make-form input');
+    this.keepFocus();
     this.actions.add(this.ffmpeg.load().subscribe({ error: () => undefined }));
     const source = this.videos.at(-1)?.settings;
     this.form = animationVideoForm(source);
@@ -159,13 +169,17 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
       : null;
   }
 
+  closeForm(): void {
+    this.next = () => this.host.querySelector<HTMLElement>('.make-video');
+    this.keepFocus();
+    this.form = null;
+  }
+
   create(): void {
     if (!this.form || !this.canCreate) return;
     this.creating = true;
     const settings = videoSettingsFromForm(this.form);
-    this.act(this.animationService.createVideo(this.animation.id, settings), 'Video build started', () => {
-      this.form = null;
-    }, () => { this.creating = false; });
+    this.act(this.animationService.createVideo(this.animation.id, settings), 'Video build started', () => this.closeForm(), () => { this.creating = false; });
   }
 
   retry(v: AnimationVideo): void {
@@ -197,13 +211,20 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
       },
       error: (error: unknown) => {
         always?.();
+        this.changes.markForCheck();
         this.snackBar.open(animationVideoErrorText(error, 'The video request failed'), 'Dismiss', { duration: 5000 });
       },
     }));
   }
 
   private show(videos: AnimationVideo[]): void {
+    // The line at the same place: the video that is built again, or the one after a deleted one.
+    const lines = (): HTMLElement[] => Array.from(this.host.querySelectorAll<HTMLElement>('.video-line'));
+    const at = lines().findIndex(line => line.contains(document.activeElement));
+    if (at >= 0) this.next = () => lines()[at] ?? lines().at(-1);
+    this.keepFocus();
     this.videos = videos;
+    this.changes.markForCheck(); // the page around it is only checked when its own data change
     if (this.playingId !== null && !videos.some(v => v.id === this.playingId && v.status === 'DONE')) {
       this.playingId = null;
     }

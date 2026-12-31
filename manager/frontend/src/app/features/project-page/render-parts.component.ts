@@ -7,14 +7,13 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
-import { combineLatest, tap } from 'rxjs';
+import { map, tap } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
-import { attemptNote } from '../../core/services/job-attempt.util';
-import { Job, JobService } from '../../core/services/job.service';
-import { ProjectRender } from '../../core/services/project-renders.service';
+import { ProjectRender, ProjectRendersService, RenderPiece, RenderPieces } from '../../core/services/project-renders.service';
+import { stateText, stateTone } from '../../shared/project-card/project-card.util';
 import { JobErrorMessageComponent } from '../projects/job-error-message.component';
 import { askWhenMoved } from './ask-when-moved.util';
-import { PART_STATES, formatTime, partName, partTone } from './part-text.util';
+import { formatTime } from './part-text.util';
 import { PictureDialogComponent, PictureDialogData } from './picture-dialog.component';
 import { RenderActionsService } from './render-actions.service';
 import { rowFocusKeeper } from './row-focus.util';
@@ -23,7 +22,8 @@ const PAGE = 25;
 
 /**
  * Every frame or tile of a render, a page at a time: how it stands, why it failed, how long it took. Read when
- * it is opened and again when the render has moved on.
+ * it is opened, at every refresh while the render goes on, and after that when it has changed. Always the whole
+ * page that is shown: a row may move by one when tiles are joined or fail to be.
  */
 @Component({
   selector: 'app-render-parts',
@@ -32,9 +32,12 @@ const PAGE = 25;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-checkbox class="only-failed" [checked]="onlyFailed()" (change)="onlyFailed.set($event.checked); page.set(0)">Only failed</mat-checkbox>
-    @if (parts() === null) {
-      <p class="quiet">{{ failed() ? 'The list could not be read. It is asked for again.' : 'Loading...' }}</p>
-    } @else if (!parts()!.length) {
+    @if (unread()) {
+      <p class="quiet" role="status">The list could not be read. It is asked for again.</p>
+    }
+    @if (shown() === null) {
+      @if (!unread()) { <p class="quiet">Loading...</p> }
+    } @else if (!rows().length) {
       <p class="quiet">{{ empty() }}</p>
     } @else {
       <div class="table-scroll">
@@ -47,19 +50,19 @@ const PAGE = 25;
           <tbody>
             @for (part of rows(); track part.id) {
               <tr>
-                <th scope="row">{{ name(part) }}</th>
+                <th scope="row">{{ part.name }}</th>
                 <td>
-                  <span class="part-state" [style.color]="'var(--' + tone(part) + ')'">{{ state(part) }}</span>
-                  @if (part.status === 'ERROR') { <app-job-error-message [message]="part.error_message" /> }
-                  @else if (attempts(part); as note) { <div class="quiet">{{ note }}</div> }
+                  <span class="part-state" [style.color]="'var(--' + tone(part.state) + ')'">{{ text(part.state) }}</span>
+                  @if (part.reason) { <app-job-error-message [message]="part.reason" /> }
+                  @else if (part.attempt_note) { <div class="quiet">{{ part.attempt_note }}</div> }
                 </td>
-                @if (auth.isAdmin) { <td>{{ part.assigned_worker_name || part.assigned_worker_hostname || '' }}</td> }
-                <td>{{ time(part) }}</td>
+                @if (auth.isAdmin) { <td>{{ part.machine }}</td> }
+                <td>{{ time(part.render_time_seconds) }}</td>
                 <td class="do">
-                  @if (part.status === 'ERROR' || part.status === 'CANCELED') {
-                    <button mat-button type="button" class="again" [attr.aria-label]="'Try again: ' + name(part)" (click)="retry(part)">Try again</button>
-                  } @else if (part.output_file) {
-                    <button mat-button type="button" class="view" [attr.aria-label]="'Show ' + name(part)" (click)="view(part)">Show</button>
+                  @if (part.job !== null && part.actions.includes('retry')) {
+                    <button mat-button type="button" class="again" [attr.aria-label]="'Try again: ' + part.name" (click)="retry(part)">Try again</button>
+                  } @else if (part.image) {
+                    <button mat-button type="button" class="view" [attr.aria-label]="'Show ' + part.name" (click)="view(part)">Show</button>
                   }
                 </td>
               </tr>
@@ -69,9 +72,9 @@ const PAGE = 25;
       </div>
       @if (pages() > 1) {
         <div class="pages">
-          <button mat-button type="button" class="previous" [attr.aria-disabled]="!at()" (click)="go(-1)">Previous</button>
-          <span role="status">{{ from() }} to {{ from() + rows().length - 1 }} of {{ parts()!.length }}</span>
-          <button mat-button type="button" class="next" [attr.aria-disabled]="at() >= pages() - 1" (click)="go(1)">Next</button>
+          <button mat-button type="button" class="previous" [attr.aria-disabled]="!page()" (click)="go(-1)">Previous</button>
+          <span role="status">{{ from() }} to {{ from() + rows().length - 1 }} of {{ shown()!.count }}</span>
+          <button mat-button type="button" class="next" [attr.aria-disabled]="page() >= pages() - 1" (click)="go(1)">Next</button>
         </div>
       }
     }
@@ -96,7 +99,7 @@ const PAGE = 25;
 })
 export class RenderPartsComponent {
   protected readonly auth = inject(AuthService);
-  private readonly jobs = inject(JobService);
+  private readonly service = inject(ProjectRendersService);
   private readonly actions = inject(RenderActionsService);
   private readonly dialog = inject(MatDialog);
 
@@ -106,29 +109,33 @@ export class RenderPartsComponent {
 
   protected readonly onlyFailed = signal(false);
   protected readonly page = signal(0);
-  protected readonly parts = signal<Job[] | null>(null);
-  protected readonly failed = signal(false);
-  /** Counts what was done here, so that the list is read again after it. */
+  /** The page that was read last, and which one it is. */
+  protected readonly shown = signal<RenderPieces & { page: number } | null>(null);
+  protected readonly unread = signal(false);
+  /** Part of what the list is asked for with: another number asks again. */
   private round = 0;
 
-  protected readonly pages = computed(() => Math.ceil((this.parts()?.length ?? 0) / PAGE));
-  /** The list may have become shorter than the page somebody was on. */
-  protected readonly at = computed(() => Math.max(0, Math.min(this.page(), this.pages() - 1)));
-  protected readonly rows = computed(() => (this.parts() ?? []).slice(this.at() * PAGE, (this.at() + 1) * PAGE));
-  protected readonly from = computed(() => this.at() * PAGE + 1);
+  protected readonly rows = computed(() => this.shown()?.results ?? []);
+  protected readonly pages = computed(() => Math.ceil((this.shown()?.count ?? 0) / PAGE));
+  protected readonly from = computed(() => (this.shown()?.page ?? 0) * PAGE + 1);
 
   constructor() {
     const keepFocus = rowFocusKeeper('.again', '.only-failed input');
     askWhenMoved(
-      combineLatest([toObservable(this.render), toObservable(this.onlyFailed)]),
-      ([{ id, state, done, failed }, onlyFailed]) => [id, state, done, failed, onlyFailed, this.round].join(),
-      ([{ kind, id }, onlyFailed]) => this.jobs.list({
-        ...(kind === 'tiled' ? { tiled_job: id } : { animation: Number(id) }), ...(onlyFailed ? { status: 'ERROR' } : {}),
-      }).pipe(tap({ error: () => this.failed.set(true) })),
-    ).pipe(takeUntilDestroyed()).subscribe(parts => {
+      toObservable(computed(() => ({ render: this.render(), onlyFailed: this.onlyFailed(), page: this.page() }))),
+      ({ render: { state, done, failed }, onlyFailed, page }) => {
+        if (['rendering', 'waiting', 'paused', 'assembling'].includes(state)) this.round++;
+        return [state, done, failed, onlyFailed, page, this.round].join();
+      },
+      ({ render, onlyFailed: failed, page }) => this.service.pieces(this.projectId(), render, { limit: PAGE, offset: page * PAGE, failed })
+        .pipe(map(answer => ({ ...answer, page })), tap({ error: () => this.unread.set(true) })),
+    ).pipe(takeUntilDestroyed()).subscribe(answer => {
+      this.unread.set(false);
+      const last = Math.max(0, Math.ceil(answer.count / PAGE) - 1);
+      // The list became shorter than the page somebody is on: back to its end, which is always a smaller page.
+      if (answer.page > last) return this.page.set(last);
       keepFocus();
-      this.failed.set(false);
-      this.parts.set(parts.sort((a, b) => a.start_frame - b.start_frame || a.id - b.id));
+      this.shown.set(answer);
     });
   }
 
@@ -140,28 +147,26 @@ export class RenderPartsComponent {
     return reason ? 'No single part failed; the reason is above.' : 'No single part failed.';
   });
 
-  protected name(part: Job): string { return partName(part.name, this.render().name); }
-  protected state(part: Job): string { return part.status === 'QUEUED' && part.is_paused ? 'Paused' : PART_STATES[part.status] ?? part.status; }
-  protected tone(part: Job): string { return partTone(part); }
-  protected attempts(part: Job): string | null { return attemptNote(part); }
-  protected time(part: Job): string { return formatTime(part.render_time_seconds); }
+  protected text = stateText;
+  protected tone = stateTone;
+  protected time = formatTime;
 
   protected go(step: number): void {
-    const next = this.at() + step;
+    const next = this.page() + step;
     if (next >= 0 && next < this.pages()) this.page.set(next);
   }
 
-  protected retry({ id, name, priority }: Job): void {
-    this.actions.run('retry', { kind: 'single', id: String(id), name, state: 'failed', priority, actions: ['retry'] }, this.projectId())
-      .subscribe(() => {
-        this.round++;
-        this.changed.emit();
-      });
+  protected retry({ job, name }: RenderPiece): void {
+    const target = { kind: 'single' as const, id: String(job), name, state: 'failed' as const, priority: this.render().priority, actions: [] };
+    this.actions.run('retry', target, this.projectId()).subscribe(() => {
+      this.round++;
+      this.changed.emit();
+    });
   }
 
-  protected view(part: Job): void {
+  protected view(part: RenderPiece): void {
     const data: PictureDialogData = {
-      title: `${this.render().name}, ${this.name(part).toLowerCase()}`, image: part.output_file!, thumbnail: part.thumbnail,
+      title: `${this.render().name}, ${part.name.toLowerCase()}`, image: part.image!, thumbnail: part.thumbnail,
     };
     this.dialog.open(PictureDialogComponent, { data, maxWidth: '95vw' });
   }

@@ -55,6 +55,17 @@ describe('The large picture and its strip (#869)', () => {
     expect(label()).toBe('Frame 130, the newest');
   });
 
+  it('a chosen frame that is rendered again shows its new picture', () => {
+    show([1, 50, 100]);
+    thumbs()[1].click();
+    show([1, 50, 100]);
+    fixture.componentRef.setInput('pictures', {
+      total: 240, done: 200, pictures: [picture(1), picture(50, { thumbnail: '/media/50_again.png' }), picture(100)],
+    });
+    fixture.detectChanges();
+    expect(page.querySelector('.large img')!.getAttribute('src')).toBe('/media/50_again.png');
+  });
+
   it('the arrow keys move along the strip and show each picture; only the shown one is a tab stop', () => {
     show([1, 50, 100]);
     thumbs()[2].focus();

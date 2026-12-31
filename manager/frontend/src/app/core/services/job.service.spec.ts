@@ -46,33 +46,6 @@ describe('JobService', () => {
     expect(service).toBeTruthy();
   });
 
-  it('should GET /api/jobs/ on list() without filters', () => {
-    service.list().subscribe(jobs => {
-      expect(jobs.length).toBe(1);
-    });
-    const req = httpMock.expectOne('/api/jobs/');
-    expect(req.request.method).toBe('GET');
-    req.flush([MOCK_JOB]);
-  });
-
-  it('should apply asset__project filter on list()', () => {
-    service.list({ asset__project: 'proj-uuid' }).subscribe();
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/jobs/' && r.params.get('asset__project') === 'proj-uuid'
-    );
-    expect(req.request.method).toBe('GET');
-    req.flush([]);
-  });
-
-  it('should apply status filter on list()', () => {
-    service.list({ status: 'DONE' }).subscribe();
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/jobs/' && r.params.get('status') === 'DONE'
-    );
-    expect(req.request.method).toBe('GET');
-    req.flush([]);
-  });
-
   it('should GET /api/jobs/{id}/ on get()', () => {
     service.get(1).subscribe(job => {
       expect(job.id).toBe(1);

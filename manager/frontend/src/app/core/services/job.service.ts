@@ -6,7 +6,6 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { poll, PollErrorHandler } from './polling.util';
 import { JobAsset } from './asset.service';
 import { CyclesFeatureSet } from './scene-info.types';
 import { JobPriority, PriorityChanged, postPriority } from './priority.util';
@@ -90,38 +89,15 @@ export interface CreateJobRequest {
   priority?: JobPriority;
 }
 
-export interface JobFilter {
-  status?: string;
-  asset__project?: string;
-  animation?: number;
-  tiled_job?: string;
-}
-
 @Injectable({ providedIn: 'root' })
 export class JobService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/jobs`;
 
-  list(filters?: JobFilter): Observable<Job[]> {
-    let params = new HttpParams();
-    if (filters?.status) params = params.set('status', filters.status);
-    if (filters?.asset__project) params = params.set('asset__project', filters.asset__project);
-    if (filters?.animation != null) params = params.set('animation', String(filters.animation));
-    if (filters?.tiled_job) params = params.set('tiled_job', filters.tiled_job);
-    return this.http.get<Job[]>(`${this.baseUrl}/`, { params });
-  }
-
-  pollList(filters?: JobFilter, onError?: PollErrorHandler): Observable<Job[]> {
-    return poll(() => this.list(filters), onError);
-  }
-
   get(id: number): Observable<Job> {
     return this.http.get<Job>(`${this.baseUrl}/${id}/`);
   }
 
-  pollDetail(id: number, onError?: PollErrorHandler): Observable<Job> {
-    return poll(() => this.get(id), onError);
-  }
 
   create(data: CreateJobRequest): Observable<Job> {
     return this.http.post<Job>(`${this.baseUrl}/`, data);

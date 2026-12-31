@@ -11,7 +11,7 @@ import { SequenceSubmission } from '../../core/services/sequence.types';
 import { ProgressBarComponent } from '../../shared/progress-bar.component';
 import { percentOf, progressText, spokenText, stateTone } from '../../shared/project-card/project-card.util';
 import { RenderButtonsComponent } from './render-buttons.component';
-import { aboutText, besideText, factsOf, firstFailure, headline, sizeText } from './render-text.util';
+import { aboutText, besideText, factsOf, headline, sizeText } from './render-text.util';
 
 /** Beside the picture: what the render is, how it stands, and what to do with it next. */
 @Component({
@@ -27,13 +27,13 @@ import { aboutText, besideText, factsOf, firstFailure, headline, sizeText } from
       <span class="note">{{ note() }}</span>
     </div>
     <app-progress-bar [percent]="percent()" [tone]="tone()" [name]="render().name" [spoken]="spoken()" />
-    @if (render().reason && !failure()) { <p class="reason" tabindex="0" role="group" aria-label="Why it failed">{{ render().reason }}</p> }
+    @if (render().reason) { <p class="reason" tabindex="0" role="group" aria-label="Why it failed">{{ render().reason }}</p> }
     @for (hint of hints(); track hint) { <p class="hint">{{ hint }}</p> }
     <dl>
       @for (fact of facts(); track fact.label) {
         <div>
           <dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd>
-          @if (fact.label === 'Failed' && failure()) { <dd class="failure" [title]="failure()">{{ failure() }}</dd> }
+          @if (fact.label === 'Failed' && render().first_failure) { <dd class="failure" [title]="render().first_failure">{{ render().first_failure }}</dd> }
         </div>
       }
     </dl>
@@ -59,7 +59,10 @@ import { aboutText, besideText, factsOf, firstFailure, headline, sizeText } from
     dt { color: var(--dim); }
     dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
     dl div:has(.failure) { flex-wrap: wrap; row-gap: 0; }
-    dd.failure { flex-basis: 100%; overflow: hidden; color: var(--bad); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+    dd.failure {
+      display: -webkit-box; flex-basis: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+      color: var(--bad); font-size: 13px; text-align: left;
+    }
     .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
     .buttons > *, .buttons ::ng-deep .step { flex: 1 1 auto; }
     .buttons ::ng-deep .step { padding: 0 12px; white-space: nowrap; }
@@ -88,7 +91,6 @@ export class RenderFactsComponent {
   protected readonly percent = computed(() => percentOf(this.render()));
   protected readonly spoken = computed(() => spokenText(this.state(), progressText(this.render()), this.note()));
   protected readonly facts = computed(() => factsOf(this.render(), this.version()));
-  protected readonly failure = computed(() => firstFailure(this.render(), this.version()));
   /** The project holds its renders, so resuming one of them would do nothing. */
   protected readonly resumeProject = computed(() => this.projectPaused() && this.mayResume()
     && ['paused', 'waiting', 'rendering'].includes(this.render().state));

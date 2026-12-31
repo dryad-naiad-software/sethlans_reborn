@@ -77,13 +77,6 @@ export function factsOf(render: ProjectRender, version: SequenceSubmission | nul
   return facts.filter(fact => fact.label && fact.value);
 }
 
-/** While a render goes on although parts of it failed: why the first one did, '' while that is not known. */
-export function firstFailure(render: ProjectRender, version: SequenceSubmission | null): string {
-  if (render.state === 'failed' || !render.failed) return '';
-  const shot = version?.shots?.find(one => one.status === 'ERROR' && one.error_message);
-  return render.reason ?? (shot ? `${shot.name}: ${shot.error_message}` : '');
-}
-
 type Doable = Pick<ProjectRender, 'state' | 'kind' | 'actions'>;
 
 export function actionText(action: RenderAction, { state, kind }: Doable): string {
