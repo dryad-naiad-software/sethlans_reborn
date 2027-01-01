@@ -55,7 +55,8 @@ class _FakeSysfs:
             join=posixpath.join, basename=posixpath.basename, dirname=posixpath.dirname, realpath=self.realpath))
         mocker.patch.object(os_probe_linux, 'os', fake_os)
         mocker.patch.object(os_probe_linux, 'read_text', side_effect=self.read_text)
-        mocker.patch.object(os_probe_linux.linux_names, 'driver_name', return_value='')  # never this computer's files
+        for name in ('driver_name', 'listed_name'):  # never this computer's files
+            mocker.patch.object(os_probe_linux.linux_names, name, return_value='')
 
 
 @pytest.fixture
