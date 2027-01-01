@@ -25,6 +25,9 @@ from sethlans_worker_agent import unreal_system
 
 logger = logging.getLogger(__name__)
 
+MAKE_NOT_CHECKED = ("the worker could not check whether Unreal works on this card, so the card takes no Unreal work. "
+                    "The worker log says why.")
+
 _failures_logged = set()
 _failures_lock = threading.Lock()  # leaf lock
 
@@ -131,13 +134,13 @@ def page_notes() -> List[dict]:
 def untested_make(card) -> str:
     """Why Unreal takes no work on the inventory ``card`` because of its make, or ``''`` (UL-CARD-3).
 
-    Fallback ``''``: without the Unreal code nothing renders on any card, and the report says so."""
+    Fallback ``MAKE_NOT_CHECKED``: a card nobody could judge takes no Unreal work. It is asked again each time."""
     try:
         from sethlans_worker_agent.unreal_executor import tested_makes
         return tested_makes.refusal(card)
     except Exception as exc:
         _log_failure_once('untested_make', exc)
-        return ''
+        return MAKE_NOT_CHECKED
 
 
 def startup() -> None:

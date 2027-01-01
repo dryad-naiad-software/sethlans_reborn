@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""On Linux only cards of a make that real renders were right on take Unreal work (UL-CARD-3)."""
+"""On Linux only cards of a make that real renders were right on take Unreal work (UL-CARD-3, #811, #815)."""
+import dataclasses
 import logging
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ from sethlans_worker_agent.unreal_executor import capabilities, posix_facts, run
 from tests._unreal_system import LINUX, WINDOWS, pin_system
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
 
+from ..executors._fakes import fail_imports
 from ._posix_fakes import WORKER, FakeFacts
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
@@ -94,6 +96,61 @@ def test_a_card_of_another_make_takes_none_and_everybody_says_why(computer, capl
     (note,) = card_warnings.unreal_card_warnings(machine.result)
     assert note['key'] == FIRST and note['text'].endswith(reason) and len(note['text']) <= card_warnings.MAX_TEXT
     assert any(PAGE_TEXT in text['text'] for text in unreal_bridge.page_notes())
+
+
+def _break_the_make(monkeypatch):
+    def broken(card):
+        raise RuntimeError('no make')
+    monkeypatch.setattr('sethlans_worker_agent.cards.brand.brand', broken)
+
+
+def test_a_card_whose_make_cannot_be_judged_takes_none_and_everybody_says_why(computer, caplog, monkeypatch):
+    """#811: an unexpected error must not open the card; the log has it once."""
+    machine = computer(LINUX, (NVIDIA,))
+    with monkeypatch.context() as broken:
+        _break_the_make(broken)
+        with caplog.at_level(logging.WARNING):
+            assert agreed((FIRST,)) == []
+            report = capabilities.snapshot()
+        reason = unreal_bridge.MAKE_NOT_CHECKED
+        assert (report['enabled'], report['disabled_reason']) == (False, reason)
+        assert len([record for record in caplog.records if 'no make' in record.getMessage()]) == 1
+        (note,) = card_warnings.unreal_card_warnings(machine.result)
+        assert note['key'] == FIRST and note['text'].endswith(reason)
+        assert any('could not check whether Unreal works' in text['text'] for text in unreal_bridge.page_notes())
+    assert unreal_bridge.untested_make(machine.inv.cards[0]) == ''     # asked again, so the card comes back
+
+
+def test_windows_never_asks_for_the_make(computer, monkeypatch):
+    """#811, UL-WIN-1: no card can be refused over a question that does not matter there."""
+    computer(WINDOWS, (NVIDIA,))
+    _break_the_make(monkeypatch)
+    assert agreed((FIRST,)) == [FIRST] and capabilities.snapshot()['enabled'] is True
+
+
+def test_a_worker_without_unreal_is_not_alarmed_when_the_unreal_code_cannot_load(computer, monkeypatch):
+    """#811: the refusal shows only where somebody switched Unreal on."""
+    machine = computer(LINUX, (NVIDIA,))
+    monkeypatch.setattr('sethlans_worker_agent.config_unreal.ENABLED', False)
+    fail_imports(monkeypatch, 'sethlans_worker_agent.unreal_executor.tested_makes')
+    assert unreal_bridge.untested_make(machine.inv.cards[0]) == unreal_bridge.MAKE_NOT_CHECKED
+    assert card_warnings.unreal_card_warnings(machine.result) == []
+    assert capabilities.snapshot()['disabled_reason'] == capabilities.DISABLED_BY_CONFIG_REASON
+    assert unreal_bridge.page_notes() == []
+
+
+@pytest.mark.parametrize('reason, named', [
+    (REASON.format('Intel cards'), 'Example Card XXXXX'),
+    ('y' * 150, 'PCI 0000:03:00.0'),
+], ids=['the name is cut', 'no room for a name'])
+def test_a_long_card_name_does_not_push_the_reason_out(computer, monkeypatch, reason, named):
+    """#811: the manager takes 200 characters, and why the card is left out is what counts."""
+    machine = computer(LINUX, (INTEL,))
+    card = dataclasses.replace(machine.inv.cards[0], name='Example Card ' + 'X' * 115)
+    monkeypatch.setattr(unreal_bridge, 'untested_make', lambda card: reason)
+    (note,) = card_warnings.unreal_card_warnings(SimpleNamespace(unreal_cards=(card,)))
+    assert note['text'].endswith(': ' + reason) and len(note['text']) <= card_warnings.MAX_TEXT
+    assert note['text'].startswith('Unreal does not render on ' + named) and '03:00.0' in note['text']
 
 
 def test_blender_keeps_the_card(computer):

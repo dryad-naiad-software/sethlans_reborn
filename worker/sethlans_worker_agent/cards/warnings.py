@@ -18,7 +18,8 @@ process cannot be read (``unreal_memory``, UL-CARD-8), and one
 ``unreal_card_left_out`` per other such card that Vulkan does not list rightly or
 whose last two starts could not be shown to run on it (``vulkan_state``, UL-CARD-3,
 UL-CARD-6), and per card of another make while Unreal is switched on. A text over 200 characters
-names the card as ``PCI <address>`` instead of ``<name> (PCI <bus:dev.fn>)``.
+names the card as ``PCI <address>`` instead of ``<name> (PCI <bus:dev.fn>)``; an ``unreal_card_left_out``
+text keeps the beginning of the name while the reason leaves room for it.
 ``log_screen_warnings`` logs each such text once at WARNING when it first
 appears at a check, again after it went away.
 
@@ -32,6 +33,7 @@ the engine condition does not need it). It never raises. ``_lock`` is a leaf.
 import logging
 import threading
 from collections import deque
+from dataclasses import replace
 from typing import Dict, FrozenSet, List, Optional
 
 from sethlans_worker_agent.cards import unreal_cards, unreal_memory, vulkan_state
@@ -50,6 +52,8 @@ UNREAL_MEMORY_CODE = 'unreal_memory_unread'
 UNREAL_CARD_CODE = 'unreal_card_left_out'
 UNREAL_CARD_TEXT = 'Unreal does not render on {card}: '
 MAX_TEXT = 200  # the manager's cap on a warning text
+CUT = '...'
+MIN_NAME = 10   # fewer characters of a cut name say nothing
 _LOG_TEXT = ("Job %s uses %s, which is not tied to the ticked graphics cards; it may render on an unticked card "
              "(#251).")
 
@@ -78,7 +82,11 @@ def _named(template: str, card) -> str:
     if address is None:  # apple-gpu: no PCI address
         return template.format(card=card.name or card.key)[:MAX_TEXT]
     text = template.format(card=f'{card.name} (PCI {address[1]:02x}:{address[2]:02x}.{address[3]:x})')
-    return text if len(text) <= MAX_TEXT else template.format(card=f'PCI {card.key[len(KEY_PREFIX):]}')
+    return text if len(text) <= MAX_TEXT else _by_address(template, card)
+
+
+def _by_address(template: str, card) -> str:
+    return template.format(card=f'PCI {card.key[len(KEY_PREFIX):]}')
 
 
 def screen_warnings(inventory, result) -> List[dict]:
@@ -109,12 +117,23 @@ def _left_out(card) -> str:
     return vulkan_state.left_out(card.key) if card.by_vulkan and not unreal_memory.cannot_be_read(card.key) else ''
 
 
+def _unreal_card_text(card, reason: str) -> str:
+    """Why Unreal leaves the card out; when that is too long, the card's name is cut and not the reason."""
+    text = _named(UNREAL_CARD_TEXT, card) + reason
+    if len(text) <= MAX_TEXT:
+        return text
+    kept = len(card.name) - (len(text) - MAX_TEXT) - len(CUT)
+    start = (_named(UNREAL_CARD_TEXT, replace(card, name=card.name[:kept].rstrip() + CUT)) if kept >= MIN_NAME
+             else _by_address(UNREAL_CARD_TEXT, card))
+    return (start + reason)[:MAX_TEXT]
+
+
 def unreal_card_warnings(result) -> List[dict]:
-    """UL-CARD-3, UL-CARD-6: one per readable card Unreal takes no work on, with the reason (shortened to fit)."""
+    """UL-CARD-3, UL-CARD-6: one per readable card Unreal takes no work on, with the reason."""
     refused = _untested(result)
     reasons = ((card, refused.get(card.key) or _left_out(card)) for card in result.unreal_cards)
     return [{'code': UNREAL_CARD_CODE, 'key': card.key,
-             'text': (_named(UNREAL_CARD_TEXT, card) + reason)[:MAX_TEXT]} for card, reason in reasons if reason]
+             'text': _unreal_card_text(card, reason)} for card, reason in reasons if reason]
 
 
 def build(inventory, result) -> List[dict]:
