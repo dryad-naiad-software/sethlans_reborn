@@ -9,6 +9,7 @@ import pytest
 from shared import data_folder
 from shared.data_folder_presence import DataFolderMissingError, require_present
 from tests.unit._off_system_tmp import off_system_tmp_path_fixture
+from tests.unit.shared._data_folder_helpers import own_dir
 from tests.unit.shared._settings_env import clear_path_env, write_settings
 
 FINISHED = "[setup]\nversion = 1\nmode = manager_worker\ncompleted_at = 2026-11-24T10:00:00+00:00\n"
@@ -71,7 +72,8 @@ def test_a_data_folder_that_is_gone_is_refused_and_not_touched(root, ini, make, 
 @pytest.mark.parametrize("component", ["manager", "worker"])
 def test_a_folder_from_before_the_marker_is_taken_over(root, component):
     """#928: an older install, or a copy without the marker, has its data under manager/ or worker/."""
-    (root / component / "logs").mkdir(parents=True)
+    own_dir(root)  # an elevated account's plain mkdir belongs to Administrators, which is refused
+    (own_dir(root / component) / "logs").mkdir()
     assert data_folder.ensure_configured_data_root("manager") == root
     assert (root / ".sethlans-data").is_file()
 
