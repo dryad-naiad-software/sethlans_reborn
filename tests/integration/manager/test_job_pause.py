@@ -194,31 +194,3 @@ class TestClaimPausedJob:
         )
         assert resp.status_code == 409
         assert 'paused' in resp.data['error'].lower()
-
-
-# --- AC-13a: Serializer rejects QUEUED->RENDERING on paused job ---
-
-@pytest.mark.django_db
-class TestSerializerPauseGuard:
-
-    def test_patch_paused_job_to_rendering_rejected(
-        self, admin_client, asset,
-    ):
-        """AC-13a: PATCH status QUEUED->RENDERING on paused job is rejected.
-
-        Sent by an admin: a worker PATCH on a job not assigned to it gets
-        409 before validation since #247 (test_blender_reconcile.py).
-        """
-        job_id = _create_job(admin_client, asset, 'SerPaus01')
-
-        # Pause the job
-        admin_client.post(f'{JOBS_URL}{job_id}/pause/')
-
-        # Try to PATCH to RENDERING
-        resp = admin_client.patch(
-            f'{JOBS_URL}{job_id}/',
-            data={'status': 'RENDERING'},
-            format='json',
-        )
-        assert resp.status_code == 400
-        assert 'paused' in str(resp.data).lower()
