@@ -232,7 +232,7 @@ describe('Render form', () => {
       component.renderType = 'animation';
       component.onSubmit();
       expect(snackBar.open).toHaveBeenCalledWith(
-        'The video part of Sethlans is still being fetched. Try again in a moment, or make no video for now.',
+        'The video part of Sethlans is not ready yet. Try again in a moment, or make no video for now.',
         'Dismiss', { duration: 5000 });
     });
   });

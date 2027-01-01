@@ -67,8 +67,8 @@ export const RENDER_ENGINES = [
 
 /** Render device options for the form dropdown. */
 export const RENDER_DEVICES = [
-  { value: 'CPU', label: 'CPU Only' },
-  { value: 'GPU', label: 'GPU Only' },
+  { value: 'CPU', label: 'CPU only' },
+  { value: 'GPU', label: 'GPU only' },
   { value: 'ANY', label: 'Any available' },
 ];
 

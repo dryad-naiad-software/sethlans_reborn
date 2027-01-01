@@ -39,7 +39,7 @@ import { VIDEO_PRESETS, HDR_FORMATS, VIDEO_FRAMERATES, sameFramerate } from './r
           @if (assemblyLoading) {
             <mat-progress-spinner diameter="16" mode="indeterminate"></mat-progress-spinner>
           }
-          <mat-hint>The video part of Sethlans is being fetched. This page looks again by itself.</mat-hint>
+          <mat-hint>The video part of Sethlans is not ready yet. This page looks again by itself.</mat-hint>
         </div>
       }
       @if (generateVideoCtrl.value) {

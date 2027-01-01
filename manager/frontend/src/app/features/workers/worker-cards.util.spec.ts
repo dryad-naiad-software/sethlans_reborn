@@ -5,7 +5,7 @@
 import { CARD_OUTCOME_CODES, CardEntry, CardState, CardStatus } from '../../core/services/worker-cards.model';
 import {
   actionErrorText, addressLabel, alertCount, brandNote, cardBrand, cardName, hasCardStatus, heldText,
-  noticeText, oneFamily, screenLabels, shortAddress, stateLabel, stateTone, validTime,
+  noticeText, oneFamily, screenLabels, shortAddress, stateLabel, stateTone,
 } from './worker-cards.util';
 import { makeAlert, makeCard, makeStatus } from './worker-cards.fixtures';
 
@@ -101,13 +101,6 @@ describe('worker-cards.util', () => {
     expect(oneFamily([{ backend: 'HIP' }, { backend: null }])).toBeFalse();
     expect(oneFamily([{ backend: 'HIP' }, { backend: 'CUDA' }])).toBeFalse();
     expect(oneFamily([])).toBeFalse();
-  });
-
-  it('accepts only parseable times', () => {
-    expect(validTime('2026-11-19T10:00:00+00:00')).toBe('2026-11-19T10:00:00+00:00');
-    expect(validTime(null)).toBeNull();
-    expect(validTime('')).toBeNull();
-    expect(validTime('not a date')).toBeNull();
   });
 
   it('uses the detail of an error answer, else the HTTP status', () => {

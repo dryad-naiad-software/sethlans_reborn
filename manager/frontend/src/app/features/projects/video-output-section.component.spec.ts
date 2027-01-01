@@ -118,7 +118,7 @@ describe('VideoOutputSectionComponent', () => {
       const hint = fixture.debugElement.query(By.css('.assembly-hint'));
       expect(hint).not.toBeNull();
       expect(hint.nativeElement.textContent).toContain(
-        'The video part of Sethlans is being fetched.',
+        'The video part of Sethlans is not ready yet.',
       );
     });
 

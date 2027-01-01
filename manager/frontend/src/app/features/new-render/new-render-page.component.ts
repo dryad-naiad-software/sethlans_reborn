@@ -114,7 +114,8 @@ export class NewRenderPageComponent {
 
   protected get title(): string {
     if (this.unreal) return 'Render sequence';
-    return this.routeId ? 'New render' : 'New project';
+    if (this.routeId) return 'New render';
+    return this.store.addsScene ? 'Add a scene' : 'New project';
   }
 
   /** What is missing before the render can be set up. */

@@ -72,12 +72,12 @@ describe('New render, step by step (#871)', () => {
     await page.type('input[formControlName=name]', 'Final');
     await page.click('.group-machines .open-group');
     await page.click('.group-machines mat-select[formControlName=renderDevice] .mat-mdc-select-trigger');
-    Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.includes('GPU Only'))!.click();
+    Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.includes('GPU only'))!.click();
     await page.settle();
     await page.click('.other-mode');
     expect(page.find<HTMLInputElement>('input[formControlName=name]')!.value).toBe('Final');
     for (let i = 0; i < 3; i++) await page.click('.next-step');
-    expect(page.text('.kept')).toContain('device GPU Only');
+    expect(page.text('.kept')).toContain('device GPU only');
   });
 
   it('says beside "Next" what a step still needs', async () => {
@@ -204,6 +204,19 @@ describe('New project (#871)', () => {
     await page.click('.remove-project');
     expect(page.writes()).toEqual(['DELETE projects/p1/']);
     expect(path()).toBe('/projects');
+  });
+
+  it('#902: a project that was left without a scene is not called a new one', async () => {
+    const page = new NewRender();
+    page.api.answers['assets/'] = [];
+    await page.open('/projects/new?project=p1');
+    expect(page.text('h1')).toBe('Add a scene');
+    page.api.answers['assets/'] = sceneAsset();
+    await page.choose('lighthouse.blend');
+    page.writes();
+    await page.click('.send-scene');
+    expect(page.writes()).toEqual(['POST assets/']);
+    expect(page.text('h1')).toBe('Add a scene');
   });
 
   it('says that Unreal projects cannot be made here', async () => {
