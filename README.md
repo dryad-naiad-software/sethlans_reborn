@@ -76,7 +76,7 @@ A Linux worker renders the same project archives as a Windows worker, and both c
 
 **What to know**
 
-- **Which cards were tested.** On Linux so far two models. The NVIDIA GeForce RTX 5080 with driver 615.71.10 rendered small test scenes and, from one complete sample project, the memory test and several shots with their sound; the pictures look the same as those from Windows. The AMD Radeon RX 7900 XT with the Mesa driver 26.2.4 rendered small test scenes and, from the same sample project, with ray tracing, the memory test and several shots; for some of them it also rendered the sound, which was complete. Eight pictures were compared with those from the NVIDIA card and look the same. A project can need more graphics memory on one make than on the other (this sample project: about 13 GB on the NVIDIA card, about 16 GB on the AMD card), so a result from one make is never used for the other (see "Memory test before the first render" under [Unreal Engine design points](#unreal-engine-design-points)). All of these renders used a classic Movie Render Queue preset; presets of the newer Movie Render Graph have not been tested on Linux yet. Two of the NVIDIA cards in one computer, and two of the AMD cards in another, also rendered at the same time, without a fault, for about a minute and a half and about two minutes; the second job started while the first one was rendering and did not disturb it. Longer renders on two cards have not been tested yet. Cards of other makes, such as Intel, have not been tested with Unreal on Linux yet, so a Linux worker takes no Unreal work on them for now, nor on graphics built into a processor, and its page says so. Blender renders on them as before.
+- **Which cards were tested.** On Linux so far two models. The NVIDIA GeForce RTX 5080 with driver 615.71.10 rendered small test scenes and, from one complete sample project, the memory test and several shots with their sound; the pictures look the same as those from Windows. The AMD Radeon RX 7900 XT with the Mesa driver 26.2.4 rendered small test scenes and, from the same sample project, with ray tracing, the memory test and several shots; for some of them it also rendered the sound, which was complete. Eight pictures were compared with those from the NVIDIA card and look the same. A project can need more graphics memory on one make than on the other (this sample project: about 13 GB on the NVIDIA card, about 16 GB on the AMD card), so a result from one make is never used for the other (see "Memory test before the first render" under [Unreal Engine design points](#unreal-engine-design-points)). The renders of the sample project used a classic Movie Render Queue preset. Presets of the newer Movie Render Graph were rendered on both cards too, on the NVIDIA card on 2026-12-29 and on the AMD card on 2026-12-30, but only in small test scenes, not yet in everyday work. Two of the NVIDIA cards in one computer, and two of the AMD cards in another, also rendered at the same time, without a fault, for about a minute and a half and about two minutes; the second job started while the first one was rendering and did not disturb it. Longer renders on two cards have not been tested yet. Cards of other makes, such as Intel, have not been tested with Unreal on Linux yet, so a Linux worker takes no Unreal work on them for now, nor on graphics built into a processor, and its page says so. Blender renders on them as before.
 - **Not as root.** Unreal Engine refuses to run as root. Run the worker under an ordinary user account.
 - **Memory size.** `SETHLANS_UNREAL_VRAM_MB` cannot be used on Linux. The worker needs the measured memory to show that a render ran on the ticked card; with the setting, Unreal stays off.
 - **Network.** While it runs, Unreal Engine opens a network port without a password (1985/tcp, or another one when that is taken), on Windows too. Keep it closed to other networks with the computer's firewall; the worker itself needs only the ports listed under [Linux](#linux). On Windows the Sethlans installer adds a rule that lets this port in, so that Windows does not ask; limit the rule "Sethlans Unreal Editor (...)" to your local network, as shown for the other rules under [Windows](#windows).
@@ -419,7 +419,7 @@ The API answers JSON. Every owned object is scoped: an admin sees everything, a 
 | `client-pairing/`, `client-pairing/redeem/` | Make a one-time pairing code (signed-in person); exchange it for a connection token (anonymous) |
 | `client-tokens/` | Connected computers: list and revoke; `me/` for the connection itself |
 | `blender-addon/` | Download the Blender add-on zip (signed-in person) |
-| `unreal-plugin/` | List and download the Unreal plugin zips (needs the Unreal permission) |
+| `unreal-plugin/` | List the Unreal plugin zips (signed-in person) and download one (needs the Unreal permission) |
 | `manager-defaults/` | Default Blender version / render engine for enrolled workers |
 | `blender-builds/<version>/<platform>/` | The manager's cached Blender build for enrolled workers; `archive/` serves the file |
 
@@ -617,20 +617,22 @@ reg delete "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v TdrDdiDela
 
 #### Uninstall
 
-Sethlans's settings and data are kept by default. Removing them is a separate choice, and removes only Sethlans's own files of **one account**: the account it runs as.
+Sethlans's settings and data are kept by default. Removing them is a separate choice, and only for **one account**: the account it runs as.
+
+**Move your own files out first.** The folders `manager/` and `worker/`, and the other folders named under "What goes" below, are removed with everything inside them, files you put there yourself too. Only your files beside these folders stay.
 
 - **Windows:** in the uninstaller, tick "Also remove the Sethlans settings and data of `<account>`" (unticked by default). Silent: `"C:\Program Files\Sethlans\uninstall.exe" /S /REMOVE_DATA=1`. The uninstaller also removes the start-at-login `Run` value of the account and of every other loaded user, when it points into the install folder; an upgrade keeps it. Run like that, the uninstaller returns at once, so a script cannot wait for it or read its exit code. To wait, first copy `uninstall.exe` to a folder only you can write, such as your own `%TEMP%` (the copy runs elevated). Then run the copy with `/S /REMOVE_DATA=1 _?=C:\Program Files\Sethlans`; `_?=` must come last, without quotes. If the installer raised the [graphics timeout](#longer-graphics-timeout-windows), the uninstaller puts the old values back; restart Windows afterwards.
 - **Linux:** `sudo /opt/sethlans/uninstall.sh --remove-data`, for the account that ran `sudo` or `--user=<name>`. Without `--remove-data` only the program files and the account's start-at-login entry go; `--user=<name>` works without `--remove-data` too.
 - **macOS:** there is no uninstaller. Quit Sethlans from the menu bar, run `/Applications/Sethlans.app/Contents/MacOS/sethlans --remove-data` to remove your data, then delete `/Applications/Sethlans.app`. By hand instead, delete `~/Library/LaunchAgents/com.dryadandnaiad.sethlans.plist` (the start-at-login entry), `~/Library/Application Support/Sethlans` and, if you chose another data folder, its `manager/`, `worker/` and `.sethlans-data`.
 - **Any account, any OS:** the launcher's own command, run as that account with Sethlans stopped: `sethlans --remove-data` (Windows: `start /wait "" "C:\Program Files\Sethlans\bin\launcher\run_launcher.exe" --remove-data --remove-data-result <new file>`). Use it to remove another account's data before uninstalling. It is refused while Sethlans runs and as the Windows SYSTEM account.
 
-What goes:
+What goes, each folder with everything in it:
 
 - the account's start-at-login entry (the Windows `Run` value, the macOS LaunchAgent or the Linux autostart file);
 - in the data folder: `manager/`, `worker/` and the `.sethlans-data` marker;
 - in the settings folder: `sethlans.ini`, the locks, `setup/`, `logs/`, `manager/`, `worker/`, the tray's marker files and an earlier setup's leftovers.
 
-Each folder is then removed only if it is empty. Anything else stays, and the command lists what it removed and what it left, with the reason. A folder that is a link, is owned or changeable by another account, or shows no sign of being Sethlans's is not touched.
+The data folder and the settings folder themselves are then removed only if they are empty. Anything else in them stays, and the command lists what it removed and what it left, with the reason. A folder that is a link, is owned or changeable by another account, or shows no sign of being Sethlans's is not touched.
 
 `--remove-data` exits 0 when done (files that are not Sethlans's may stay), 1 when something could not be removed or was refused, and 2 when the whole run was refused. It uses `SETHLANS_SETTINGS_DIR` when set; the uninstallers clear it, so they always use the account's own settings folder. A `sethlans.ini` that `SETHLANS_SETTINGS_FILE` puts outside the settings folder is not removed.
 
@@ -754,9 +756,11 @@ Docker images are built from the `master` branch for containerized deployments (
 ```bash
 cd deploy/docker
 cp .env.example .env
+mkdir -p ./secrets && chmod 700 ./secrets
 # Edit .env — set SETHLANS_SECURITY_SECRET_KEY (required) and SETHLANS_ADMIN_USERNAME
-# Put the first admin's password on one line in ./secrets/admin_password (see below),
-# and the worker page password on one line in ./secrets/worker_ui_password
+# Put the first admin's password on one line in ./secrets/admin_password,
+# and the worker page password on one line in ./secrets/worker_ui_password;
+# then give both files, and the data folders, to uid 1000 (see below)
 # To enroll the bundled worker, set SETHLANS_SECURITY_ENROLLMENT_KEY and
 # SETHLANS_WORKER_ENROLLMENT_KEY to the same key (see below)
 
@@ -803,7 +807,11 @@ mkdir -p ./data/manager ./data/worker ./config/manager ./config/worker && sudo c
 
 Whichever host user has uid 1000 then has full access to the manager's state, including its database and TLS private key.
 
-The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned. For another port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` in `docker-compose.yml`, publish the same port under `ports:`, and set `SETHLANS_MANAGER_PORT=<port>` in `.env` for the bundled worker. The manager then serves and health-checks on that port inside the container.
+The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned.
+
+With `docker-compose.postgres.yml` the database is not in `deploy/docker/data/` but in the Docker volume `pgdata`, so a copy of `data/` does not hold it. Back it up with `pg_dump`, for example `docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec -T db pg_dump -U sethlans sethlans > sethlans.sql`; `docker compose down -v` with the same `-f` files deletes the volume, and the database with it.
+
+For another port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` in `docker-compose.yml`, publish the same port under `ports:`, and set `SETHLANS_MANAGER_PORT=<port>` in `.env` for the bundled worker. The manager then serves and health-checks on that port inside the container.
 
 The manager image contains FFmpeg for the videos, which makes it about 65 to 70 MB larger to download; a container without internet access can make videos too. A copy that an earlier image downloaded to `/data/bin/ffmpeg` is no longer used and is left alone; you can delete that folder.
 
@@ -823,7 +831,7 @@ Once an admin exists, the admin values are ignored. You can then empty the admin
 docker compose run --rm --entrypoint "" manager python manage.py createsuperuser
 ```
 
-To enroll workers, set `SETHLANS_SECURITY_ENROLLMENT_KEY` on the manager and the same value as `SETHLANS_WORKER_ENROLLMENT_KEY` on the workers (both are in `.env.example`). The key is 16 Crockford base32 characters (`0-9` and `A-Z` without `I`, `L`, `O`, `U`; hyphens are ignored). If the manager variable is unset, the manager makes a random key on first start. Generate a key and read the manager's current key with:
+To enroll workers, set `SETHLANS_SECURITY_ENROLLMENT_KEY` on the manager and the same value as `SETHLANS_WORKER_ENROLLMENT_KEY` on the workers (both are in `.env.example`). The key is 16 Crockford base32 characters (`0-9` and `A-Z` without `I`, `L`, `O`, `U`; hyphens are ignored). While the manager variable is set, the manager takes its key from it at every start, so a new key made in the web app is replaced by it at the next start; change the key in `.env` instead. If the manager variable is unset, the manager makes a random key on first start. Generate a key and read the manager's current key with:
 
 ```bash
 python -c "import secrets; print(''.join(secrets.choice('0123456789ABCDEFGHJKMNPQRSTVWXYZ') for _ in range(16)))"
