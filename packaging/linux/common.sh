@@ -20,6 +20,8 @@ RESULT_BASE="/tmp"
 RESULT_DIR=""
 # The launcher's result is one short JSON line; never read more than this.
 RESULT_MAX_BYTES=65536
+# Where the running programs are looked up.
+PROC_DIR="/proc"
 TARGET_USER=""
 USER_GIVEN=0
 
@@ -94,6 +96,31 @@ root_only_chain() {
         [ "${path}" = "/" ] && return 0
         path="${path%/*}"
         path="${path:-/}"
+    done
+}
+
+pids_running_from() {
+    # pids_running_from <canonical folder>: the PIDs whose executable is under
+    # <folder>/, whoever runs them. By the program file, so a shell, an editor or
+    # this script is never taken for Sethlans. A file deleted since the start
+    # ("... (deleted)") still counts.
+    local entry pid exe
+    for entry in "${PROC_DIR}"/[0-9]*; do
+        pid="${entry##*/}"
+        case "${pid}" in
+            *[!0-9]*) continue ;;
+        esac
+        exe="$(readlink -- "${entry}/exe" 2>/dev/null)" || continue
+        case "${exe}" in
+            "$1"/*) ;;
+            *) continue ;;
+        esac
+        # A container with its own files at the same path is not this folder. One that
+        # has this folder mounted in runs the same file, and counts.
+        if [ -e "${entry}/root" ] && ! [ "${entry}/root" -ef / ] && ! [ "${entry}/exe" -ef "${exe}" ]; then
+            continue
+        fi
+        printf '%s\n' "${pid}"
     done
 }
 

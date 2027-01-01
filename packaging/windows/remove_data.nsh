@@ -19,7 +19,7 @@ Function un.RemoveDataPage
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 48u "By default the uninstaller KEEPS your Sethlans settings and data (database, projects, render outputs) so you can reinstall later without losing work.$\r$\n$\r$\nCheck the box to also remove them for this account only: the manager and worker folders in the data folder, then the settings folder. Other files there are kept. This cannot be undone."
+  ${NSD_CreateLabel} 0 0 100% 48u "By default the uninstaller KEEPS your Sethlans settings and data (database, projects, render outputs) so you can reinstall later without losing work.$\r$\n$\r$\nCheck the box to also remove them for this account only: the manager, worker, setup and logs folders, with your own files in them. Your files beside them stay. This cannot be undone."
 
   ; Name the account: only its data is removed (decision 3a).
   ReadEnvStr $1 USERNAME
