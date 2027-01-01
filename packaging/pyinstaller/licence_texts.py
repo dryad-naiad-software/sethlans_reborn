@@ -7,11 +7,12 @@ The licence texts of Python and the packages in a bundle or image (issue #903).
 
 One plain text file, ``licenses/THIRD-PARTY-LICENSES.txt``, made at build
 time from what is really there: Python, the installed Python packages, the
-npm packages in the built web app, Caddy itself, and OpenSSL where its
-libraries are in a bundle.
+npm packages in the built web app, Caddy itself, OpenSSL where its
+libraries are in a bundle, and on a Debian or Ubuntu build machine the
+system libraries PyInstaller collects (``system_library_texts``).
 
-Not in it: the Go modules inside Caddy, and system libraries PyInstaller
-collects from the build machine. The build log names those libraries.
+Not in it: the Go modules inside Caddy, and system libraries whose package
+is not known. The build log names those libraries.
 
 * A spec calls :func:`licence_entries` with what PyInstaller's analysis
   found; only the packages whose files are in the bundle are listed.
@@ -36,6 +37,8 @@ import sys
 from importlib.metadata import Distribution, distributions
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
+
+from system_library_texts import library_sections
 
 TEXTS = Path(__file__).resolve().parent.parent / "licenses"
 FILE_NAME = "THIRD-PARTY-LICENSES.txt"
@@ -206,18 +209,24 @@ def bundled_packages(sources: Iterable[str], installed: List[Distribution]) -> L
     return list(found.values())
 
 
-def print_unlisted(entries: List[Tuple[str, str, str]]) -> None:
-    """One line in the build log: files from the build machine, not from Python, a package or this project."""
+def system_sections(entries: List[Tuple[str, str, str]]) -> List[Section]:
+    """Texts for files of the build machine: not from Python, a package or this project.
+
+    Those without a text are named in one line of the build log.
+    """
     python_home = os.path.dirname(os.__file__) if sys.base_prefix in ("/usr", "/usr/local") else sys.base_prefix
     known = tuple(_real(folder) + os.sep for folder in (python_home, TEXTS.parents[1]))
-    names = set()
+    files = {}
     for name, source, kind in entries:
         path, file_name = _real(source), os.path.basename(name)
         if kind == "SYMLINK" or not os.path.isabs(source) or "site-packages" in path or path.startswith(known):
             continue
         if not any(pattern.match(file_name) for _, pattern, _ in BY_FILE_NAME):
-            names.add(re.sub(r"^api-ms-win-.*", "api-ms-win-*", file_name))  # some 40 files of one Windows part
+            files[source] = file_name
+    sections, left = library_sections(files, _read)
+    names = {re.sub(r"^api-ms-win-.*", "api-ms-win-*", name) for name in left}  # some 40 files of one Windows part
     print(f"Files of the build machine without a licence text here: {', '.join(sorted(names)) or 'none'}")
+    return sections
 
 
 def write_texts(target: Path, sections: List[Section]) -> Path:
@@ -249,7 +258,7 @@ def licence_entries(tables: Iterable[Iterable[Tuple[str, str, str]]], work_dir: 
     names = [os.path.basename(name) for name, _, _ in entries]
     sections += [(title, _join(_by_hand_parts(texts))) for title, pattern, texts in BY_FILE_NAME
                  if any(pattern.match(name) for name in names)]
-    print_unlisted(entries)
+    sections += system_sections(entries)
     written = write_texts(Path(work_dir) / FILE_NAME, sections)
     return [(str(Path("licenses") / FILE_NAME), str(written), "DATA")]
 

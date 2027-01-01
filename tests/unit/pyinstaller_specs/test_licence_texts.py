@@ -23,6 +23,7 @@ IMAGES = ["manager", "worker-cpu", "worker-nvidia", "worker-rocm"]
 @pytest.fixture
 def collector(tmp_path, monkeypatch):
     """The module, seeing only the packages that :func:`install` makes."""
+    monkeypatch.syspath_prepend(str(SPEC_DIR))
     spec = importlib.util.spec_from_file_location("_licence_texts_under_test", SPEC_DIR / "licence_texts.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -122,11 +123,16 @@ def test_a_package_without_a_file_list_is_named_as_such(collector, tmp_path):
         collector.licence_entries([[entry]], str(tmp_path / "work"))
 
 
-def test_libraries_of_the_build_machine_are_named_in_the_log(collector, tmp_path, capsys):
-    """#903: they have no text here, so the build shows them; what is recognised is left out."""
+def test_libraries_of_the_build_machine_are_listed_or_named_in_the_log(collector, tmp_path, monkeypatch, capsys):
+    """#903, #909: with a text they are in the file, without one the build shows them; the recognised are left out."""
+    asked = []
+    monkeypatch.setattr(collector, "library_sections", lambda files, read: (
+        asked.append(files) or [("zlib1g (system library)", "text of zlib")], {"libreadline.so.8"}))
     entry = install(tmp_path, "inside", LICENSE="text")
-    libraries = [(name, str(tmp_path / name), "BINARY") for name in ("libreadline.so.8", "libssl.so.3", "caddy")]
-    collector.licence_entries([[entry, *libraries]], str(tmp_path / "work"))
+    libraries = [(name, str(tmp_path / name), "BINARY") for name in ("libreadline.so.8", "libz.so.1", "libssl.so.3", "caddy")]
+    [(_, source, _)] = collector.licence_entries([[entry, *libraries]], str(tmp_path / "work"))
+    assert asked == [{str(tmp_path / name): name for name in ("libreadline.so.8", "libz.so.1")}]
+    assert "text of zlib" in Path(source).read_text(encoding="utf-8")
     assert "without a licence text here: libreadline.so.8\n" in capsys.readouterr().out
 
 

@@ -1028,7 +1028,7 @@ This project is licensed under the [GNU General Public License v2.0 or later](ht
 
 The tray helper links against Qt (PySide6, LGPLv3); the launcher does not use Qt. The combined binary distribution is licensed as GPL-3.0-or-later under the "or later" clause. Project SPDX tag remains `GPL-2.0-or-later`; Qt attribution is bundled in the installer's `licenses/` directory and surfaced via the tray's "About Sethlans" menu action.
 
-The licence texts of Python, the bundled packages, the web app's packages and Caddy are in `THIRD-PARTY-LICENSES.txt`, made at build time: in the `licenses/` folder of each program in the installers (`bin/<program>/_internal/licenses/`, on macOS inside the app), and in `/app/licenses/` of the Docker images.
+The licence texts of Python, the bundled packages, the web app's packages and Caddy, and in the Linux installer also of the system libraries it brings along, are in `THIRD-PARTY-LICENSES.txt`, made at build time: in the `licenses/` folder of each program in the installers (`bin/<program>/_internal/licenses/`, on macOS inside the app), and in `/app/licenses/` of the Docker images.
 
 The worker's benchmark uses the BMW27 scene of Blender Benchmark 2.0 by Mike Pan and the Blender Foundation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and shipped unchanged; its notice is in `packaging/licenses/bmw27-CC-BY-4.0.txt`.
 
