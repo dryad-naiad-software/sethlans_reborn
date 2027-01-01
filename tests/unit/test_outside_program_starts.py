@@ -90,7 +90,6 @@ WITHOUT_CLEAN_ENV = {
     'manager/sethlans_manager/setup_mode/worker_cli.py': OWN,
     'manager/workers/services/scene_info/child_process.py': OWN,
     'launcher/paths.py': WINDOWS,
-    'manager/sethlans_manager/tls_setup.py': WINDOWS,
     'manager/workers/services/secret_key.py': WINDOWS,
     'shared/cert_utils.py': WINDOWS,
     'shared/restrict_folder.py': WINDOWS,

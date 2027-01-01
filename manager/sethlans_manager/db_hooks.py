@@ -19,12 +19,16 @@ SQLite PRAGMAs applied per new connection (Phase 4 Waitress migration):
   commit.  Safe with WAL + power-loss-tolerant disks; matches Django's
   recommendation for threaded servers.
 
+The manager's own database file is made owner-only before the first PRAGMA
+(``db_file_rights``).
+
 No-op when ``connection.vendor != 'sqlite'`` so external DBs (Postgres /
 MySQL) that reach the same signal do NOT receive SQLite-only PRAGMAs.
 """
 
 import logging
 
+from . import db_file_rights
 from .db_config import _SQLITE_BUSY_TIMEOUT_MS
 
 logger = logging.getLogger(__name__)
@@ -36,6 +40,7 @@ def _apply_sqlite_pragmas(sender, connection, **kwargs):
     del kwargs
     if getattr(connection, "vendor", None) != "sqlite":
         return
+    database = db_file_rights.limit_database(connection)
     try:
         with connection.cursor() as cursor:
             cursor.execute("PRAGMA journal_mode=WAL;")
@@ -43,6 +48,8 @@ def _apply_sqlite_pragmas(sender, connection, **kwargs):
                 f"PRAGMA busy_timeout={_SQLITE_BUSY_TIMEOUT_MS};"
             )
             cursor.execute("PRAGMA synchronous=NORMAL;")
+            if database is not None:
+                db_file_rights.limit_new_log(database, cursor)
     except Exception:
         # PRAGMAs are best-effort: a read-only tempdb or an in-memory
         # test fixture may reject WAL.  Log and continue rather than

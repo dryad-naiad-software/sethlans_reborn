@@ -15,7 +15,7 @@ import pytest
 
 from shared import owner_only_acl, owner_only_restore as restore
 from shared.settings_file_io import make_owner_only
-from tests.unit.shared._data_folder_helpers import WINDOWS, override_owner, windows_only
+from tests.unit.shared._data_folder_helpers import WINDOWS, override_owner, posix_only, windows_only
 
 EVERYONE = "S-1-1-0"
 
@@ -78,12 +78,55 @@ def test_a_file_of_another_account_is_not_changed(tmp_path, mocker, caplog):
     """Requirement: only files that pass the owner check are changed; the log says so once, without the content."""
     path = _loose_file(tmp_path / "sethlans.ini")
     before = _rights(path)
+    mocker.patch.object(restore, "_is_root", return_value=False)
     override_owner(mocker, "is_owned_by_current_user", {path: False})
     restore.restore_owner_only(path)
     assert _rights(path) == before
     assert [record.levelno for record in caplog.records] == [logging.WARNING]
     assert f"{path} belongs to another account" in caplog.text
     assert "secret-content" not in caplog.text
+
+
+@pytest.fixture
+def foreign_as_root(tmp_path, mocker):
+    """A loose file of another account, seen by root (the real one where the tests run as root)."""
+    path = _loose_file(tmp_path / "secret_key")
+    if os.geteuid() == 0:
+        os.chown(path, 65534, -1)
+    else:
+        mocker.patch.object(restore, "_is_root", return_value=True)
+        override_owner(mocker, "is_owned_by_current_user", {path: False})
+    return path
+
+
+@posix_only
+def test_root_limits_a_file_of_another_account_to_its_owner(foreign_as_root, caplog):
+    """Requirement: root gives the file its rights back without a warning, and the owner stays the same."""
+    owner = foreign_as_root.stat().st_uid
+    assert restore.restore_owner_only(foreign_as_root) is True
+    assert (_rights(foreign_as_root), foreign_as_root.stat().st_uid) == (0o600, owner)
+    assert [record.levelno for record in caplog.records] == [logging.INFO]
+
+
+@posix_only
+def test_root_leaves_a_database_of_another_account_alone(foreign_as_root, caplog):
+    """Requirement: a file in use by another account's database keeps its rights; one warning says so."""
+    assert restore.restore_owner_only(foreign_as_root, in_use=True) is False
+    assert _rights(foreign_as_root) == 0o644
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+def test_a_drive_that_accepts_the_change_and_ignores_it_is_one_warning(tmp_path, mocker, caplog, in_use):
+    """Requirement: the log never says a file was limited when it was not."""
+    path = _loose_file(tmp_path / "secret_key")
+    if WINDOWS:
+        mocker.patch.object(owner_only_acl, "_win_set_security")
+    else:
+        mocker.patch("os.chmod" if in_use else "os.fchmod")
+    assert restore.restore_owner_only(path, in_use=in_use) is False
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+    assert f"Could not limit {path}" in caplog.text
 
 
 def test_a_link_is_never_followed(tmp_path):

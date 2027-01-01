@@ -9,12 +9,15 @@ in, so other accounts may read it. Each program calls this at its start for
 the files it uses:
 
 * launcher and manager: ``sethlans.ini`` (:func:`restore_settings_file`)
-* manager: ``secret_key`` (its TLS key: ``sethlans_manager.tls_setup``)
+* manager: ``secret_key``, the key of its own self-signed certificate and its
+  database file (``sethlans_manager.db_file_rights``)
 * worker: ``config.json`` and the key of its own self-signed certificate
 
 Left alone: a missing file, a link, anything but a regular file, a file only
 its owner can use already, and a file of another account. The last gets one
-warning: only ``sethlans.ini`` is refused when it is read, the others are used.
+warning when others may read it: only ``sethlans.ini`` is refused when it is
+read, the others are used. Root (POSIX) limits such a file all the same, except
+a database in use, to the account that owns it; the owner never changes.
 
 Files an administrator keeps elsewhere are never passed in:
 certificates named by ``[tls]`` or the worker's own TLS settings, and a
@@ -36,30 +39,54 @@ logger = logging.getLogger(__name__)
 
 _ACCESS_ALLOWED_ACE_TYPE = 0
 _OWNER_RIGHTS_SID = "S-1-3-4"
+_NOT_LIMITED = "Could not limit %s to its owner; other accounts may be able to read it (%s)."
 
 
-def restore_owner_only(path) -> None:
-    """Make ``path`` owner-only again when others can use it; never raises for a file problem."""
+def restore_owner_only(path, *, in_use: bool = False, quiet: bool = False) -> bool:
+    """Make ``path`` owner-only again when others can use it; True when only its owner can use it now.
+
+    Never raises for a file problem. ``in_use``: this process may have the
+    file open as a database. ``quiet``: the log gets debug lines only.
+    """
     path = Path(path)
+    say = logger.debug if quiet else logger.warning
     try:
-        if not stat.S_ISREG(os.lstat(path).st_mode) or is_link(path):
-            return
-        if not owner_only_acl.is_owned_by_current_user(path):
-            logger.warning("%s belongs to another account, so its rights were left as they are; "
-                           "other accounts may be able to read it.", path)
-            return
+        found = os.lstat(path)
+        if not stat.S_ISREG(found.st_mode) or is_link(path):
+            return False
+        # in_use: chmod by path follows links
+        if (in_use or not _is_root()) and not owner_only_acl.is_owned_by_current_user(path):
+            _say_not_ours(path, found, say)
+            return False
         if os.name == "nt":
             changed = _restore_windows(path)
+        elif in_use:
+            changed = _restore_posix_in_use(path, found)
         else:
             changed = _restore_posix(path)
     except FileNotFoundError:
-        return
+        return False
     except OSError as exc:
-        logger.warning("Could not limit %s to its owner; other accounts may be able to read it (%s).",
-                       path, type(exc).__name__)
-        return
-    if changed:
+        say(_NOT_LIMITED, path, type(exc).__name__)
+        return False
+    if changed and not quiet:
         logger.info("Limited %s to its owner again.", path)
+    return True
+
+
+def _is_root() -> bool:
+    """POSIX root: it may limit a file to the account that owns it; the owner stays the same."""
+    return os.name != "nt" and os.geteuid() == 0
+
+
+def _say_not_ours(path: Path, found: os.stat_result, say) -> None:
+    if os.name != "nt" and stat.S_IMODE(found.st_mode) & 0o077 == 0:
+        return  # its owner keeps it private already
+    if owner_only_acl.is_owned_by_everyone(path):
+        say(_NOT_LIMITED, path, "the drive keeps no file owners")
+        return
+    say("%s belongs to another account, so its rights were left as they are; "
+        "other accounts may be able to read it.", path)
 
 
 def restore_settings_file() -> None:
@@ -95,6 +122,21 @@ def _only_owner_has_access(path: Path) -> bool:
     return user in sids and sids <= {user, owner_only_acl.SYSTEM_SID, _OWNER_RIGHTS_SID}
 
 
+def _restore_posix_in_use(path: Path, found: os.stat_result) -> bool:
+    """``chmod`` by path: closing any descriptor of a file drops the locks SQLite holds on it in this process."""
+    if stat.S_IMODE(found.st_mode) & 0o077 == 0:
+        return False
+    os.chmod(path, 0o600)
+    _require_private(path, os.lstat(path))
+    return True
+
+
+def _require_private(path: Path, found: os.stat_result) -> None:
+    """Some mounts accept a ``chmod`` and change nothing."""
+    if stat.S_IMODE(found.st_mode) & 0o077:
+        raise PermissionError(f"The rights of {path} did not change")
+
+
 def _restore_posix(path: Path) -> bool:
     """``fchmod`` on a descriptor that cannot be a link, checked again after the open."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -102,13 +144,14 @@ def _restore_posix(path: Path) -> bool:
         found = os.fstat(fd)
         if not stat.S_ISREG(found.st_mode):
             return False
-        if found.st_uid != os.geteuid():
+        if found.st_uid != os.geteuid() and not _is_root():
             logger.warning("%s belongs to another account, so its rights were left as they are; "
                            "other accounts may be able to read it.", path)
             return False
         if stat.S_IMODE(found.st_mode) & 0o077 == 0:
             return False
         os.fchmod(fd, 0o600)
+        _require_private(path, os.fstat(fd))
         return True
     finally:
         os.close(fd)
