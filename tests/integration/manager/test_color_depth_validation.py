@@ -5,9 +5,9 @@
 Integration tests: color depth must suit the job's file format (#243).
 
 Every API path that accepts ``render_settings`` (jobs, tiled jobs and
-animations, create and update) shares one field validator, so the full
-table is exercised on the single-job endpoint and the rule once on each
-other path. A rejection is a field error under ``render_settings``.
+animations, create and update) shares one field validator, so the rule is
+exercised once on each path; the full table is in the unit tests of that
+validator. A rejection is a field error under ``render_settings``.
 """
 
 import pytest
@@ -22,22 +22,6 @@ TILED_JOBS_URL = '/api/tiled-jobs/'
 ANIMATIONS_URL = '/api/animations/'
 FMT = RenderSettings.IMAGE_FILE_FORMAT
 DEPTH = RenderSettings.IMAGE_COLOR_DEPTH
-
-TABLE = {
-    'PNG': ('8', '16'),
-    'JPEG': ('8',),
-    'OPEN_EXR': ('16', '32'),
-    'OPEN_EXR_MULTILAYER': ('16', '32'),
-    'TIFF': ('8', '16'),
-    'BMP': ('8',),
-    'HDR': ('32',),
-    'TARGA': ('8',),
-}
-ALL_COMBINATIONS = [
-    (fmt, depth, depth in allowed)
-    for fmt, allowed in TABLE.items()
-    for depth in ('8', '16', '32')
-]
 
 
 def _post_job(client, asset, render_settings, fmt='PNG'):
@@ -59,20 +43,18 @@ def _field_error(resp):
 
 
 @pytest.mark.django_db
-class TestSingleJobTable:
-    """Every row of the table, allowed and rejected, on POST /api/jobs/."""
+class TestSingleJob:
 
-    @pytest.mark.parametrize('fmt,depth,allowed', ALL_COMBINATIONS)
-    def test_combination(self, admin_client, asset, fmt, depth, allowed):
-        resp = _post_job(admin_client, asset, {FMT: fmt, DEPTH: depth}, fmt)
-        if allowed:
-            assert resp.status_code == 201, resp.data
-            assert Job.objects.get().render_settings[DEPTH] == depth
-            return
-        allowed_text = ', '.join(f"'{d}'" for d in TABLE[fmt])
+    def test_allowed_depth_is_stored(self, admin_client, asset):
+        resp = _post_job(admin_client, asset, {FMT: 'TIFF', DEPTH: '16'}, 'TIFF')
+        assert resp.status_code == 201, resp.data
+        assert Job.objects.get().render_settings[DEPTH] == '16'
+
+    def test_refused_depth_creates_nothing(self, admin_client, asset):
+        resp = _post_job(admin_client, asset, {FMT: 'TIFF', DEPTH: '32'}, 'TIFF')
         assert _field_error(resp) == (
-            f"Color depth '{depth}' is not supported for output format "
-            f"'{fmt}'. Allowed color depths for '{fmt}': {allowed_text}."
+            "Color depth '32' is not supported for output format 'TIFF'. "
+            "Allowed color depths for 'TIFF': '8', '16'."
         )
         assert not Job.objects.exists()
 

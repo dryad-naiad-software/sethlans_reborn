@@ -9,7 +9,9 @@ renders with Blender 5.0 or later (its own ``blender_version``, else its
 asset's project's) is a 400 field error on ``cycles_feature_set``.
 ``SUPPORTED`` is valid on every version; 4.x keeps both values. A worker's
 own writes to a stored row are never refused, and Unreal jobs keep their
-own rule. Updates are in ``test_cycles_feature_set_patch.py``, the child
+own rule. Every version and both values are in the unit tests of the rule;
+here each kind of job has one refusal, one acceptance, the default and the
+two cases of which version wins. Updates are in ``test_cycles_feature_set_patch.py``, the child
 jobs' ``render_settings`` in ``test_cycles_feature_set_dispatch.py``.
 """
 
@@ -43,47 +45,27 @@ def _assert_nothing_created(kind):
 class TestCreateRefused:
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
-    @pytest.mark.parametrize('series', ['5.0', '5.2'])
-    def test_experimental_with_5x_job_version(self, admin_client, asset, kind, series):
-        resp = post(admin_client, kind, asset, cycles_feature_set='EXPERIMENTAL',
-                    blender_version=version(series).pk)
-        message = feature_set_error(resp)
-        assert message == expected_message(series)
-        assert f'Blender {series}' in message
-        _assert_nothing_created(kind)
-
-    @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_experimental_on_5x_project_without_job_version(self, admin_client, asset52, kind):
         resp = post(admin_client, kind, asset52, cycles_feature_set='EXPERIMENTAL')
         assert feature_set_error(resp) == expected_message('5.2')
         _assert_nothing_created(kind)
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
-    def test_experimental_with_explicit_null_version_on_5x_project(self, admin_client, asset52, kind):
-        resp = post(admin_client, kind, asset52, cycles_feature_set='EXPERIMENTAL',
-                    blender_version=None)
-        assert feature_set_error(resp) == expected_message('5.2')
-
-    @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_5x_job_version_wins_over_4x_project(self, admin_client, asset, kind):
         # ``asset`` is on the 4.2 project: the job's own 5.0 is what renders.
         resp = post(admin_client, kind, asset, cycles_feature_set='EXPERIMENTAL',
                     blender_version=version('5.0').pk)
-        assert 'Blender 5.0)' in feature_set_error(resp)
+        assert feature_set_error(resp) == expected_message('5.0')
+        _assert_nothing_created(kind)
 
 
 @pytest.mark.django_db
 class TestCreateAllowed:
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
-    def test_supported_on_5x_job_version(self, admin_client, asset, kind):
-        pk = created_pk(post(admin_client, kind, asset, cycles_feature_set='SUPPORTED',
-                             blender_version=version('5.2').pk))
-        assert KINDS[kind][2].objects.get(pk=pk).cycles_feature_set == 'SUPPORTED'
-
-    @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_supported_on_5x_project(self, admin_client, asset52, kind):
-        created_pk(post(admin_client, kind, asset52, cycles_feature_set='SUPPORTED'))
+        pk = created_pk(post(admin_client, kind, asset52, cycles_feature_set='SUPPORTED'))
+        assert KINDS[kind][2].objects.get(pk=pk).cycles_feature_set == 'SUPPORTED'
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_field_omitted_on_5x_project(self, admin_client, asset52, kind):
@@ -91,16 +73,6 @@ class TestCreateAllowed:
         created_pk(resp)
         # The default is the scene's own feature set (Blender scenes SC-FM-3).
         assert resp.data['cycles_feature_set'] == 'SCENE'
-
-    @pytest.mark.parametrize('kind', ALL_KINDS)
-    def test_experimental_on_4x_project(self, admin_client, asset, kind):
-        pk = created_pk(post(admin_client, kind, asset, cycles_feature_set='EXPERIMENTAL'))
-        assert KINDS[kind][2].objects.get(pk=pk).cycles_feature_set == 'EXPERIMENTAL'
-
-    @pytest.mark.parametrize('kind', ALL_KINDS)
-    def test_experimental_with_4x_job_version_on_4x_project(self, admin_client, asset, kind):
-        created_pk(post(admin_client, kind, asset, cycles_feature_set='EXPERIMENTAL',
-                        blender_version=version('4.5').pk))
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_experimental_with_4x_job_version_on_5x_project(self, admin_client, asset52, kind):
