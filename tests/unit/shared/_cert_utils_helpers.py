@@ -5,8 +5,8 @@
 
 Extracted so the generation / atomic-writes / sans test files stay
 under the 300-line cap without duplicating the ``_quick_*`` cert
-builders. Atomic-writes tests do not import these helpers — they
-exercise the helper directly with raw bytes.
+builders. The atomic-writes tests use only the small_generated_key
+fixture from here.
 """
 
 from datetime import datetime, timedelta, timezone
