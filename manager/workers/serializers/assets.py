@@ -167,12 +167,19 @@ class AssetSerializer(serializers.ModelSerializer):
         return asset
 
     def update(self, instance, validated_data):
-        """A rename or move that loses a race on the name is the taken-name 400 (UR-OW-5)."""
+        """Write only the sent fields, so a hold set meanwhile stays (#785).
+
+        A rename or move that loses a race on the name is the taken-name 400 (UR-OW-5).
+        """
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
         try:
             if transaction.get_connection().in_atomic_block:  # a savepoint keeps the caller's transaction usable
                 with transaction.atomic():
-                    return super().update(instance, validated_data)
-            return super().update(instance, validated_data)
+                    instance.save(update_fields=sorted(validated_data))
+            else:
+                instance.save(update_fields=sorted(validated_data))
+            return instance
         except IntegrityError as exc:
             raise_if_name_taken(exc, Asset, Asset.objects.filter(
                 project=validated_data.get('project', instance.project),

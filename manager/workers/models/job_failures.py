@@ -26,13 +26,16 @@ class FailureKind(models.TextChoices):
 
     ``refused`` (Unreal only): the machine cannot do this work at all, so it gave the job back without trying.
     It is never a counted try (``services/job_refusal``).  ``card_full`` (Unreal renders only): the render filled
-    the graphics card's memory and waits for a new memory test, not counted either (#788).
+    the graphics card's memory and waits for a new memory test, not counted either (#788).  ``card_fault`` (Unreal
+    renders, sound and memory tests): the graphics card stopped answering and the machine refuses the project for it;
+    a counted try like ``machine``, and what ``services/card_hold`` counts (#785).
     """
 
     MACHINE = 'machine', 'Machine'
     PROJECT = 'project', 'Project'
     REFUSED = 'refused', 'Refused'
     CARD_FULL = 'card_full', 'Graphics card full'
+    CARD_FAULT = 'card_fault', 'Graphics card stopped answering'
 
 
 # The kinds that are never a counted try.

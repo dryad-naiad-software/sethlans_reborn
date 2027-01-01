@@ -17,6 +17,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { focusKeeper } from '../../shared/keep-focus.util';
 import { otherOwner } from '../../shared/owner-text.util';
 import { ProjectActionsService } from '../../shared/project-card/project-actions.service';
+import { CardHoldNoticeComponent } from '../project-page/card-hold-notice.component';
 import { OtherRendersComponent } from '../project-page/other-renders.component';
 import { ProjectAboutComponent, sceneNeedsAnswer } from '../project-page/project-about.component';
 import { ProjectMenuComponent } from '../project-page/project-menu.component';
@@ -30,8 +31,8 @@ import { earlierKey } from '../new-render/earlier-render.service';
   selector: 'app-project-detail',
   standalone: true,
   imports: [
-    RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, OtherRendersComponent, ProjectAboutComponent,
-    ProjectMenuComponent, TopRenderComponent,
+    RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, CardHoldNoticeComponent, OtherRendersComponent,
+    ProjectAboutComponent, ProjectMenuComponent, TopRenderComponent,
   ],
   providers: [ProjectPageStore],
   changeDetection: ChangeDetectionStrategy.OnPush,

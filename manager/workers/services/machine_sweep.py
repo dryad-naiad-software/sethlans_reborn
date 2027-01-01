@@ -18,7 +18,7 @@ its project cancels it).  Otherwise **one read without locks**
   fewer of the worker's eligible card kinds have a current, not stale
   record than it has kinds (a pair not tried yet or due a re-test), for a
   worker that serves the manager's share and is under the open-pilot cap of open
-  pilots;
+  pilots; none of a version on hold (#785), which no worker would be given;
 * ``cancel`` rows: QUEUED pilots targeted at the worker whose build or
   card kind it no longer serves (or the share), whose asset it refuses
   until its restart (no ``test`` row either), or whose record is no
@@ -115,6 +115,7 @@ def _open_pilots(worker):
     """The worker's QUEUED live targeted pilots (``machine_tests.open_pilot_counts``), as one subquery."""
     pilots = Job.objects.filter(
         target_worker=worker.pk, status=JobStatus.QUEUED, unreal_kind=UnrealKind.PILOT,
+        asset__card_hold_since__isnull=True,
     ).filter(live_pilot()).order_by().values('target_worker').annotate(_n=Count('pk')).values('_n')
     return Coalesce(Subquery(pilots, output_field=IntegerField()), 0)
 
@@ -162,7 +163,7 @@ def _query(worker, builds, kinds, stop_builds):
         aliases.update(_have=_have(worker, kinds), _open=_open_pilots(worker))
         # A worker at the open-pilot cap gets no pilot under the lock either: no test rows for it.
         test = keyed & Q(engine_build__in=builds, _have__lt=len(kinds), _open__lt=MAX_OPEN_PILOTS,
-                         ) & ~Q(asset_id__in=refused_assets(worker))
+                         asset__card_hold_since__isnull=True) & ~Q(asset_id__in=refused_assets(worker))
         wanted |= test
     if stop_builds:
         wanted |= keyed & Q(engine_build__in=stop_builds) & candidate_q(OuterRef('_key_target'), OuterRef(_OVERRIDES))

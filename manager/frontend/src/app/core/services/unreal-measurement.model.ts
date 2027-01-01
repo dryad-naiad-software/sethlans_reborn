@@ -90,6 +90,16 @@ export interface UnrealMeasurementKey {
   machines: MachineRow[];
 }
 
+/** An uploaded version whose jobs are not given out because it stopped graphics cards (#785, `CardHoldSerializer`). */
+export interface CardHold {
+  asset_id: number;
+  /** The version's name. */
+  name: string;
+  since: string;
+  /** What happened and what to do; names no machine. */
+  reason: string;
+}
+
 /** A project's `unreal_measurement`; null for Blender projects. */
 export interface UnrealMeasurementSummary {
   held_pending: number;
@@ -97,4 +107,6 @@ export interface UnrealMeasurementSummary {
   held_none: number;
   /** Null in the project list and for worker tokens. */
   keys: UnrealMeasurementKey[] | null;
+  /** The newest first; null in the project list. */
+  card_holds: CardHold[] | null;
 }

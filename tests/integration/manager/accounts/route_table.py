@@ -119,6 +119,7 @@ ROUTES = _table([
     ('assets/<pk>/', {'get': 'person worker', 'put': 'admin', 'patch': 'admin', 'delete': 'person'}),
     ('assets/<pk>/choose-blend/', {'post': 'person'}),
     ('assets/<pk>/read-scene/', {'post': 'person'}),
+    ('assets/<pk>/release-hold/', {'post': 'admin'}),
     ('assets/<pk>/scene/', {'get': 'worker'}),
     ('tiled-jobs/', {'get': 'person', 'post': 'person'}),
     ('tiled-jobs/<pk>/', {'get': 'person', 'put': 'admin', 'patch': 'admin', 'delete': 'person'}),

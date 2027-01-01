@@ -18,6 +18,7 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes as perm_classes
 from rest_framework.response import Response
 
+from ..card_hold_rules import not_held_q
 from ..constants import Renderer
 from ..models import Job, JobStatus, QueueSetting, Worker
 from ..permissions import IsPerson
@@ -31,10 +32,11 @@ JOBS_AHEAD_LIMIT = 1000
 def _waiting():
     """Queued jobs that a worker could be offered but for the queue: neither the job nor its project is paused.
 
-    An Unreal job of an owner without the tick is held (UR-DO-4), so it is not ahead of anyone.
+    An Unreal job of an owner without the tick is held (UR-DO-4), and so is one of a version that stopped
+    graphics cards (#785), so it is not ahead of anyone.
     """
     return Job.objects.filter(
-        Q(renderer=Renderer.BLENDER) | owner_may_send_q(),
+        Q(renderer=Renderer.BLENDER) | owner_may_send_q() & not_held_q(),
         status=JobStatus.QUEUED, is_paused=False, asset__project__is_paused=False)
 
 

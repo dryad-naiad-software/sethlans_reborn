@@ -17,6 +17,7 @@ from ..services.asset_delete import delete_asset
 from ..permissions import IsAdmin, IsPersonOrWorkerReadOnly
 from ..serializers import AssetSerializer
 from ..unreal_gate import require_unreal
+from .asset_card_hold import AssetCardHoldMixin
 from .asset_scene_actions import AssetSceneActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,8 @@ logger = logging.getLogger(__name__)
             description='{"error": "An image, video or sound file made from this scene is still being built; ..."}'),
     }),
 )
-class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):
+class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, AssetCardHoldMixin,
+                   viewsets.ModelViewSet):
     """
     API endpoint for uploading and managing scene assets (a .blend or a .zip
     holding one, Blender scenes SC-UP) and shared-project assets.

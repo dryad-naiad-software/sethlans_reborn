@@ -111,7 +111,7 @@ class TestProjectField:
                                  format='json')
         assert resp.status_code == 201, resp.data
         assert resp.data['unreal_measurement'] == {
-            'held_pending': 0, 'held_failed': 0, 'held_none': 0, 'keys': []}
+            'held_pending': 0, 'held_failed': 0, 'held_none': 0, 'keys': [], 'card_holds': []}
 
     def test_blender_project_is_null(self, admin_client, project):
         assert _measurement(admin_client, project.pk) is None

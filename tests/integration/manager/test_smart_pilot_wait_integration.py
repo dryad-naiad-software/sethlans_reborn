@@ -17,7 +17,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from workers.models import Job, Project, UnrealMeasurement
+from workers.models import Asset, Job, Project, UnrealMeasurement
 from workers.services import machine_sweep
 
 from .fits_nowhere_helpers import sweep_sql
@@ -64,6 +64,18 @@ def test_the_pause_stops_the_wait_clock(waiting, paused, changed_ago, pilots_now
     set_clock(lead_record, OLD)
     Project.objects.filter(pk=job.asset.project_id).update(
         is_paused=paused, pause_changed_at=timezone.now() - timedelta(seconds=changed_ago))
+    heartbeat(small_client, small, django_capture_on_commit_callbacks)
+    assert len(_small_pilots(job, small)) == pilots_now
+
+
+@pytest.mark.parametrize('lifted_ago, pilots_now', [(60, 0), (3610, 1)], ids=['60-s-ago', '3610-s-ago'])
+def test_the_clock_starts_again_when_a_held_version_goes_on(waiting, lifted_ago, pilots_now,
+                                                            django_capture_on_commit_callbacks):
+    """#785: the lead's test could not run while its version was on hold, so the wait counts from the lift."""
+    job, _lead, lead_record, small, small_client = waiting
+    set_clock(lead_record, OLD)
+    Asset.objects.filter(pk=job.asset_id).update(
+        card_hold_lifted_at=timezone.now() - timedelta(seconds=lifted_ago))
     heartbeat(small_client, small, django_capture_on_commit_callbacks)
     assert len(_small_pilots(job, small)) == pilots_now
 
