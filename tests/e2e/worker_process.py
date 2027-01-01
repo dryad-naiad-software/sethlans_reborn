@@ -119,6 +119,7 @@ def _wait_for_worker(session, base_url, timeout, accept, worker_proc):
             resp = session.get(
                 f"{base_url}/api/heartbeat/", timeout=5,
             )
+            last_error = None if resp.status_code == 200 else f"HTTP {resp.status_code}"
             if resp.status_code == 200:
                 found = [
                     w for w in resp.json() if w.get("approval") == wanted
@@ -131,7 +132,6 @@ def _wait_for_worker(session, base_url, timeout, accept, worker_proc):
                     return found[0]
         except AssertionError:
             raise
-            last_error = None if resp.status_code == 200 else f"HTTP {resp.status_code}"
         except Exception as exc:
             last_error = repr(exc)
         fail_if_exited(worker_proc, f"its {wanted} row on the manager")

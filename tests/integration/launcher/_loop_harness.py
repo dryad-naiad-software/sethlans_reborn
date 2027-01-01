@@ -219,7 +219,7 @@ class LoopRun:
         try:
             yield
         except Exception as error:
-            error.add_note(self.logs())
+            error.add_note(_text_of(self.logs))
             raise
 
     def manager_log_folder(self) -> Path:

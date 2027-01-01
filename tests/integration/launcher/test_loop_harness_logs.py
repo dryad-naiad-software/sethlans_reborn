@@ -104,3 +104,14 @@ def test_a_failed_wait_shows_the_other_manager_and_its_caddy(tmp_path, monkeypat
     assert "ZeroDivisionError" in note and "database cannot be read" in note
     assert "manager still running\nPOST /api/enroll/ 200" in note and "hunter2" not in note
     assert "Caddy exited with code 1\nbind: address already in use" in note
+
+
+def test_logs_that_cannot_be_collected_do_not_replace_the_error(tmp_path, monkeypatch):
+    """#468: the failure of the wait stays the error raised when collecting the logs fails."""
+    run = _run(tmp_path / "root", monkeypatch)
+    monkeypatch.setattr(run, "logs", lambda: 1 / 0)
+
+    with pytest.raises(AssertionError, match="no heartbeat") as error, run.explained():
+        raise AssertionError("no heartbeat")
+
+    assert "ZeroDivisionError" in error.value.__notes__[0]

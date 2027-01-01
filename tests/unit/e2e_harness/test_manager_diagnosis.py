@@ -58,13 +58,13 @@ def manager(process, tmp_path):
 class _Session:
     """The manager's worker list: ``answer`` is its rows, or the error of the request."""
 
-    def __init__(self, answer):
-        self.answer = answer
+    def __init__(self, answer, status=200):
+        self.answer, self.status = answer, status
 
     def get(self, url, **kwargs):
         if isinstance(self.answer, Exception):
             raise self.answer
-        return SimpleNamespace(status_code=200, raise_for_status=lambda: None, json=lambda: self.answer)
+        return SimpleNamespace(status_code=self.status, raise_for_status=lambda: None, json=lambda: self.answer)
 
 
 @pytest.fixture
@@ -92,10 +92,14 @@ def test_an_early_exit_shows_both_sides_without_secrets(process, manager, clock)
     assert TOKEN not in worker_side and KEY not in manager_side
 
 
-def test_a_timeout_names_the_last_request_error(manager, clock):
+@pytest.mark.parametrize("session, said", [
+    (_Session(ConnectionError("refused")), "refused"),
+    (_Session([], status=503), "HTTP 503"),
+], ids=["no_answer", "error_status"])
+def test_a_timeout_names_the_last_request_error(manager, clock, session, said):
     """#669: a manager that refused every request is not reported as a worker that never came."""
-    with pytest.raises(TimeoutError, match="within 4s .*refused") as error:
-        worker_process.wait_for_worker(_Session(ConnectionError("refused")), "https://m", timeout=4, manager_proc=manager)
+    with pytest.raises(TimeoutError, match=f"within 4s .*{said}") as error:
+        worker_process.wait_for_worker(session, "https://m", timeout=4, accept=False, manager_proc=manager)
     assert "Manager diagnosis:" in error.value.__notes__[0]
 
 
