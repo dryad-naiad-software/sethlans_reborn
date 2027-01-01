@@ -60,6 +60,11 @@ COPY shared/ /app/shared/
 # Repo-root VERSION: shared.version.get_version() reads /app/VERSION (issue #539).
 COPY VERSION /app/VERSION
 
+# The licence texts of Python, the installed packages and Caddy (#903), as in the native
+# installers. Stops the build when one is missing.
+RUN --mount=type=bind,source=packaging,target=/packaging \
+    python /packaging/pyinstaller/licence_texts.py /app/licenses
+
 VOLUME ["/data", "/config"]
 
 # PYTHONNOUSERSITE: nothing in the runtime user's writable home joins sys.path.

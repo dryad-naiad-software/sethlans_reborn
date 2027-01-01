@@ -40,7 +40,8 @@ INSTALL_CHECK_JOBS = {
     "install-check-linux": (
         "build-linux",
         "linux-installer",
-        ("install_check_linux_install.sh", "install_check_linux_run.sh", "install_check_linux_uninstall.sh"),
+        ("install_check_linux_install.sh", "install_check_linux_tray.sh", "install_check_linux_run.sh",
+         "install_check_linux_uninstall.sh"),
     ),
 }
 _SMOKE_CALL_RE = re.compile(r"python tools/(setup|install)_smoke\.py\b")

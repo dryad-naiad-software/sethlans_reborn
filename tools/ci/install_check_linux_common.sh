@@ -4,14 +4,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Shared paths and helpers of the Linux real-install CI checks, sourced by
-# tools/ci/install_check_linux_{install,run,uninstall}.sh, which
+# tools/ci/install_check_linux_{install,tray,run,uninstall}.sh, which
 # build-installers.yml runs one after the other on a GitHub-hosted ubuntu
 # runner as the runner account (passwordless sudo). They install the real
 # .run into a root-only folder (/opt/sethlans when it qualifies) and use the
 # account's own ~/.local/share/sethlans,
 # so they are for throwaway CI machines only, never a workstation.
 #
-# Everything the three scripts share lives under $RUNNER_TEMP/sethlans-install-ci.
+# Everything these scripts share lives under $RUNNER_TEMP/sethlans-install-ci.
 # Every failed check exits 1 with "INSTALL CHECK FAILED:" and the reason.
 
 set -euo pipefail

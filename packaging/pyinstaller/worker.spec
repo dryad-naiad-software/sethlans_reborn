@@ -29,6 +29,7 @@ ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
 from driver_libs import without_driver_libraries  # noqa: E402
+from licence_texts import licence_entries  # noqa: E402
 from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 
@@ -186,6 +187,9 @@ a = Analysis(
 # The worker loads the computer's graphics drivers in a child of itself; they need the computer's C++ runtime.
 if sys.platform == 'linux':
     a.binaries = without_driver_libraries(a.binaries)
+
+# Issue #903: the licence texts of Python and the packages in this bundle. Stops the build when one is missing.
+a.datas += licence_entries((a.scripts, a.pure, a.binaries, a.datas), workpath)
 
 pyz = PYZ(a.pure)
 

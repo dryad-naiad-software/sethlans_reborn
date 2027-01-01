@@ -95,6 +95,11 @@ COPY VERSION /app/VERSION
 # the native installers bundle it (it holds 3rdpartylicenses.txt).
 COPY --from=frontend /frontend/dist/ /app/manager/frontend/dist/
 
+# The licence texts of Python, the installed packages, the web app and Caddy (#903), as in the native
+# installers. Stops the build when one is missing.
+RUN --mount=type=bind,source=packaging,target=/packaging \
+    python /packaging/pyinstaller/licence_texts.py /app/licenses --web-app /app/manager/frontend/dist
+
 WORKDIR /app/manager
 
 # Volumes for persistent state
