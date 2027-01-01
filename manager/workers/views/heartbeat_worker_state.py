@@ -89,13 +89,18 @@ def apply_reported_state(worker, data, registration=False):
 
     ``hold`` absent or unknown is stored null (WM-PA-2).  The hostname was
     checked by ``bind_heartbeat_caller`` and is only information (WM-NM-2).
-    The signature is BM-19's; it is optional on the registration heartbeat.
+    The signature is BM-19's; it is optional on the registration heartbeat,
+    and so is ``can_send_log`` (#895), which anywhere else means no when it is absent.
     """
     hold = data.get('hold')
     worker.hold = hold if isinstance(hold, str) and hold in _HOLDS else None
     worker.hostname = data['hostname']
     worker.software_version = validate_software_version(data.get('software_version'))
-    return ['hold', 'hostname', 'software_version', *apply_benchmark_sig(worker, data, registration)]
+    fields = ['hold', 'hostname', 'software_version', *apply_benchmark_sig(worker, data, registration)]
+    if 'can_send_log' in data or not registration:
+        worker.can_send_log = data.get('can_send_log') is True
+        fields.append('can_send_log')
+    return fields
 
 
 def clear_offline(worker):

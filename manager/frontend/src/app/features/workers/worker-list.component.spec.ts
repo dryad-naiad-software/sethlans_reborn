@@ -59,9 +59,10 @@ describe('The Machines page (#878)', () => {
     page.poll(named('a', { benchmark_display: [benchmark] }));
     const menu = page.openMenu();
     expect([...menu.keys()]).toEqual(
-      ['Open its page', 'Rename', 'Turn off for Sethlans', 'Speed test', 'Revoke its key', 'Make it join again', 'Remove']);
+      ['Open its page', 'Show its log', 'Rename', 'Turn off for Sethlans', 'Speed test', 'Revoke its key', 'Make it join again', 'Remove']);
     expect(menu.get('Open its page')!.getAttribute('href')).toBe('https://10.0.0.5:7443/');
     expect(menu.get('Open its page')!.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(menu.get('Show its log')!.getAttribute('href')).toBe(`/logs?machine=${named('a').uuid}`); // #895
   });
 
   it('#878: and leaves out the ones it cannot; an address that is no web address is no link', () => {
@@ -70,7 +71,7 @@ describe('The Machines page (#878)', () => {
     page.click('.details-button');
     expect(page.texts('.own-page')).toEqual(['not known']);
     expect(page.find('a[href^=javascript]')).toBeNull();
-    expect([...page.openMenu().keys()]).toEqual(['Rename', 'Turn on for Sethlans', 'Remove']);
+    expect([...page.openMenu().keys()]).toEqual(['Show its log', 'Rename', 'Turn on for Sethlans', 'Remove']);
   });
 
   it('#878: a waiting machine keeps its other actions and its details', () => {

@@ -115,6 +115,13 @@ export const routes: Routes = [
             .then(m => m.HistoryPageComponent),
       },
       {
+        path: 'logs',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/logs/logs-page.component')
+            .then(m => m.LogsPageComponent),
+      },
+      {
         path: 'settings',
         canActivate: [adminGuard],
         loadComponent: () =>

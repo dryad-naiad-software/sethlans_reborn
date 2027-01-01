@@ -135,13 +135,13 @@ def test_a_refresh_disturbs_neither_open_details_nor_an_open_menu(manager, ui_pa
 
     more = ui_page.get_by_role('button', name='More for attic')
     more.press('Enter')
-    rename = ui_page.get_by_role('menuitem', name='Rename')
-    expect(rename).to_be_focused()
+    first = ui_page.get_by_role('menuitem', name='Show its log')
+    expect(first).to_be_focused()
     studio.beat(_report(literal.card(name=OTHER), alerts=[literal.alert(name=CARD)]))
     lb.wait_for_list_poll(ui_page)
     expect(lb.worker_row(ui_page, 'studio').locator('app-device-row .name')).to_have_text([OTHER])  # shown
     expect(names).to_have_text(['attic', 'studio'])
-    expect(rename).to_be_focused()
+    expect(first).to_be_focused()
 
     ui_page.keyboard.press('Escape')
     expect(more).to_be_focused()  # the closed menu gave the focus back

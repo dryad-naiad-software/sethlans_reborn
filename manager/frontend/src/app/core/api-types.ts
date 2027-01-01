@@ -952,6 +952,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/heartbeat/{uuid}/log/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Ask a machine for its newest log lines (POST), or read the last ones it sent (GET).
+         *
+         *     The machine answers after its next heartbeat; a second request joins the one that waits.
+         */
+        get: operations["heartbeat_log_retrieve"];
+        put?: never;
+        /**
+         * @description Ask a machine for its newest log lines (POST), or read the last ones it sent (GET).
+         *
+         *     The machine answers after its next heartbeat; a second request joins the one that waits.
+         */
+        post: operations["heartbeat_log_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/heartbeat/{uuid}/rename/": {
         parameters: {
             query?: never;
@@ -1031,6 +1057,23 @@ export interface paths {
         put?: never;
         /** @description Store the caller's benchmark result of one device (BM-9). */
         post: operations["heartbeat_benchmark_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/heartbeat/log/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The caller's newest log lines, for the ``log_request`` of its heartbeat answer. */
+        post: operations["heartbeat_log_answer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1553,6 +1596,27 @@ export interface paths {
          *     Returns the default Blender version and render engine.
          */
         get: operations["manager_defaults_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manager-log/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The newest lines of the manager's log, with passwords, keys and personal folder names masked.
+         *
+         *     Database queries, which the manager logs only when told to, are left out.
+         */
+        get: operations["manager_log_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3658,11 +3722,100 @@ export interface components {
          * @enum {string}
          */
         JobReleaseResponseStatusEnum: "QUEUED" | "ERROR";
+        /**
+         * @description * `DEBUG` - DEBUG
+         *     * `INFO` - INFO
+         *     * `WARNING` - WARNING
+         *     * `ERROR` - ERROR
+         *     * `CRITICAL` - CRITICAL
+         * @enum {string}
+         */
+        LevelEnum: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+        /** @description ``POST heartbeat/log/``: the newest lines of the machine's own log. */
+        LogAnswer: {
+            /**
+             * Format: uuid
+             * @description The id of the log_request this answers.
+             */
+            id: string;
+            /** @description Oldest first, at most 700 lines and 96 KiB of JSON. */
+            lines: components["schemas"]["LogLine"][];
+            /** @description Whether older lines were left out. */
+            cut: boolean;
+        };
+        /** @description ``POST heartbeat/{uuid}/log/``. */
+        LogAsked: {
+            state: components["schemas"]["LogAskedStateEnum"];
+            /**
+             * Format: date-time
+             * @description When the open request was made, by whoever asked first.
+             */
+            requested_at: string;
+        };
+        /**
+         * @description * `waiting` - waiting
+         * @enum {string}
+         */
+        LogAskedStateEnum: "waiting";
+        /** @description One line of a log; a traceback is one line. */
+        LogLine: {
+            /**
+             * Format: date-time
+             * @description UTC, ends in Z; null when the log does not say.
+             */
+            at: string | null;
+            level: (components["schemas"]["LevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description Plain text, masked. May hold line breaks. */
+            text: string;
+        };
+        /** @description An admin's request for the worker's log (#895); OpenAPI only. */
+        LogRequest: {
+            /**
+             * Format: uuid
+             * @description Goes back with the lines, once.
+             */
+            id: string;
+            /** @description Who asked first; the worker names it in its own log. */
+            user_id: number;
+        };
         /** @description Body of ``POST /api/auth/login/`` (JSON only). */
         LoginRequest: {
             username: string;
             password: string;
         };
+        /** @description ``GET heartbeat/{uuid}/log/``. */
+        MachineLog: {
+            /**
+             * @description waiting: the machine was asked and has not answered. too_old: its Sethlans cannot send a log. none: there is no copy.
+             *
+             *     * `none` - none
+             *     * `waiting` - waiting
+             *     * `here` - here
+             *     * `offline` - offline
+             *     * `too_old` - too_old
+             */
+            state: components["schemas"]["MachineLogStateEnum"];
+            /** Format: date-time */
+            requested_at: string | null;
+            /**
+             * Format: date-time
+             * @description The age of the copy; null when there is none.
+             */
+            received_at: string | null;
+            /** @description Whether older lines were left out. */
+            cut: boolean;
+            /** @description The last copy, whatever the state; oldest first. */
+            lines: components["schemas"]["LogLine"][];
+        };
+        /**
+         * @description * `none` - none
+         *     * `waiting` - waiting
+         *     * `here` - here
+         *     * `offline` - offline
+         *     * `too_old` - too_old
+         * @enum {string}
+         */
+        MachineLogStateEnum: "none" | "waiting" | "here" | "offline" | "too_old";
         /** @description One ``unreal_machine_results`` entry (OpenAPI schema only). */
         MachineResult: {
             measurement_id: number;
@@ -3721,6 +3874,15 @@ export interface components {
          * @enum {string}
          */
         MachineStateEnum: "fits" | "does_not_fit" | "testing" | "failed" | "retest_due" | "not_tried";
+        /** @description ``GET manager-log/``. */
+        ManagerLog: {
+            /** Format: date-time */
+            read_at: string;
+            /** @description Whether older lines were left out. */
+            cut: boolean;
+            /** @description Oldest first. */
+            lines: components["schemas"]["LogLine"][];
+        };
         /** @description Answer of ``GET /api/manager/summary/`` (WM-KEY-2); never cached. */
         ManagerSummaryResponse: {
             manager_url: string;
@@ -6117,6 +6279,8 @@ export interface components {
             dismissed_card_alerts: string[];
             /** @description The answer to the worker's name request (WM-NM-6); absent when the heartbeat carried none. */
             name_request_result?: components["schemas"]["WorkerNameRequestResult"] | null;
+            /** @description An admin asks for the worker's newest log lines; the worker answers with ``POST heartbeat/log/``. In every answer while the request is open, absent otherwise. */
+            log_request?: components["schemas"]["LogRequest"];
         };
         /**
          * @description * `paused` - Paused
@@ -8432,6 +8596,96 @@ export interface operations {
             };
         };
     };
+    heartbeat_log_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineLog"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    heartbeat_log_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogAsked"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            /** @description {"code": "offline" or "too_old", "detail": "..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"code": "asked_just_now", "detail": "..."} */
+            429: {
+                headers: {
+                    /** @description Seconds until it may be asked again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     heartbeat_rename_create: {
         parameters: {
             query?: never;
@@ -8622,6 +8876,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BenchmarkStale"];
                 };
+            };
+        };
+    };
+    heartbeat_log_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogAnswer"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description {"code": "log_request_closed", "detail": "..."}: the id is unknown, answered, replaced or too old. Do not send it again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -9441,6 +9736,40 @@ export interface operations {
         responses: {
             /** @description No response body */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    manager_log_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerLog"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            /** @description {"code": "log_unreadable", "detail": "..."} */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

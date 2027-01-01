@@ -63,16 +63,19 @@ def test_malformed_rows_and_epochs_are_ignored_without_raising(capacity):
     benchmark_heartbeat.handle_answer(None)
 
 
-def test_the_hooks_call_the_identity_then_the_benchmark(mocker):
-    """BM-3: ``system_monitor`` has one call per site; the hooks make both."""
+def test_the_hooks_call_the_identity_the_benchmark_and_the_log_request(mocker):
+    """BM-3, #895: ``system_monitor`` has one call per site; the hooks make all three."""
     identity = mocker.patch.object(heartbeat_hooks, 'identity_heartbeat')
     bench = mocker.patch.object(heartbeat_hooks, 'benchmark_heartbeat')
+    log = mocker.patch.object(heartbeat_hooks, 'log_request')
     heartbeat_hooks.add_to({'a': 1}, registration=True)
     heartbeat_hooks.handle_answer({'b': 2})
     identity.add_to.assert_called_once_with({'a': 1}, registration=True)
     bench.add_to.assert_called_once_with({'a': 1}, True)
     identity.handle_answer.assert_called_once_with({'b': 2})
     bench.handle_answer.assert_called_once_with({'b': 2})
+    log.add_to.assert_called_once_with({'a': 1})
+    log.handle_answer.assert_called_once_with({'b': 2})
 
 
 class _Response:

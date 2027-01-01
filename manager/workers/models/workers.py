@@ -228,6 +228,8 @@ class Worker(models.Model):
     # heartbeat ('' until it does), and the counter a "Run again" raises.
     benchmark_settings_sig = models.CharField(max_length=64, blank=True, default='', editable=False)
     benchmark_epoch = models.PositiveIntegerField(default=0, editable=False)
+    # What the last heartbeat said: whether the machine sends its log when an admin asks (#895).
+    can_send_log = models.BooleanField(default=False, editable=False)
 
     def has_blender_version(self, version_str):
         """Check if this worker has a specific Blender version installed."""

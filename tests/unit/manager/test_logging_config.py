@@ -39,6 +39,8 @@ def test_logging_dict_shape():
     # Our expected handlers are present.
     assert 'console' in cfg['handlers']
     assert 'file' in cfg['handlers']
+    # #895: the same text encoding on every system, and no text that stops a line from being written.
+    assert (cfg['handlers']['file']['encoding'], cfg['handlers']['file']['errors']) == ('utf-8', 'backslashreplace')
 
 
 def test_configure_applies_dictconfig():

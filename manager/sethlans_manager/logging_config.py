@@ -79,6 +79,8 @@ LOGGING = {
             'formatter': 'standard',
             'maxBytes': 1024 * 1024 * 5,  # 5 MB
             'backupCount': 5,
+            'encoding': 'utf-8',  # on every system (#895)
+            'errors': 'backslashreplace',
         },
     },
     'loggers': {

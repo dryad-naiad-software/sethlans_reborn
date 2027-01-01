@@ -10,7 +10,7 @@ describe('App routes and roles (UR-WEB-1, UR-WEB-4)', () => {
   const layout = routes.find(route => route.path === '' && route.children)!;
   const child = (path: string) => layout.children!.find(route => route.path === path)!;
 
-  for (const path of ['workers', 'workers/:uuid', 'settings', 'users']) {
+  for (const path of ['workers', 'workers/:uuid', 'settings', 'users', 'logs']) {
     it(`UR-WEB-1: ${path} is behind adminGuard`, () => {
       expect(child(path).canActivate).toEqual([adminGuard]);
     });

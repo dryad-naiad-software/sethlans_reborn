@@ -121,8 +121,8 @@ describe('LayoutComponent menu (UR-WEB-1)', () => {
   it('lists the pages of an admin and marks only the open one, also below Settings (#883)', async () => {
     setup();
     show(user({ is_admin: true }));
-    expect(items().filter(t => ['Machines', 'Users', 'Blender versions', 'History', 'Settings'].includes(t)))
-      .toEqual(['Machines', 'Users', 'Blender versions', 'History', 'Settings']);
+    expect(items().filter(t => ['Machines', 'Users', 'Blender versions', 'History', 'Logs', 'Settings'].includes(t)))
+      .toEqual(['Machines', 'Users', 'Blender versions', 'History', 'Logs', 'Settings']);
     await TestBed.inject(Router).navigateByUrl('/settings/blender');
     fixture.detectChanges();
     const current = (fixture.nativeElement as HTMLElement).querySelectorAll('[aria-current="page"]');

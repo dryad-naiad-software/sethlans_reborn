@@ -6,10 +6,10 @@
 
 import { ProjectDetail } from '../../core/services/project.service';
 import { HistoryEntry, HistoryResult } from '../../core/services/render-history.service';
+import { NamedChoice } from '../../shared/named-choice.util';
 import { CardTone } from '../../shared/project-card/project-card.util';
 import { spanText } from '../../shared/time-text.util';
 import { formatTime } from '../project-page/part-text.util';
-import { NamedChoice } from './history-filter.component';
 
 const RESULTS: Record<HistoryResult, [string, CardTone]> = {
   done: ['Done', 'go'], failed: ['Failed', 'bad'], handed_back: ['Handed back', 'hold'], canceled: ['Canceled', 'dim'],

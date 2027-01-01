@@ -37,6 +37,7 @@ from ..services.machine_tests import ensure_for_worker
 # ``views.stuck_jobs``, so a ``from`` import here would be an import cycle.
 from ..services import worker_reconcile
 from ..services.farm_speeds import farm_speeds
+from ..services import worker_logs
 from ..services.running_jobs import running_jobs
 from ..services.blender_cache import runner as blender_cache_runner
 from ..worker_states import online_q
@@ -71,6 +72,7 @@ from .heartbeat_validators import (  # noqa: F401
     _validate_ui_url,
     _validate_worker_status,
 )
+from .log_actions import WorkerLogActionsMixin
 from .stuck_jobs import requeue_stuck_jobs
 from .token_actions import WorkerTokenActionsMixin
 from .worker_admin_actions import WorkerAdminActionsMixin
@@ -99,6 +101,7 @@ class WorkerHeartbeatViewSet(
     WorkerTokenActionsMixin,
     WorkerCardActionsMixin,
     WorkerBenchmarkActionsMixin,
+    WorkerLogActionsMixin,
     viewsets.ViewSet,
 ):
     """Worker heartbeats and admin token management.
@@ -181,6 +184,7 @@ class WorkerHeartbeatViewSet(
         result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save
         transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests
         result.update(accepted_answer_fields(worker))  # an accepted worker only (#496, BM-14)
+        result.update(worker_logs.answer_fields(worker))
         return Response(result, status=status.HTTP_200_OK)
 
     def _handle_full_registration(self, request, worker):

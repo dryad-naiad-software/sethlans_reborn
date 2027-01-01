@@ -119,6 +119,7 @@ class TestHeartbeatResponseSerializerSmoke:
         )
         assert extra == {
             'required_blender_versions', 'benchmarks', 'benchmark_epoch', 'dismissed_card_alerts', 'name_request_result',
+            'log_request',  # #895
         }
 
     def test_serializer_does_not_document_a_token(self):

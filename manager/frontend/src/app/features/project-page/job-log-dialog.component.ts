@@ -10,16 +10,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { JobLastOutput, JobService } from '../../core/services/job.service';
+import { logFileName, saveText } from '../../shared/log-file.util';
 
 export interface JobLogDialogData {
   job: number;
   /** "Final animation, frame 154". */
   title: string;
-}
-
-/** The name of the file for a title: only what every system takes. */
-export function logFileName(title: string): string {
-  return `${title.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || 'render'}-log.txt`;
 }
 
 /** What the last try of a job wrote, opened at its end, where the error usually is. Always plain text. */
@@ -104,12 +100,6 @@ export class JobLogDialogComponent {
   }
 
   protected download(): void {
-    const address = URL.createObjectURL(new Blob([this.file()], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = address;
-    link.download = logFileName(this.data.title);
-    link.click();
-    // Some browsers start reading only after the click has returned.
-    setTimeout(() => URL.revokeObjectURL(address), 1000);
+    saveText(logFileName(this.data.title), this.file());
   }
 }

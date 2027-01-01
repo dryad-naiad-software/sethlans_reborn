@@ -39,8 +39,9 @@ manager's validation caps, ``cards`` included, is about 37 KB, and the
 (``heartbeat_validators.MAX_AVAILABLE_TOOLS_BYTES``). The pilot result
 carries a summary of up to 32 KiB of UTF-8 (more once JSON-escaped)
 plus 256 shots. The job status PATCH carries ``last_output``; the
-worker caps Blender's log tail to fit. 128 KiB covers all of them with
-margin.
+worker caps Blender's log tail to fit. A machine's log lines
+(``heartbeat/log/``) take at most 96 KiB (``shared.log_lines``). 128 KiB
+covers all of them with margin.
 
 ``UPLOAD_BODY_LIMIT`` is the 10 GiB file cap (``MAX_BLEND_FILE_SIZE``,
 the output upload's ``MAX_UPLOAD_SIZE``) plus 2 MiB of headroom for

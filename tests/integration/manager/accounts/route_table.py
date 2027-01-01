@@ -62,6 +62,7 @@ ROUTES = _table([
     ('enroll/', {'post': 'anyone'}),
     ('manager-defaults/', {'get': 'worker'}),
     ('manager/summary/', {'get': 'admin'}),
+    ('manager-log/', {'get': 'admin'}),
     ('sethlans-share/', {'get': 'unreal_person unreal', 'put': 'admin'}),
     ('blender-builds/<version>/<platform>/', {'get': 'worker'}),
     ('blender-builds/<version>/<platform>/archive/', {'get': 'worker'}),
@@ -96,10 +97,12 @@ ROUTES = _table([
     # Workers' own keep-alive and the admin's worker management.
     ('heartbeat/', {'get': 'admin', 'post': 'worker'}),
     ('heartbeat/benchmark/', {'post': 'worker'}),
+    ('heartbeat/log/', {'post': 'worker'}),  # #895
     ('heartbeat/<uuid>/', {'delete': 'admin'}),
     *[(f'heartbeat/<uuid>/{name}/', {'post': 'admin'}) for name in (
         'accept', 'disable', 'dismiss-card-alert', 'enable', 'force_reenroll', 'rename', 'rerun-benchmarks',
         'revoke_token')],
+    ('heartbeat/<uuid>/log/', {'get': 'admin', 'post': 'admin'}),
     ('heartbeat/<uuid>/card-choice/', {'post': 'admin', 'delete': 'admin'}),
     ('heartbeat/<uuid>/yield-event/', {'post': 'worker'}),
     ('animations/', {'get': 'person', 'post': 'person blender'}),
