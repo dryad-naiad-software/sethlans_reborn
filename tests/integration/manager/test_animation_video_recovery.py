@@ -131,7 +131,8 @@ class TestDatabaseErrors:
     def test_899_a_stopping_manager_ends_the_wait_for_the_database(self, due, pauses):
         with failing_statements(ANY, 99), mock.patch.object(video_assembler, 'stopping', return_value=True):
             video_assembler.assemble_animation_video(due.pk)
-        assert pauses() == list(video_retry.PAUSES)
+        due.refresh_from_db()
+        assert pauses() == [] and due.status == 'ASSEMBLING'  # the next start marks it
 
 
 @pytest.mark.parametrize('in_transaction, closed', [(True, 0), (False, 1)])

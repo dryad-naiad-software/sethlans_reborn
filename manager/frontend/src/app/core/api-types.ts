@@ -6980,7 +6980,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description {"error": "A video or sound file made from this scene is still being built; ..."} */
+            /** @description {"error": "An image, video or sound file made from this scene is still being built; ..."} */
             409: {
                 headers: {
                     [name: string]: unknown;

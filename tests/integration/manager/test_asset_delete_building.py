@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-#899: a scene is not deleted while a video or sound file made from it is being
+#899: a scene is not deleted while an image, video or sound file made from it is being
 built: 409 with the reason, as for an animation, and nothing is lost.
 
 The locks are in ``test_delete_lock_order.py``.
@@ -12,7 +12,9 @@ from unittest import mock
 
 import pytest
 
-from workers.models import Animation, AnimationVideo, Asset, Job, SequenceShot, SequenceSubmission
+from workers.models import (
+    Animation, AnimationFrame, AnimationVideo, Asset, Job, SequenceShot, SequenceSubmission, TiledJob,
+)
 from workers.services.asset_delete import STILL_BUILDING
 
 from .animation_video_helpers import NTSC, assemble, created, done_frames, make_animation, make_video, video_of
@@ -64,6 +66,22 @@ def test_899_an_unreal_project_is_refused_while_a_file_of_a_version_is_built(adm
     type(row).objects.filter(pk=row.pk).update(**{item: 'ERROR'})
     assert _delete(admin_client, asset) == (204, None)
     assert not Asset.objects.filter(pk=asset.pk).exists()
+
+
+@pytest.mark.parametrize('kind', ['tiled-image', 'animation-frame'])
+def test_899_a_scene_is_refused_while_its_tiles_are_joined(admin_client, project, asset, kind):
+    if kind == 'tiled-image':
+        row = TiledJob.objects.create(project=project, asset=asset, name='Tiled', final_resolution_x=64,
+                                      final_resolution_y=64, tile_count_x=2, tile_count_y=2)
+    else:
+        row = AnimationFrame.objects.create(animation=make_animation(project, asset), frame_number=1)
+    rows = type(row).objects.filter(pk=row.pk)
+    rows.update(status='ASSEMBLING')
+    assert _delete(admin_client, asset) == REFUSED
+    assert rows.exists()
+    rows.update(status='ERROR')
+    assert _delete(admin_client, asset) == (204, None)
+    assert not rows.exists()
 
 
 def test_899_a_build_of_another_scene_does_not_matter(admin_client, project, asset):

@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__)
     partial_update=extend_schema(tags=['Management UI']),
     destroy=extend_schema(tags=['Management UI'], responses={
         204: None,
-        409: OpenApiResponse(description='{"error": "A video or sound file made from this scene is still being built; ..."}'),
+        409: OpenApiResponse(
+            description='{"error": "An image, video or sound file made from this scene is still being built; ..."}'),
     }),
 )
 class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):

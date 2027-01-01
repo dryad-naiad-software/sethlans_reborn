@@ -13,9 +13,9 @@ collector runs:
    ``delete_locks.lock_renders`` (Job, TiledJob, AnimationFrame,
    Animation).  A video build locks its Animation or SequenceSubmission row
    before it writes, so it waits for the delete, or the delete for it;
-2. refuses with 409 while, read under those locks, a video or sound file
-   made from the scene is being built, as the animation and the version
-   delete do: the build would be lost without a word;
+2. refuses with 409 while, read under those locks, a tiled image, an
+   animation frame, a video or a sound file made from the scene is being
+   built, as the project delete does: the build would be lost without a word;
 3. writes the render history of the running jobs (#885) and deletes.
 
 On commit the scene file (up to 10 GiB) is removed, not only by the next
@@ -29,7 +29,9 @@ from functools import partial
 from django.db import transaction
 
 from ..constants_video import VideoStatus
-from ..models import AnimationVideo, Job, RecordResult, SequenceSubmission
+from ..models import (
+    AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, RecordResult, SequenceSubmission, TiledJob, TiledJobStatus,
+)
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
 from . import media_remove, sequence_delete
 from .animation_video_writes import Refused
@@ -38,7 +40,7 @@ from .render_records import record_exits
 
 logger = logging.getLogger(__name__)
 
-STILL_BUILDING = ("A video or sound file made from this scene is still being built; "
+STILL_BUILDING = ("An image, video or sound file made from this scene is still being built; "
                   "delete the scene once the build has ended.")
 
 
@@ -68,10 +70,11 @@ def _lock(asset, jobs):
 
 
 def _building(asset):
-    """Step 2: whether a video or sound file made from the asset is being built."""
-    if AnimationVideo.objects.filter(animation__asset=asset, status=VideoStatus.ASSEMBLING).exists():
-        return True
-    return bool(sequence_delete.with_a_build(SequenceSubmission.objects.filter(asset=asset).values('pk')))
+    """Step 2: whether an image, video or sound file made from the asset is being built."""
+    return (AnimationVideo.objects.filter(animation__asset=asset, status=VideoStatus.ASSEMBLING).exists()
+            or TiledJob.objects.filter(asset=asset, status=TiledJobStatus.ASSEMBLING).exists()
+            or AnimationFrame.objects.filter(animation__asset=asset, status=AnimationFrameStatus.ASSEMBLING).exists()
+            or bool(sequence_delete.with_a_build(SequenceSubmission.objects.filter(asset=asset).values('pk'))))
 
 
 def _delete(asset):

@@ -154,6 +154,8 @@ def assemble_animation_video(video_id):
     message = video_retry.GAVE_UP
     for pause in (0, *video_retry.PAUSES):
         if pause:
+            if stopping():
+                return  # the next start marks it
             video_retry.wait(pause)
         try:
             message = _try_build(video_id)
