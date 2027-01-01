@@ -62,24 +62,19 @@ port = 8080
 # Default: 8088
 # loopback_port = 8088
 #
-# --- Caddy front-door ports (manager spec Phase 3) ---
-# Caddy terminates TLS on ``public_port`` and exposes a loopback
-# plaintext listener on ``caddy_loopback_port``. Both proxy to the
-# underlying Waitress listeners. Override with
-# SETHLANS_MANAGER_PUBLIC_PORT / SETHLANS_MANAGER_CADDY_LOOPBACK_PORT.
-#
-# Default: public_port = port (same 8080 TLS port workers connect to).
-# public_port = 8080
-# Default: caddy_loopback_port = 8089 (distinct from loopback_port
-# which Waitress owns).
-# caddy_loopback_port = 8089
-#
-# Path override for the launcher-templated Caddyfile. Defaults to
-# ``<settings folder>/manager/caddy/Caddyfile``. When
-# ``SETHLANS_MANAGER_CADDYFILE_PATH`` env var is set at launch time,
-# the launcher skips templating and uses that path verbatim — this is
-# how the Docker image ships a static Caddyfile.
-# caddyfile_path =
+# --- Caddy, the HTTPS front door ---
+# Caddy serves HTTPS on ``port`` above and a plain HTTP listener on
+# 127.0.0.1, and passes both on to the Waitress listeners below. Two
+# things about it are set by environment variables only; this file has
+# no keys for them:
+#   SETHLANS_MANAGER_CADDY_LOOPBACK_PORT: the port of the plain
+#     listener when the launcher starts Caddy. Default: 8089. It must
+#     differ from the Waitress ports.
+#   SETHLANS_MANAGER_CADDYFILE_PATH: a Caddyfile of your own, used as it
+#     is. Without it the launcher writes one to
+#     <settings folder>/manager/caddy/Caddyfile, from source too (with
+#     SETHLANS_MANAGER_DATA_DIR set: <that folder>/caddy/Caddyfile).
+#     The Docker image sets it.
 #
 # --- Waitress listener ports (manager spec Phase 5) ---
 # Waitress now serves BOTH the public-origin and internal-origin

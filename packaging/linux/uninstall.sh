@@ -21,9 +21,10 @@
 #       <install dir>/bin/launcher/run_launcher --remove-data
 #       --remove-data-result <new file>'
 #
-# It removes only Sethlans's own files and folders and prints what it left
-# and why. A partial or refused removal is reported but does not fail the
-# uninstall.
+# It removes Sethlans's files and folders, the folders with everything in
+# them (a person's own files too), keeps what lies beside them, and prints
+# what it left and why. A partial or refused removal is reported but does
+# not fail the uninstall.
 #
 # The start-at-login entry of the account (--user, else the account that ran
 # sudo) is removed too, best effort and always: the check and the removal run
@@ -76,7 +77,6 @@ DATA_FAILED=0
 NOT_REMOVED="Nothing was removed."
 # How long to wait for stopped Sethlans processes to exit.
 STOP_WAIT_SECONDS=10
-PROC_DIR="/proc"
 SYMLINK_PATH="/usr/local/bin/sethlans"
 DESKTOP_DIR="/usr/share/applications"
 DESKTOP_FILE="${DESKTOP_DIR}/sethlans.desktop"
@@ -88,7 +88,9 @@ usage() {
     echo ""
     echo "Options:"
     echo "  --remove-data    Also remove one account's Sethlans data (settings, manager"
-    echo "                   and worker data); other files in those folders are kept"
+    echo "                   and worker data). Its folders (manager, worker, setup,"
+    echo "                   logs) go with everything in them, your own files too;"
+    echo "                   only your files beside them are kept"
     echo "  --user=<name>    The account whose start-at-login entry (and, with"
     echo "                   --remove-data, data) to remove (default: the account"
     echo "                   that ran sudo; root only as --user=root)"
@@ -139,21 +141,6 @@ check_install_dir() {
     if [ ! -f "${INSTALL_DIR}/${INSTALL_MARKER}" ] || [ ! -f "${INSTALL_DIR}/bin/launcher/run_launcher" ]; then
         fail 1 "Refusing to uninstall from ${INSTALL_DIR}: it has no ${INSTALL_MARKER} or bin/launcher/run_launcher, so it is not a Sethlans install folder. ${NOT_REMOVED}"
     fi
-}
-
-pids_running_from() {
-    # pids_running_from <folder>: the PIDs whose executable is under <folder>/.
-    local entry pid exe
-    for entry in "${PROC_DIR}"/[0-9]*; do
-        pid="${entry##*/}"
-        case "${pid}" in
-            *[!0-9]*) continue ;;
-        esac
-        exe="$(readlink -- "${entry}/exe" 2>/dev/null)" || continue
-        case "${exe}" in
-            "$1"/*) printf '%s\n' "${pid}" ;;
-        esac
-    done
 }
 
 stop_running_from() {

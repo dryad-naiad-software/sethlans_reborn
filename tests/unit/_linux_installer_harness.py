@@ -84,8 +84,9 @@ _FAKES = {
                 'for real in /usr/bin/readlink /bin/readlink; do [ -x "$real" ] && exec "$real" "$@"; done\n'
                 'exit 1\n',
     "sleep": '#!/bin/sh\nexit 0\n',
+    # stat -c '%U' -- <path>: alice (the account of a fake process).
     # stat -c '%u %a' -- <path>: "<uid> <mode>" from STAT_TABLE ("<path>|<uid> <mode>" lines), else root 755.
-    "stat": '#!/bin/sh\nset -f\nIFS="\n"\n'
+    "stat": '#!/bin/sh\n[ "$2" = "%U" ] && { echo alice; exit 0; }\nset -f\nIFS="\n"\n'
             'for entry in $STAT_TABLE; do case "$entry" in "$4|"*) echo "${entry#*|}"; exit 0 ;; esac; done\n'
             'echo "0 755"\n',
 }
@@ -185,6 +186,9 @@ class Harness:
         self.events = root / "events.log"
         for name in ("tmp", "proc"):
             (root / name).mkdir()
+        # A readable /proc: the installer looks at its own entry first (#924).
+        (root / "proc" / "self").mkdir()
+        (root / "proc" / "self" / "exe").write_text("/usr/bin/bash", encoding="utf-8")
 
     def shown(self, path: Path) -> str:
         """``path`` as bash sees it."""

@@ -22,6 +22,9 @@
 # so the answers file is read and checked as that account, and the
 # account's own login environment (XDG_DATA_HOME) decides where the
 # settings go. A failed setup fails the install.
+#
+# When Sethlans runs from the install folder, the installer says so and exits 1
+# before it changes anything (#924). It never stops Sethlans itself.
 
 set -euo pipefail
 export LC_ALL=C
@@ -137,6 +140,42 @@ check_setup_file_readable() {
     fi
 }
 
+refuse_while_running() {
+    # An install deletes and replaces <prefix>/bin, so nothing may run from it (#924).
+    # Resolved once more: bin itself could be a link.
+    local bin_dir pids pid exe owner launchers=""
+    if ! readlink -- "${PROC_DIR}/self/exe" >/dev/null 2>&1; then
+        # Nothing can be looked up here, now or later: a refusal would block every install.
+        echo "[WARNING] Could not check whether Sethlans is running (${PROC_DIR} cannot be read)." \
+            "If it runs from ${PREFIX}, quit it and start it again after the install." >&2
+        return 0
+    fi
+    bin_dir="$(realpath -m -- "${PREFIX}/bin")"
+    pids="$(pids_running_from "${bin_dir}")"
+    [ -n "${pids}" ] || return 0
+
+    echo "[ERROR] Sethlans is running from ${PREFIX}:" >&2
+    for pid in ${pids}; do
+        exe="$(readlink -- "${PROC_DIR}/${pid}/exe" 2>/dev/null)" || exe="(just ended)"
+        owner="$(stat -c '%U' -- "${PROC_DIR}/${pid}" 2>/dev/null)" || owner="unknown"
+        case "${exe}" in
+            "${bin_dir}/launcher/run_launcher"*) launchers="${launchers} ${pid}" ;;
+        esac
+        printf '  process %s, account %s: %s\n' "${pid}" "${owner}" "${exe}" | printable >&2
+    done
+    # The launcher stops the programs it started. Without one, each is stopped by itself.
+    [ -n "${launchers}" ] || launchers=" ${pids//$'\n'/ }"
+    {
+        echo "Installing now would replace the program files while they are in use."
+        echo "Stop Sethlans first:"
+        echo "  - with a tray: choose Quit Sethlans in the tray menu of the account that runs it"
+        echo "  - without a tray: sudo kill -TERM${launchers}"
+        echo "A render in progress on this computer stops too: it is handed back to the manager,"
+        echo "or lost if that fails. To keep it, wait until it is done."
+    } >&2
+    fail 1 "${NOT_INSTALLED} Nothing was changed. Run the installer again once Sethlans has stopped."
+}
+
 make_dirs() {
     # make_dirs <folder>: mkdir -p with every new folder 0755. makeself runs this
     # script under umask 077, so a plain mkdir -p would leave new parents
@@ -230,8 +269,10 @@ install_files() {
     # --- Install the uninstall script and the shared pieces it sources ---
     # 0755 like the other program files: reading it (or --help) needs no root;
     # running it does, which uninstall.sh checks itself.
-    install -m 0755 uninstall.sh "${PREFIX}/uninstall.sh"
+    # common.sh first: an older uninstall.sh works with the newer common.sh, but not
+    # the other way round, should an upgrade be cut off in between (#924).
     install -m 0644 common.sh "${PREFIX}/common.sh"
+    install -m 0755 uninstall.sh "${PREFIX}/uninstall.sh"
 }
 
 run_unattended_setup() {
@@ -277,6 +318,7 @@ main() {
         resolve_setup_file
         check_setup_file_readable
     fi
+    refuse_while_running
 
     install_files
 

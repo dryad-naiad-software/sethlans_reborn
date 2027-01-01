@@ -59,9 +59,12 @@ cpu_threads = 0
 ui_enabled = true
 # Port for the web UI HTTP server.
 ui_port = 8081
-# Bind address for the web UI.
-# Default: 0.0.0.0 (all interfaces - accessible from network).
-# Set to 127.0.0.1 to restrict to localhost only.
+# The address the worker gives the manager for the link to its page.
+# Default: 0.0.0.0 (the worker finds its own network address; 127.0.0.1,
+# localhost and ::1 do the same). Any other value is given as it is.
+# It does not change where the page listens: that is always every address
+# of this computer, on the page's port. To limit who can reach the page,
+# use the computer's firewall.
 # NOTE: Control endpoints require the worker page password, which setup
 # stores as a hash in config.json (not here). With none set they are refused.
 # A worker that never runs setup (Docker, scripts) can take it from the
@@ -183,8 +186,10 @@ key_file =
 # Env var: SETHLANS_GPU_MEMORY_SOURCE. Changing it needs a worker restart.
 # auto (default) picks the platform's source: on Windows the built-in
 # performance counters (pdh, every card brand), then nvidia-smi; on Linux
-# nvidia-smi. pdh or nvidia-smi pins that source (on Windows only the
-# nvidia-smi the driver installs in System32 is run); none reads nothing
+# the driver for AMD cards and nvidia-smi for NVIDIA cards. pdh (Windows),
+# amdgpu-sysfs (Linux, AMD cards only) or nvidia-smi pins that source (on
+# Windows only the nvidia-smi the driver installs in System32 is run); none
+# reads nothing
 # (Unreal then needs SETHLANS_UNREAL_VRAM_MB; on Linux that setting cannot be
 # used and Unreal stays off).
 # source = auto
