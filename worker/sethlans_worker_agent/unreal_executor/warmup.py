@@ -33,9 +33,10 @@ and mark ``warm_ranges.WHOLE``; of a longer one they visit and mark their own
 frames only, and the ranges of several jobs add up. A pilot and a one-frame job
 visit every shot of the whole sequence, or step through one without a known cut
 (#912), and mark it, or, when it has more shots than fit (#806), the shots they
-visited. So a mark means that every shot start was visited, not every frame. What was not warmed may still be compiling
-when a render needs it. A pair without ``ranges`` (a marker from before this rule)
-does not count: nobody knows which frames it was for.
+visited. So a mark means that every known shot start was visited, not every
+frame. What was not warmed may still be compiling when a render needs it. A
+pair without ``ranges`` (a marker from before this rule) does not count: nobody
+knows which frames it was for.
 
 **Age (#726).** A range's time is when the cache was last known warm for its
 frames; one older than ``MAX_AGE_SECONDS`` no longer counts. Zen removes cache
