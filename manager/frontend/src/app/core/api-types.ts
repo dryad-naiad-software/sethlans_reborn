@@ -363,12 +363,7 @@ export interface paths {
          */
         put: operations["assets_update"];
         post?: never;
-        /**
-         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
-         *     holding one, Blender scenes SC-UP) and shared-project assets.
-         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
-         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
-         */
+        /** @description Delete the scene with its rows locked in the shared order first (#288, #899); 409 while a build runs. */
         delete: operations["assets_destroy"];
         options?: never;
         head?: never;
@@ -1161,7 +1156,8 @@ export interface paths {
          *         200 on success with updated job data.
          *         400 if worker_id is missing or invalid.
          *         404 if job not found.
-         *         409 if job is already claimed or not in QUEUED status, or the
+         *         409 if job is already claimed or not in QUEUED status, the job,
+         *             its project or the whole queue is paused, or the
          *             renderer strategy rejects this worker.
          */
         post: operations["jobs_claim_create"];
@@ -6979,6 +6975,13 @@ export interface operations {
         responses: {
             /** @description No response body */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "A video or sound file made from this scene is still being built; ..."} */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

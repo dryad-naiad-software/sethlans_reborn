@@ -64,6 +64,7 @@ NO_RECORD = {
     'signals.py:cancel_targeted_pilots': _NOT_A_RENDER,
     'video_sequence.py:claim': _OTHER_ROWS,
     'video_sequence.py:fail_if_ours': _OTHER_ROWS,
+    'video_sequence.py:_write_unfinished': _OTHER_ROWS,
     'video_sequence.py:record': _OTHER_ROWS,
     'video_startup.py:reset_stale': _OTHER_ROWS,
     'views/account_settings.py:account_settings_view': _OTHER_ROWS,
