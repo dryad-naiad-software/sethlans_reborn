@@ -119,7 +119,7 @@ PCI = ('# Version: 2026.01.01\n\n'
        '\t744c  Navi 31 [Radeon RX 7900 XT/7900 XTX]\n\t\t1da2 e471  A board\n'
        '# a comment in the block\n'
        '10de  NVIDIA Corporation\n\t2c02  GB203 [GeForce RTX 5080]\n\t7777  Only below NVIDIA\n'
-       '8086  Intel Corporation\n\t13c0  Not this either\n\t56a0  DG2 [Arc A770]\n'
+       '8086  Intel Corporation\n\t13c0  Not this either\n\t56a0  DG2 [Arc A770]\n\t46d3  Alder Lake-N [Intel Graphics]\n'
        'C 03  Display controller\n\t00  VGA compatible controller\n')
 
 
@@ -129,7 +129,8 @@ PCI = ('# Version: 2026.01.01\n\n'
     ('AMD', AMD, 0x7777, ''),
     ('NVIDIA', NVIDIA, 0x2C02, 'NVIDIA GeForce RTX 5080 (GB203)'),
     ('Intel', 0x8086, 0x56A0, 'Intel Arc A770 (DG2)'),
-], ids=['built-in', 'no-brackets', 'only-below-another-vendor', 'nvidia', 'intel'])
+    ('Intel', 0x8086, 0x46D3, 'Intel Graphics (Alder Lake-N)'),
+], ids=['built-in', 'no-brackets', 'only-below-another-vendor', 'nvidia', 'intel', 'maker-in-the-entry'])
 def test_the_pci_list_by_vendor_and_device(files, maker, vendor, device, name):
     """#904: only the vendor's own block counts, and the file is read once."""
     files[PCI_LIST] = PCI

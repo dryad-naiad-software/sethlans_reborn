@@ -171,7 +171,8 @@ def listed_name(maker: str, vendor_id: int, device_id: int, root: str = '/') -> 
             text = _pci_blocks[place].get(f'{device_id:04x}')
             if text:
                 parts = _CHIP_AND_MODEL.fullmatch(text)
-                return clean_name(f'{maker} {parts[2]} ({parts[1]})' if parts else f'{maker} {text}')
+                name = f'{parts[2]} ({parts[1]})' if parts else text
+                return clean_name(name if name.lower().startswith(f'{maker} '.lower()) else f'{maker} {name}')
     except Exception:  # as above
         logger.debug("The list of PCI devices could not be read.", exc_info=True)
     return ''
