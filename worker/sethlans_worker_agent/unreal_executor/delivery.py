@@ -40,7 +40,9 @@ Every result is kept and sent again while the manager is away (``send``,
 ``keep_sending``, #897). The job keeps its card meanwhile: the files lie in the
 working folder of its place, which the next job there would need, and no
 job can be claimed from a manager that is away. A shutdown, cancel or
-reassignment ends the wait and is delivered as that outcome.
+reassignment ends the wait and is delivered as that outcome. The release of a
+job ended for low main memory is sent again in the same way: it is no
+failed try, but the job left behind would be one.
 """
 import logging
 import os
@@ -54,6 +56,7 @@ from sethlans_worker_agent.executors.base import RenderResult
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import pilot, sequence_delivery
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, pilot_message
+from sethlans_worker_agent.unreal_executor.runner_types import MAIN_MEMORY_LOW
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +107,8 @@ class Delivery:
         self.params, self.deps, self.summary, self.after = params, deps, summary, after_report
         self.cause = cause or (lambda: '')  # JobRun.cause: a piece's uploads stop on shutdown or cancel
         self.card_stopped = card_stopped or (lambda: False)  # JobRun.card_stopped: read when a shutdown is reported
-        self.send = keep_sending.Window(params.job_id, lambda: bool(self.interrupted_by())).until_answered
+        self.window = keep_sending.Window(params.job_id, lambda: bool(self.interrupted_by()))
+        self.send = self.window.until_answered
 
     def interrupted_by(self) -> str:
         """The cause that stops the delivery of a finished result; a lost card does not, its files are on disk."""
@@ -123,7 +127,8 @@ class Delivery:
     def released(self, reason: str, message: str = '') -> RenderResult:
         if message:
             logger.warning("Unreal job %s released (%s): %s", self.params.job_id, reason, message)
-        self.deps.release_job(self.params.job_id, reason)
+        window = self.window if reason == MAIN_MEMORY_LOW else keep_sending.once(self.params.job_id)
+        window.hand_back(lambda: self.deps.release_job(self.params.job_id, reason))
         return result(stdout=self._text(), released=True, after_report=self.after)
 
     def deliver(self, outcome: Outcome, integrity_ok: bool) -> RenderResult:

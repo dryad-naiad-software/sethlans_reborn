@@ -20,7 +20,15 @@ starts the time anew for the job's next call; once it is used up, the
 next call is made only once. A stop of the worker ends a pause at once
 (:class:`SendingStopped`): the caller hands the job back.
 
-**Not kept:** the memory report of an Unreal job has only its quick tries.
+**Jobs given back** (:meth:`Window.hand_back`, issue #920): one that gives way to a person or
+the working hours, and an Unreal job ended for low main memory. The manager counts neither
+as a failed try, but it would count the job left behind when the hand-back does
+not arrive. A stop during that wait allows one last round of the call's own quick
+tries and nothing more.
+
+**Not kept:** the memory report of an Unreal job has only its quick tries. So do
+the hand-backs at a stop of the worker, which has no time to wait, and those
+that count as a failed try anyway: the manager's reconciliation gives the same.
 
 **The manager leaves the job alone meanwhile:** its id stays in the
 heartbeat's ``active_job_ids`` until the job thread ends, so the live
@@ -57,7 +65,14 @@ _waiting_lock = threading.Lock()  # leaf lock
 
 
 class SendingStopped(Exception):
-    """The worker stops, or the job was taken away, while its result waited for the manager."""
+    """The worker stops, or the job was taken away, while its result waited for the manager.
+
+    ``waited``: a pause had begun, so the last call is not the one that has just failed.
+    """
+
+    def __init__(self, waited: bool = False):
+        self.waited = waited
+        super().__init__()
 
 
 class TryAgain:
@@ -101,7 +116,17 @@ class Window:
         self._since: Optional[float] = None  # the first failure since the last answer
         self._pauses = 0
 
-    def until_answered(self, send: Callable):
+    def hand_back(self, send: Callable):
+        """:meth:`until_answered` for the call that gives the job back; never raises ``SendingStopped``.
+
+        Sent twice it is still one hand-back: the manager answers 409 once the job is not rendering under this claim.
+        """
+        try:
+            return self.until_answered(send, 'hand-back')
+        except SendingStopped as stop:
+            return send() if stop.waited else None
+
+    def until_answered(self, send: Callable, what: str = 'result'):
         """What ``send()`` returns once the manager answered, or its last ``TryAgain`` when the time is used up.
 
         Raises ``SendingStopped`` when a stop comes during the wait.
@@ -113,7 +138,7 @@ class Window:
                 if not isinstance(again, TryAgain):
                     self._answered()
                     return result
-                if not self._pause(again):
+                if not self._pause(again, what):
                     return result
         finally:
             with _waiting_lock:
@@ -124,14 +149,14 @@ class Window:
             logger.info("The manager answered again for job %s after %d s.", self._job_id, self._clock() - self._since)
         self._since, self._pauses = None, 0
 
-    def _pause(self, again: TryAgain) -> bool:
+    def _pause(self, again: TryAgain, what: str) -> bool:
         """Wait before the next call; ``False`` when the time is used up."""
         now = self._clock()
         if self._since is None:
             self._since = now
             if self._keep:
-                logger.warning("The manager does not take the result of job %s (%s). It is kept and sent again for up "
-                               "to %d minutes.", self._job_id, again.reason, self._keep // 60)
+                logger.warning("The manager does not take the %s of job %s (%s). It is kept and sent again for up "
+                               "to %d minutes.", what, self._job_id, again.reason, self._keep // 60)
         end = self._since + self._keep
         if self._stopped():  # also at the very end of the time: the job is handed back, not reported as failed
             raise SendingStopped()
@@ -147,7 +172,7 @@ class Window:
             if left <= 0:
                 return True
             self._sleep(min(left, _STEP_SECONDS))
-        raise SendingStopped()
+        raise SendingStopped(waited=True)
 
 
 def once(job_id) -> Window:

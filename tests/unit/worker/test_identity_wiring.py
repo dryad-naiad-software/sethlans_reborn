@@ -93,6 +93,6 @@ def test_the_yield_report_uses_the_stored_uuid(mocker, stored, registered, poste
     mocker.patch('sethlans_worker_agent.idle_detection.set_yield_cooldown')
     monitor = mocker.Mock()
     monitor.get_reason.return_value = mocker.Mock(reason='user_input', progress=0.25)
-    job_report._handle_yield_outcome({'id': 9}, monitor, 'finished')
+    job_report._handle_yield_outcome({'id': 9}, monitor, 'finished', None)
     assert post.call_args_list == ([mocker.call(worker_uuid=UUID, reason='user_input', grace_outcome='finished',
                                                 progress_at_yield=0.25, job_id=9)] if posted else [])

@@ -23,7 +23,7 @@ Nothing here starts a check: the texts come from what the last heartbeat found.
 """
 from typing import Dict, List, Tuple
 
-from sethlans_worker_agent import config_unreal, unreal_share
+from sethlans_worker_agent import config_unreal, unreal_bridge, unreal_share
 from sethlans_worker_agent.cards import env_brands, unreal_cards, unreal_memory, vulkan_map, vulkan_state
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import (
@@ -99,6 +99,8 @@ _OFF: Texts = (
                                                    "above say why."),
     (tested_makes.NOT_TESTED.partition('}')[2].partition('{')[0], "it has not been tested yet on the make of the ticked "
      "graphics cards with this operating system. The notes at the cards above name them. Blender can still use them."),
+    (unreal_bridge.MAKE_NOT_CHECKED, "the worker could not check whether Unreal works on the ticked graphics cards. The "
+                                     "worker log says why. The worker tries again by itself; if this note stays, restart it."),
     ('Unreal would leave its own folders', "it would write into the folders of this computer's user instead of the farm's "
                                            "own. The worker log says which folder."),
     (zen_table.FOREIGN, "another account on this computer started an Unreal program first, and only one account at a time "

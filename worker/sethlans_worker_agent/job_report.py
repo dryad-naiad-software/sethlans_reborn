@@ -23,7 +23,8 @@ While the manager is away, the upload and the report are kept and sent again
 (``keep_sending``, #897). A picture that arrived stays on the manager, so then only
 the report is sent again. When the worker stops before the result arrived, a
 finished job is handed back uncounted; a failed or cancelled one is left to
-the manager's reconciliation.
+the manager's reconciliation. A job that gave way to a person is given back in
+the same way, so a manager that is away does not make it a failed try.
 
 The status report's ``last_output`` and ``error_message`` are bounded by
 ``report_limits`` (#260): the manager rejects larger request bodies. A failed
@@ -103,13 +104,14 @@ def _finalize(success, was_canceled, job_id, path, thumbnail_path=None, window=N
     return "DONE", None
 
 
-def _handle_yield_outcome(job_data, yield_monitor, grace_outcome):
+def _handle_yield_outcome(job_data, yield_monitor, grace_outcome, window):
     """Post yield event to manager and conditionally requeue.
 
     If ``grace_outcome`` is ``"finished"``, the frame completed
     during the grace period -- the yield event is recorded but the
     job is NOT requeued (it will be uploaded by the normal path).
-    If ``"aborted"``, the process was killed and the job is requeued.
+    If ``"aborted"``, the process was killed and the job is requeued
+    (asked again during ``window`` while the manager is away).
     """
     from sethlans_worker_agent.idle_detection import set_yield_cooldown
     from sethlans_worker_agent import system_monitor
@@ -134,7 +136,7 @@ def _handle_yield_outcome(job_data, yield_monitor, grace_outcome):
         )
 
     if grace_outcome == "aborted":
-        api_handler.post_yield_requeue(job_id, reason.reason)
+        window.hand_back(lambda: api_handler.post_yield_requeue(job_id, reason.reason))
 
 
 def _render_time(result):
@@ -165,6 +167,7 @@ def _hand_back_finished(job_data, result):
 def report_result(job_data, result, job_processor, window=None):
     """Upload and report one result; ``window`` (``keep_sending.Window``) sends it again while the manager is away."""
     job_id = job_data.get('id')
+    window = window or keep_sending.once(job_id)
     if result.stopped:
         blender_hand_back.hand_back(job_id, result.stop_reason)
         return
@@ -174,7 +177,7 @@ def report_result(job_data, result, job_processor, window=None):
 
     # Handle yield outcome (FR-7, FR-9)
     if result.was_yielded and result.yield_monitor is not None:
-        _handle_yield_outcome(job_data, result.yield_monitor, result.grace_outcome)
+        _handle_yield_outcome(job_data, result.yield_monitor, result.grace_outcome, window)
         if result.grace_outcome == "aborted":
             # Safe after the requeue: the job's id stays in _unfinished_job_ids until this report ends, so
             # no claim of it can start rendering into this folder before it is removed.
@@ -183,7 +186,7 @@ def report_result(job_data, result, job_processor, window=None):
         # grace_outcome == "finished": fall through to upload
 
     try:
-        _send_result(job_data, result, job_processor, window or keep_sending.once(job_id))
+        _send_result(job_data, result, job_processor, window)
     except keep_sending.SendingStopped:
         _hand_back_finished(job_data, result)
 
