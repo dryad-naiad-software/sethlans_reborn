@@ -202,6 +202,19 @@ def test_the_card_is_free_and_the_job_still_listed_during_the_wait(clock, manage
     assert job_processor.get_unfinished_job_ids() == [] and _statuses() == ['DONE']
 
 
+def test_a_stop_at_the_very_end_still_hands_the_job_back(clock):
+    """#897: a stop during the last try was taken for the end of the time, and the render for a failed one."""
+    start, stopped = clock.now, []
+
+    def send():
+        if clock.now - start >= keep_sending.KEEP_SECONDS:
+            stopped.append(True)
+        return keep_sending.TryAgain('away')
+
+    with pytest.raises(keep_sending.SendingStopped):
+        _window(clock, lambda: bool(stopped)).until_answered(send)
+
+
 def test_the_pauses_grow_and_follow_the_manager(clock):
     """#897: no crowd of requests at a manager that has just started."""
     asked = iter([None, None, None, None, None, 7, None])

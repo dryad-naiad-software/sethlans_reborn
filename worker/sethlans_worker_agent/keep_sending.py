@@ -20,6 +20,8 @@ starts the time anew for the job's next call; once it is used up, the
 next call is made only once. A stop of the worker ends a pause at once
 (:class:`SendingStopped`): the caller hands the job back.
 
+**Not kept:** the memory report of an Unreal job has only its quick tries.
+
 **The manager leaves the job alone meanwhile:** its id stays in the
 heartbeat's ``active_job_ids`` until the job thread ends, so the live
 reconciliation skips it, and after a restart the manager waits for the
@@ -131,6 +133,8 @@ class Window:
                 logger.warning("The manager does not take the result of job %s (%s). It is kept and sent again for up "
                                "to %d minutes.", self._job_id, again.reason, self._keep // 60)
         end = self._since + self._keep
+        if self._stopped():  # also at the very end of the time: the job is handed back, not reported as failed
+            raise SendingStopped()
         if now >= end:
             return False
         with _waiting_lock:
