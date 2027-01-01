@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from workers import video_queue
+from workers import video_queue, video_retry
 from workers.services.sequence_items import _whole_next, wants
 
 
@@ -68,6 +68,43 @@ class TestQueue:
         assert video_queue.run_pending_for_tests() == 2
         assert ran == [(3, None, 'video'), (3, 1, 'video')]
         assert video_queue.enqueue((3, None, 'video')) is True
+
+    @pytest.mark.parametrize('error, given_up_times', [
+        (video_retry.DATABASE_ERRORS[0]('gone'), 3), (RuntimeError('boom'), 1),
+    ], ids=['database', 'other'])
+    def test_899_a_failed_key_is_tried_again_after_growing_pauses_then_given_up(self, monkeypatch, error, given_up_times):
+        """A database error is waited out until the item's error is written; any other one ends there."""
+        ran, pauses = [], []
+
+        def fail(what):
+            ran.append(what)
+            if ran.count('give up') < 3:
+                raise error
+
+        def later(key, seconds):
+            pauses.append(seconds)
+            video_queue.enqueue(key)
+
+        monkeypatch.setattr('workers.video_sequence.run_task', lambda key, boot: fail('first'))
+        monkeypatch.setattr('workers.video_sequence.retry_task',
+                            lambda key, boot, last: fail('give up' if last else 'again'))
+        monkeypatch.setattr(video_queue, '_queue_later', later)
+        video_queue.start_manual_for_tests('boot-m')
+        video_queue.enqueue((6, 1, 'video'))
+        video_queue.run_pending_for_tests()
+        assert ran == ['first', 'again', 'again', 'again'] + ['give up'] * given_up_times
+        assert pauses == [5, 20, 60] + [60] * given_up_times
+        assert video_queue._failures == {}
+
+    def test_899_a_key_queued_for_later_comes_back_and_a_stop_forgets_it(self):
+        video_queue.start_manual_for_tests('boot-m')
+        video_queue._queue_later((6, 1, 'video'), 0)
+        assert video_queue._tasks.get(timeout=5) == (6, 1, 'video')
+        video_queue._queue_later((6, 2, 'video'), 3600)
+        [timer] = video_queue._timers
+        video_queue.stop_for_tests()
+        timer.join(5)
+        assert not timer.is_alive() and video_queue._tasks.empty()
 
     def test_stop_forgets_waiting_keys(self):
         video_queue.start_manual_for_tests('boot-m')

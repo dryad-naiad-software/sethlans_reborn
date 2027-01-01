@@ -37,6 +37,7 @@ SINGLE = Q(unreal_kind=UnrealKind.RENDER, animation__isnull=True, tiled_job__isn
 _RUNNING, _READY = Q(status=JobStatus.RENDERING), PAUSABLE
 _UNFINISHED = (JobStatus.QUEUED, JobStatus.RENDERING)
 _OPEN_STATUSES = (SequenceStatus.DISCOVERING, SequenceStatus.QUEUED, SequenceStatus.RENDERING, SequenceStatus.ASSEMBLING)
+HELD_SINCE = 'asset__card_hold_since'  # Unreal work only (#785)
 _BASE_FIELDS = ('pk', 'name', 'status', 'completed_at', 'group', 'at')
 
 
@@ -54,18 +55,22 @@ SOURCES = {
     RenderKind.ANIMATION: Source(
         Animation, ('thumbnail', 'video_open', 'start_frame', 'end_frame', 'frame_step', 'tiling_config'), 'animation_id'),
     RenderKind.TILED: Source(TiledJob, ('thumbnail', 'tile_count_x', 'tile_count_y'), 'tiled_job_id'),
-    RenderKind.SINGLE: Source(Job, ('thumbnail', 'is_paused'), project='asset__project'),
-    RenderKind.SEQUENCE: Source(SequenceSubmission, (), 'sequence_submission_id'),
+    RenderKind.SINGLE: Source(Job, ('thumbnail', 'is_paused', HELD_SINCE), project='asset__project'),
+    RenderKind.SEQUENCE: Source(SequenceSubmission, (HELD_SINCE,), 'sequence_submission_id'),
 }
 
 
-def _something_renders(column, queue_paused):
-    """Of a render in RENDERING: a piece runs, or one waits that no pause holds back."""
-    pieces = Job.objects.filter(unreal_kind=UnrealKind.RENDER, **{column: OuterRef('pk')})
+def _something_renders(kind, queue_paused):
+    """Of a render in RENDERING: a piece runs, or one waits that no pause (and no hold, #785) holds back."""
+    source = SOURCES[kind]
+    pieces = Job.objects.filter(unreal_kind=UnrealKind.RENDER, **{source.column: OuterRef('pk')})
     running = Q(Exists(pieces.filter(_RUNNING)))
     if queue_paused:
         return running
-    return Q(project__is_paused=False) & Exists(pieces.filter(_RUNNING | _READY)) | running
+    free = Q(project__is_paused=False)
+    if HELD_SINCE in source.fields:
+        free &= Q(**{f'{HELD_SINCE}__isnull': True})
+    return free & Exists(pieces.filter(_RUNNING | _READY)) | running
 
 
 def _nothing_left(kind):
@@ -90,10 +95,10 @@ def renders(kind):
 
 def _ranked(kind, queue_paused):
     """The renders of ``kind`` with their ``group`` and the time ``at`` that orders them within it."""
-    source, rows = SOURCES[kind], renders(kind)
+    rows = renders(kind)
     live = Q(status=JobStatus.RENDERING)
     if kind != RenderKind.SINGLE:
-        live &= _something_renders(source.column, queue_paused)
+        live &= _something_renders(kind, queue_paused)
     whens = [When(live, then=Value(0)), When(status__in=_OPEN_STATUSES, then=Value(1))]
     if kind in (RenderKind.ANIMATION, RenderKind.TILED):
         whens.insert(1, When(_nothing_left(kind), then=Value(2)))

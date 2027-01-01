@@ -7,7 +7,7 @@
   'use strict';
   var setText = S.setText, createEl = S.createEl, clearChildren = S.clearChildren, byId = S.byId, show = S.show,
     getPassword = S.getPassword, forgetPassword = S.forgetPassword;
-  var T = S.cardText, STATE_TEXT = T.STATE_TEXT, STATE_CLASS = T.STATE_CLASS, NOTICE_TEXT = T.NOTICE_TEXT,
+  var T = S.cardText, STATE_TEXT = T.STATE_TEXT, STATE_CLASS = T.STATE_CLASS, NOTICE_TEXT = T.NOTICE_TEXT, cardName = T.cardName,
     hasGpu = T.hasGpu, cardLabel = T.cardLabel, jobText = T.jobText, screenMarks = T.screenMarks, localTime = T.localTime,
     brandBlock = T.brandBlock, oneFamily = T.oneFamily;
 
@@ -92,9 +92,9 @@
     show('gc-rebuild', !!d.rebuild_waiting);
     renderRows(d, locked);
     renderMissing(d.missing || []);
-    renderAlerts(d.alerts || []);
+    renderAlerts(d.alerts || [], d.cards.concat(d.missing || []));
     renderList('gc-warnings', (d.warnings || []).map(function(w) { return w.text; }), 'msg status-warn');
-    renderList('gc-notice-list', (d.notices || []).map(function(n) { return (NOTICE_TEXT[n.kind] || '') + n.name; }), 'msg');
+    renderList('gc-notice-list', (d.notices || []).map(function(n) { return (NOTICE_TEXT[n.kind] || '') + cardName(n, d.cards); }), 'msg');
     show('gc-notices', (d.notices || []).length > 0);
     refreshCards();
   }
@@ -154,21 +154,21 @@
     });
   }
 
-  function renderAlerts(list) {
+  function renderAlerts(list, known) {
     show('gc-alerts', list.length > 0);
-    var sig = JSON.stringify(list.map(function(a) { return a.id; }));
+    var sig = JSON.stringify(list.map(function(a) { return [a.id, cardName(a, known)]; }));
     if (sig === cards.sig.alerts) return;
     cards.sig.alerts = sig;
     var ul = byId('gc-alert-list');
     clearChildren(ul);
     list.forEach(function(a) {
-      var li = createEl('li');
-      li.appendChild(createEl('strong', a.name));
+      var li = createEl('li'), name = cardName(a, known);
+      li.appendChild(createEl('strong', name));
       li.appendChild(createEl('span', a.detail));
       li.appendChild(createEl('span', 'raised ' + localTime(a.raised_at), 'gc-time'));
       var btn = createEl('button', 'Dismiss', 'btn');
       btn.type = 'button'; btn.disabled = cards.busy;
-      btn.setAttribute('aria-label', 'Dismiss the alert for ' + a.name);
+      btn.setAttribute('aria-label', 'Dismiss the alert for ' + name);
       btn.addEventListener('click', function() { dismissAlert(a.id); });
       li.appendChild(btn);
       ul.appendChild(li);

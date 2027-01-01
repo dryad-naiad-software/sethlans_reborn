@@ -28,6 +28,9 @@
     <p class="problem" role="alert">The project could not be read. It is asked for again.</p>
   }
   @if (store.project(); as project) {
+    @for (hold of project.unreal_measurement?.card_holds; track hold.asset_id) {
+      <app-card-hold-notice [hold]="hold" (changed)="store.refresh()" />
+    }
     @if (aboutOpen() || sceneAsks()) {
       <app-project-about [project]="project" [asset]="asset()" [full]="aboutOpen()" (assetChange)="setAsset($event)" (stale)="readAssets()" />
     }

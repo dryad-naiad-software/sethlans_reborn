@@ -100,6 +100,7 @@ class TestDisabledAndDeleted:
             'card_name': None, 'card_total_mb': None, 'state': 'fits', 'peak_mb': 8102, 'lower_bound_mb': None,
             'driver_version': None, 'reason': None, 'covered': False, 'stale_reason': '', 'reference_name': None,
             'with_streaming': False, 'streaming_reserve_mb': 0, 'waiting_for': None, 'ram': None,
+            'shots_total': None, 'shots_tested': None,
         }]
 
     def test_disabled_worker_without_a_record_is_not_listed(self, admin_client, job):

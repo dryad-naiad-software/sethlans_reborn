@@ -16,11 +16,12 @@ Auth state management is delegated to the api_auth module.
 """
 import logging
 import time
+import uuid
 from typing import Optional, Dict, Any, List
 
 import requests
 
-from sethlans_worker_agent import claim_generation, config
+from sethlans_worker_agent import claim_generation, config, keep_sending
 from sethlans_worker_agent.tls_adapter import get_session
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, conflict_reason, is_job_conflict
 from sethlans_worker_agent.api_auth import (
@@ -140,6 +141,9 @@ def claim_job(job_id: int, worker_id: int, device: Dict[str, Any]) -> bool:
     """
     Attempts to atomically claim a specific job for this worker; ``device`` is what it reserved for it (#881).
 
+    Every attempt carries the same ``claim_key``, so the manager confirms a claim it has already granted
+    when its answer was late or lost (#898).
+
     Returns:
         True if the job was successfully claimed (HTTP 200).
     """
@@ -147,7 +151,7 @@ def claim_job(job_id: int, worker_id: int, device: Dict[str, Any]) -> bool:
     try:
         resp = _retry_request(
             'post', claim_url,
-            json={"worker_id": worker_id, "device": device},
+            json={"worker_id": worker_id, "device": device, "claim_key": uuid.uuid4().hex},
             headers=get_auth_headers(), timeout=5
         )
         if handle_auth_response(resp):
@@ -172,7 +176,7 @@ def claim_job(job_id: int, worker_id: int, device: Dict[str, Any]) -> bool:
 
 
 def update_job_status(job_id: int, payload: Dict[str, Any]):
-    """PATCH a job's status: True if applied, NO_LONGER_ASSIGNED on 409 (#217), else False."""
+    """PATCH a job's status: True if applied, NO_LONGER_ASSIGNED on 409 (#217), ``TryAgain`` while away (#897), else False."""
     update_url = f"{config.MANAGER_API_URL}jobs/{job_id}/"
     try:
         response = _retry_request('patch', update_url, json=payload,
@@ -181,12 +185,15 @@ def update_job_status(job_id: int, payload: Dict[str, Any]):
             return False
         if is_job_conflict(response, job_id, "status update"):  # requeued/reassigned/canceled: INFO only
             return NO_LONGER_ASSIGNED
+        if (again := keep_sending.after_answer(response)) is not None:
+            logger.error("Failed to update job status for job %s: %s", job_id, again.reason)
+            return again
         response.raise_for_status()
         logger.debug("Sent status update for job %s. Payload: %s", job_id, payload)
         return True
     except requests.exceptions.RequestException as e:
         logger.error(f"Failed to update job status for job {job_id}: {e}")
-    return False
+        return keep_sending.after_error(e, final=False)
 
 
 # upload_render_output lives in api_upload.py (extracted for file size
@@ -225,73 +232,5 @@ def send_authenticated_heartbeat(
     return _send_authenticated_heartbeat(_retry_request, payload)
 
 
-def post_yield_event(
-    worker_uuid: str,
-    reason: str,
-    grace_outcome: str,
-    progress_at_yield: float,
-    job_id: Optional[int] = None,
-) -> bool:
-    """Post a yield event to the manager (FR-9a).
-
-    POST /api/heartbeat/{worker_uuid}/yield-event/ (WM-NM-1); the caller checked the uuid's shape.
-    """
-    url = f"{config.MANAGER_API_URL}heartbeat/{worker_uuid}/yield-event/"
-    payload: Dict[str, Any] = {
-        "reason": reason,
-        "grace_outcome": grace_outcome,
-        "progress_at_yield": progress_at_yield,
-    }
-    if job_id is not None:
-        payload["job"] = job_id
-    try:
-        response = _retry_request(
-            'post', url,
-            json=payload, headers=get_auth_headers(), timeout=10,
-        )
-        if handle_auth_response(response):
-            return False
-        if response.status_code == 201:
-            logger.info(
-                "Yield event recorded: %s", reason,
-            )
-            return True
-        logger.warning(
-            "Yield event POST returned %d: %s",
-            response.status_code, response.text,
-        )
-    except requests.exceptions.RequestException as e:
-        logger.error("Failed to post yield event: %s", e)
-    return False
-
-
-def post_yield_requeue(job_id: int, reason: str) -> bool:
-    """Request yield-requeue for a job (FR-7a).
-
-    POST /api/jobs/{id}/yield-requeue/
-    """
-    url = f"{config.MANAGER_API_URL}jobs/{job_id}/yield-requeue/"
-    try:
-        response = _retry_request(
-            'post', url,
-            json={"reason": reason},
-            headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=10,
-        )
-        if handle_auth_response(response):
-            return False
-        if response.status_code == 200:
-            logger.info("Job %s yield-requeued: %s", job_id, reason)
-            return True
-        elif response.status_code == 409:
-            logger.warning(
-                "Job %s yield-requeue conflict: %s",
-                job_id, response.text,
-            )
-        else:
-            logger.error(
-                "Yield-requeue for job %s failed: %d %s",
-                job_id, response.status_code, response.text,
-            )
-    except requests.exceptions.RequestException as e:
-        logger.error("Failed to yield-requeue job %s: %s", job_id, e)
-    return False
+# The yield calls live in api_yield.py (file size); re-exported here for the existing callers.
+from sethlans_worker_agent.api_yield import post_yield_event, post_yield_requeue  # noqa: E402, F401

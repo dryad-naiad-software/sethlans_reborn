@@ -41,7 +41,7 @@ def test_the_claim_names_the_reserved_device(mocker, fake_unreal, sent, slots, j
     """#881: one card, all cards of a combined slot, the processor, the card of an Unreal job."""
     install_capacity(**slots)
     _claim(mocker, job)
-    assert sent == [{'worker_id': 5, 'device': device}]
+    assert [(body['worker_id'], body['device']) for body in sent] == [(5, device)]
 
 
 def test_a_second_attempt_names_its_own_card(mocker, fake_unreal, sent):

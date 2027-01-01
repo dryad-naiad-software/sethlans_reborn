@@ -363,12 +363,7 @@ export interface paths {
          */
         put: operations["assets_update"];
         post?: never;
-        /**
-         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
-         *     holding one, Blender scenes SC-UP) and shared-project assets.
-         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
-         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
-         */
+        /** @description Delete the scene with its rows locked in the shared order first (#288, #899); 409 while a build runs. */
         delete: operations["assets_destroy"];
         options?: never;
         head?: never;
@@ -409,6 +404,23 @@ export interface paths {
         put?: never;
         /** @description Read a ``failed`` scene again, for example after "busy" (SC-UP-5). */
         post: operations["assets_read_scene_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{id}/release-hold/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Give out the jobs of a version again that was stopped because it made graphics cards stop answering. */
+        post: operations["assets_release_hold_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1095,10 +1107,12 @@ export interface paths {
          * @description Worker checks before validation, in this order.
          *
          *     A worker's status ERROR report may carry ``failure_kind`` (``machine``, ``project``,
-         *     ``refused`` or ``card_full``; the last three for Unreal jobs only: a ``project`` failure is not
+         *     ``refused``, ``card_full`` or ``card_fault``; all but the first for Unreal jobs only: a ``project`` failure is not
          *     retried on another machine, RT-12; a ``refused`` job, one the machine cannot do at all, goes
          *     to another machine without a counted try; a render that filled the graphics card's memory,
-         *     ``card_full``, waits once per machine for that machine's next memory test, not counted).
+         *     ``card_full``, waits once per machine for that machine's next memory test, not counted; ``card_fault``, the
+         *     graphics card stopped answering and the machine now refuses the project, counts as ``machine``,
+         *     and from two machines on the version's other jobs wait until an admin lets it go on, #785).
          *     Any other value counts as ``machine``; the report is never rejected for it.
          *
          *     A job not assigned to the calling worker gets 409 (#247); keys
@@ -1148,20 +1162,25 @@ export interface paths {
          *     Uses SELECT FOR UPDATE to lock the job row, preventing race
          *     conditions where multiple workers claim the same job.
          *
-         *     Expects a JSON body with `worker_id` (the Worker primary key) and
+         *     Expects a JSON body with `worker_id` (the Worker primary key),
          *     `device`, what the worker reserved for the job (#881): `kind`
-         *     (`gpu` or `cpu`) and `card_keys`. An unusable device is not kept
-         *     and never refuses the claim.
+         *     (`gpu` or `cpu`) and `card_keys`, and `claim_key`, a value the
+         *     worker makes for this claim and sends again with each repeat of
+         *     it (#898). An unusable device or key is not kept and never
+         *     refuses the claim.
          *
          *     The renderer strategy decides whether this worker may render the
-         *     job (``claim_rejection``) and whether a repeated claim by the
-         *     assignee is acknowledged (``idempotent_reclaim``; Blender: no).
+         *     job (``claim_rejection``). A repeat of the claim that got the job
+         *     is answered like the first one and changes nothing; any other
+         *     claim of a job that is taken is refused, also one by the same
+         *     worker (a second process with its identity).
          *
          *     Returns:
          *         200 on success with updated job data.
          *         400 if worker_id is missing or invalid.
          *         404 if job not found.
-         *         409 if job is already claimed or not in QUEUED status, or the
+         *         409 if job is already claimed or not in QUEUED status, the job,
+         *             its project or the whole queue is paused, or the
          *             renderer strategy rejects this worker.
          */
         post: operations["jobs_claim_create"];
@@ -3095,6 +3114,17 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        /** @description Schema of one ``unreal_measurement.card_holds`` entry (#785). */
+        CardHold: {
+            /** @description For assets/{id}/release-hold/ (admins). */
+            asset_id: number;
+            /** @description The name of the uploaded version. */
+            name: string;
+            /** Format: date-time */
+            since: string;
+            /** @description What happened and what to do, for people; names no machine. */
+            reason: string;
+        };
         CascadeCancelRefused: {
             /** @description Why, as a plain sentence. */
             error: string;
@@ -3710,6 +3740,10 @@ export interface components {
             waiting_for: string | null;
             /** @description The result's RAM figures; null until measured and for not_tried. */
             ram: components["schemas"]["UnrealRam"] | null;
+            /** @description How many shots the key has; null until measured and when it has none. */
+            shots_total: number | null;
+            /** @description How many of these shots the memory test saw; fewer than shots_total for a very long sequence. */
+            shots_tested: number | null;
         };
         /**
          * @description * `fits` - fits
@@ -3764,6 +3798,8 @@ export interface components {
             held_none: number;
             /** @description The measurement keys under the current CVars (active jobs' keys first, at most 20), each with its machine list. Null in the project list and for worker tokens. */
             keys: components["schemas"]["MeasurementKey"][] | null;
+            /** @description The uploaded versions whose jobs are not given out because they made the graphics cards of several machines stop answering, the newest first. Null in the project list. */
+            card_holds: components["schemas"]["CardHold"][] | null;
         };
         /**
          * @description * `fits` - fits
@@ -6984,6 +7020,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description {"error": "An image, video or sound file made from this scene is still being built; ..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     assets_partial_update: {
@@ -7083,6 +7126,54 @@ export interface operations {
                 };
             };
             /** @description {"scene_status": ["Only a scene whose read failed can be read again."]} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assets_release_hold_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this asset. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version goes on; what is left to do on the machines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description Only an admin lets a version go on. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description No such asset. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description {"error": "This version is not stopped."} */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -13,7 +13,7 @@ import pytest
 import requests
 from requests.models import RequestEncodingMixin
 
-from sethlans_worker_agent import api_handler, api_upload, config
+from sethlans_worker_agent import api_handler, api_upload, config, keep_sending
 
 OUTPUT_BYTES = b'EXR-header' + bytes(range(256)) * 64 + b'-tail'
 THUMB_BYTES = b'\x89PNG\r\n\x1a\n' + b'thumbnail-pixels' * 32
@@ -98,9 +98,11 @@ class TestRetriedUploadSendsFullFile:
             assert OUTPUT_BYTES in body
             assert THUMB_BYTES in body
 
-    def test_every_attempt_failing_returns_false(self, install_session, output_file):
+    def test_every_attempt_failing_asks_for_another_round(self, install_session, output_file):
+        """#897: after the quick tries the caller is told to keep the file and send it again."""
         session = install_session(*[requests.exceptions.ConnectionError('down')] * api_handler.MAX_RETRIES)
-        assert api_upload.upload_render_output(4, str(output_file)) is False
+        again = api_upload.upload_render_output(4, str(output_file))
+        assert isinstance(again, keep_sending.TryAgain) and not again
         assert len(session.bodies) == api_handler.MAX_RETRIES
         assert all(OUTPUT_BYTES in body for body in session.bodies)
 

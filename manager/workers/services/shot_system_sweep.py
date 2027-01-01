@@ -15,7 +15,7 @@ touched: nothing is rendered again.
 A shot is opened when **all** hold (:func:`_other_system`):
 
 * it has a DONE piece of system X and a QUEUED piece, none RENDERING; the
-  version is not canceled and the project is not paused;
+  version is not canceled, its upload is not on hold (#785) and the project is not paused;
 * no eligible machine of X can still take one of its QUEUED pieces.  A machine
   **can** while it was ready within ``READY_WITHIN`` (``Worker.unreal_ready_at``,
   counted from the start of this manager at the earliest), is not ``paused`` or
@@ -133,7 +133,7 @@ def _waiting_shots(builds):
         'unreal_system').values('unreal_system')[:1]
     return _split_pieces().filter(
         status=JobStatus.QUEUED, engine_build__in=builds, asset__project__is_paused=False,
-        sequence_submission__cancel_requested=False,
+        sequence_submission__cancel_requested=False, asset__card_hold_since__isnull=True,
     ).annotate(_system=Subquery(done)).filter(
         ~Exists(of_shot.filter(status=JobStatus.RENDERING)), _system__isnull=False,
     ).order_by('sequence_submission_id', 'unreal_split_shot').values_list(
@@ -236,7 +236,8 @@ def open_shot(project_id, submission_id, index):
             return 0
         waiting = [job for job in jobs if job.status == JobStatus.QUEUED]
         system = next((job.unreal_system for job in jobs if job.status == JobStatus.DONE and job.unreal_system), '')
-        if not system or not waiting or any(job.status == JobStatus.RENDERING for job in jobs):
+        if (not system or not waiting or waiting[0].asset.card_hold_since is not None
+                or any(job.status == JobStatus.RENDERING for job in jobs)):
             return 0
         farm = _Farm(within)
         other = _other_system(system, waiting, farm, *_facts(waiting, farm))

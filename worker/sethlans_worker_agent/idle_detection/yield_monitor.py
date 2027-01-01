@@ -32,7 +32,6 @@ Thread safety contract:
   returns True, guaranteeing it sees the written values.
 """
 import logging
-import re
 import threading
 import time
 from dataclasses import dataclass
@@ -50,6 +49,7 @@ from sethlans_worker_agent.idle_detection.session_win32 import (
 )
 from sethlans_worker_agent.idle_detection.started_programs import (
     StartedPrograms,
+    validated_names,
 )
 from sethlans_worker_agent.idle_detection.progress_parser import (
     parse_blender_progress,
@@ -57,9 +57,6 @@ from sethlans_worker_agent.idle_detection.progress_parser import (
 from sethlans_worker_agent import blender_executor, render_rules
 
 logger = logging.getLogger(__name__)
-
-# Valid pattern for creative app names (FR-4b validation).
-_APP_NAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 
 # Yield poll interval in seconds.
 _POLL_INTERVAL = 2
@@ -109,11 +106,12 @@ class YieldMonitor:
 
         # The art programs and the time of input are the ones at the start of the render
         rules = render_rules.current()
-        self._art_programs = _validated_creative_apps(rules.art_programs)
+        self._art_programs = validated_names(rules.art_programs)
         self._started = StartedPrograms(self._art_programs)
         self._slow_path_threshold = rules.slow_path_seconds
         self._limit = _person_limit(rules)  # seconds without input, None: nobody is waited for
         self._watching = False  # whether the last look checked for a person
+        self._look_failed = False  # whether the last look ended in an error
 
     @property
     def yield_event(self) -> threading.Event:
@@ -172,10 +170,21 @@ class YieldMonitor:
     def _monitor_loop(self) -> None:
         """Polling loop: checks triggers every 2 seconds."""
         while not self._stop_event.is_set() and not self._shutdown_event.is_set():
-            self._look()
+            self._look_safely()
             if self._triggered:
                 break
             self._stop_event.wait(_POLL_INTERVAL)
+
+    def _look_safely(self) -> None:
+        """One look; an error in it must not leave the render without its monitor (#897)."""
+        try:
+            self._look()
+            self._look_failed = False
+        except Exception as exc:  # noqa: BLE001 - logged in full once, then quietly until a look works again
+            logger.log(logging.DEBUG if self._look_failed else logging.ERROR,
+                       "The idle check during job %s failed; it goes on: %s", self._job_id, exc,
+                       exc_info=not self._look_failed)
+            self._look_failed = True
 
     def _look(self) -> None:
         """One round of checks under the rules in effect now; the first that fires ends it."""
@@ -270,23 +279,3 @@ def _person_limit(rules: render_rules.RenderRules) -> Optional[int]:
     if not rules.idle_enabled or overrides_idle_detection(rules.window):
         return None
     return rules.idle_seconds
-
-
-def _validated_creative_apps(raw_list):
-    """Validate and normalize creative app names (FR-4b)."""
-    if not raw_list:
-        return []
-    validated = []
-    for name in raw_list:
-        name = str(name).strip()
-        if not name:
-            continue
-        if not _APP_NAME_RE.match(name):
-            logger.warning(
-                "Rejecting creative_app_names entry %r: "
-                "contains characters outside [a-zA-Z0-9._-].",
-                name,
-            )
-            continue
-        validated.append(name.lower())
-    return validated

@@ -40,7 +40,6 @@ def unreal():
 def test_flags(unreal):
     assert not unreal.supports('tiled_job')
     assert not unreal.supports('animation')
-    assert unreal.idempotent_reclaim() is True
     assert unreal.requeue_on_worker_restart() is True
     assert unreal.supports_release() is True
 

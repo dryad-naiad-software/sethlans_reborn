@@ -66,7 +66,7 @@ class TestRuntime:
     def test_held_card_is_400(self, saved, probes):
         saved[0]['compute']['alerts'] = [{'id': 'a' * 32, 'kind': 'card_lost', 'key': KEY_XT_23}]
         status, answer = _call('/api/control/cards', 'POST', _body(), self.auth)
-        assert (status, answer['error']) == (400, 'Dismiss the alert for AMD Radeon RX 7900 XT first.')
+        assert (status, answer['error']) == (400, 'Dismiss the alert for AMD Radeon RX 7900 XT (PCI 23:00.0) first.')
 
     def test_get_is_cached_and_writes_nothing(self, saved, probes):
         for _ in range(10):

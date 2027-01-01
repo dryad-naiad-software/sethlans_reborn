@@ -77,6 +77,10 @@ export interface MachineRow {
   waiting_for: string | null;
   /** Null until measured and for `not_tried`. */
   ram: UnrealRam | null;
+  /** The key's shots; null until measured and when it has none (#841). */
+  shots_total: number | null;
+  /** How many of them the memory test saw; fewer than `shots_total` for a very long sequence. */
+  shots_tested: number | null;
 }
 
 /** One `unreal_measurement.keys` entry with its machine list. */
@@ -90,6 +94,16 @@ export interface UnrealMeasurementKey {
   machines: MachineRow[];
 }
 
+/** An uploaded version whose jobs are not given out because it stopped graphics cards (#785, `CardHoldSerializer`). */
+export interface CardHold {
+  asset_id: number;
+  /** The version's name. */
+  name: string;
+  since: string;
+  /** What happened and what to do; names no machine. */
+  reason: string;
+}
+
 /** A project's `unreal_measurement`; null for Blender projects. */
 export interface UnrealMeasurementSummary {
   held_pending: number;
@@ -97,4 +111,6 @@ export interface UnrealMeasurementSummary {
   held_none: number;
   /** Null in the project list and for worker tokens. */
   keys: UnrealMeasurementKey[] | null;
+  /** The newest first; null in the project list. */
+  card_holds: CardHold[] | null;
 }

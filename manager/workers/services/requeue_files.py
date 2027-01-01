@@ -18,7 +18,8 @@ helpers here, inside its own ``transaction.atomic()``:
   then writes (it must run before that update, which erases the names).
 
 Both clear the two fields and delete the stored files only on commit
-(``on_commit``, robust), so a rolled-back requeue keeps them.
+(``on_commit``, robust), so a rolled-back requeue keeps them.  An upload that
+replaces an earlier one (``worker_job_writes``) deletes the old file the same way.
 
 ``retry_sound`` needs no clean-up: an audio job's ``output_file`` is written together
 with DONE, so the ERROR or CANCELED ones it requeues hold no upload.
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 FILE_FIELDS = ('output_file', 'thumbnail')
 
 
-def _delete_on_commit(names_by_field):
+def delete_on_commit(names_by_field):
     """Delete ``{field: [storage name]}`` once the surrounding transaction commits."""
     named = [(field, name) for field, names in names_by_field.items() for name in names if name]
     if not named:
@@ -46,7 +47,7 @@ def _delete_on_commit(names_by_field):
             try:
                 Job._meta.get_field(field).storage.delete(name)
             except Exception:
-                logger.exception("Could not remove the file %s of a requeued job.", name)
+                logger.exception("Could not remove the file %s, which no job names any more.", name)
 
     transaction.on_commit(_delete, robust=True)
 
@@ -63,7 +64,7 @@ def clear_job_files(job):
     names = {field: [getattr(job, field).name] for field in FILE_FIELDS}
     for field in FILE_FIELDS:
         setattr(job, field, None)
-    _delete_on_commit(names)
+    delete_on_commit(names)
     return FILE_FIELDS
 
 
@@ -77,5 +78,5 @@ def clear_files_of(job_ids):
     for row in Job.objects.filter(pk__in=list(job_ids)).values_list(*FILE_FIELDS):
         for field, name in zip(FILE_FIELDS, row):
             names[field].append(name)
-    _delete_on_commit(names)
+    delete_on_commit(names)
     return {field: None for field in FILE_FIELDS}

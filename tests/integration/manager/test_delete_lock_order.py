@@ -18,8 +18,8 @@ on MariaDB); the locked sets (read back by re-running the captured
 statements after rolling the delete back); a project deleted meanwhile
 deletes nothing (a project delete then answers 404, video-output VO-DEL-2);
 a Blender project delete locks Project, Job, TiledJob, AnimationFrame and
-Animation rows (VO-DEL-2), a Blender asset delete only its Job rows, first (#885); 204, rows
-gone, then 404.
+Animation rows (VO-DEL-2), a Blender asset delete the same without the Project (#885, #899);
+204, rows gone, then 404.
 """
 
 import re
@@ -194,21 +194,22 @@ def _blender_writes(sqls):
 
 @pytest.mark.django_db
 class TestBlenderDeletes:
-    """VO-DEL-2: a Blender project delete locks its rows first; a Blender asset delete locks only its Job rows (#885)."""
+    """VO-DEL-2, #899: both Blender deletes lock their rows in the shared order before the collector writes."""
 
-    def test_asset_delete_locks_its_jobs_and_project_delete_locks_in_order(self, admin_client, project, asset):
+    def test_asset_and_project_delete_lock_in_order(self, admin_client, project, asset):
         second = Asset.objects.create(project=project, name='BlendSecond', blend_file=asset.blend_file.name)
         for owner in (asset, second):
             Job.objects.create(name=f'BlendDel{owner.pk}', asset=owner, output_file_pattern='//r/b.png')
-        status, sqls = delete_captured(admin_client, f'/api/assets/{asset.pk}/')
-        assert status == 204
-        [(at, table, sql)] = lock_statements(sqls)
-        assert table == 'workers_job' and 'JOIN' not in sql and re.search(r'ORDER BY (1|"workers_job"\."id") ASC', sql), sql
-        assert at < _blender_writes(sqls)[0] and not [sql for sql in sqls if sql.startswith(PROJECT_WRITE_LOCK)]
-        status, sqls = delete_captured(admin_client, f'/api/projects/{project.pk}/')
+        self._delete(admin_client, f'/api/assets/{asset.pk}/', BLENDER_PROJECT[1:])  # no Project row (#899)
+        self._delete(admin_client, f'/api/projects/{project.pk}/', BLENDER_PROJECT)
+        assert not Project.objects.filter(pk=project.pk).exists()
+        assert not Asset.objects.exists() and not Job.objects.exists()
+
+    def _delete(self, client, url, tables):
+        status, sqls = delete_captured(client, url)
         assert status == 204
         locks = lock_statements(sqls)
-        assert [table for _i, table, _sql in locks] == BLENDER_PROJECT
+        assert [table for _i, table, _sql in locks] == tables
         for _i, table, sql in locks:
             assert locked_tables(sql) == {table}, sql
             assert postgres_lock_error(sql) is None, sql
@@ -217,5 +218,3 @@ class TestBlenderDeletes:
                 assert re.search(rf'ORDER BY (1|"{table}"\."id") ASC\s*(/\*|$)', sql), sql
         assert locks[-1][0] < _blender_writes(sqls)[0]
         assert not [sql for sql in sqls if sql.startswith(PROJECT_WRITE_LOCK)]
-        assert not Project.objects.filter(pk=project.pk).exists()
-        assert not Asset.objects.exists() and not Job.objects.exists()

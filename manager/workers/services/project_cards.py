@@ -13,6 +13,7 @@ from collections import defaultdict
 from dataclasses import replace
 
 from ..constants_project_cards import UNIT_OF_KIND, RenderKind, RenderState
+from ..constants_sequence import SequenceStatus
 from ..job_cap import frame_count
 from ..models import JobStatus, QueueSetting
 from . import project_card_queries as queries
@@ -64,10 +65,15 @@ def _total(kind, row):
     return row['tile_count_x'] * row['tile_count_y'] if kind == RenderKind.TILED else 1
 
 
+def _on_hold(row):
+    """Whether its version stopped graphics cards and waits for an admin (#785); reading the shots goes on."""
+    return row.get(queries.HELD_SINCE) is not None and row['status'] != SequenceStatus.DISCOVERING
+
+
 def _render(kind, row, counted, held_back):
     pieces, (total, done, failed, canceled) = counted
     pieces = replace(pieces, failed=failed, canceled=canceled)  # frames and shots, not jobs, say how it ended
-    state = render_state(row['status'], pieces, held_back, row.get('video_open', False))
+    state = render_state(row['status'], pieces, held_back or _on_hold(row), row.get('video_open', False))
     if row['group'] == 2 and row['status'] in (JobStatus.QUEUED, JobStatus.RENDERING):
         state = RenderState.FAILED  # a piece was deleted before #862: nothing could finish it
     return {

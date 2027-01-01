@@ -51,7 +51,7 @@ from ..models import Job, JobStatus, UnrealMeasurement, Worker
 from ..renderers.unreal_machine import eligible_kinds, live_pilot, pair_state_case, refuses_asset, serves_build
 from .machine_coverage import covering_records, derive, needed_ranges
 from .machine_pilots import create_pilot
-from .machine_plan import WAIT_STEP, key_rows, needing_pairs, plan_steps, tested_pairs
+from .machine_plan import WAIT_STEP, key_rows, needing_pairs, pause_of, plan_steps, tested_pairs
 from .machine_test_cancel import cancel_ineligible_pilots, release_records
 from .sethlans_share import configured_share
 from .streaming_retry import next_test_streams
@@ -129,10 +129,12 @@ def open_pilot_counts(worker_pks):
     """``{worker pk: QUEUED live targeted pilots}`` (one query).
 
     Only pilots that can still run count (current record, current CVars): a
-    stale or superseded QUEUED pilot never shuts a worker out of new tests.
+    stale or superseded QUEUED pilot, or one that waits with its held version
+    (#785), never shuts a worker out of new tests.
     """
     rows = Job.objects.filter(
         target_worker__in=sorted(worker_pks), status=JobStatus.QUEUED, unreal_kind=UnrealKind.PILOT,
+        asset__card_hold_since__isnull=True,
     ).filter(live_pilot()).values('target_worker').annotate(_n=Count('pk')).values_list('target_worker', '_n')
     return dict(rows)
 
@@ -217,7 +219,8 @@ def would_write(project, asset, target, worker_pk, all_pairs=None):
         return False
     if covering_records(asset, overrides, target, needed_ranges(target), needing):
         return True
-    return any(step.action != WAIT_STEP for step in plan_steps(project, rows, all_pairs, needing).values())
+    steps = plan_steps(pause_of(project, asset), rows, all_pairs, needing)
+    return any(step.action != WAIT_STEP for step in steps.values())
 
 
 def ensure_for_worker(worker_id, *, worker=None):

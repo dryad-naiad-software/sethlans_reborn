@@ -19,7 +19,7 @@ import logging
 import threading
 from typing import Any, Dict
 
-from sethlans_worker_agent import api_handler, executors, job_resources, own_load, scene_cache
+from sethlans_worker_agent import api_handler, executors, job_resources, keep_sending, own_load, scene_cache
 from sethlans_worker_agent.job_report import report_result as _report_result
 from sethlans_worker_agent.executors import ExecutionContext, UnsupportedRendererError
 
@@ -135,7 +135,8 @@ def _process_claimed_job_inner(job_data: Dict[str, Any]):
         shutdown_event=_shutdown_event,
     ))
     try:
-        _report_result(job_data, result, job_processor)
+        # Kept and sent again while the manager is away, until the worker stops (#897); the slot is free already.
+        _report_result(job_data, result, job_processor, keep_sending.Window(job_id, _shutdown_event.is_set))
     finally:
         _run_after_report(job_id, result)
         scene_cache.evict_old()  # SC-WK-6: age eviction after the report, outside any scene scope

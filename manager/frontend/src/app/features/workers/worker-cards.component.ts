@@ -38,6 +38,7 @@ import {
         <app-worker-card-alerts
           [workerUuid]="worker.uuid"
           [alerts]="alerts"
+          [cards]="cards"
           [dismissals]="worker.card_alert_dismissals"
           (dismissed)="cardsUpdated.emit($event)" />
         @for (warning of s.warnings ?? []; track $index) {
@@ -140,5 +141,5 @@ export class WorkerCardsComponent {
     return held && job ? jobText(job) : held ?? '';
   }
 
-  noticeLine(notice: CardNotice): string { return noticeText(notice); }
+  noticeLine(notice: CardNotice): string { return noticeText(notice, this.cards); }
 }

@@ -95,12 +95,14 @@ def derive(record, key):
     ``key`` is ``(locked project, asset, target)``.  Runs under the
     caller's ``lock_project``.  The derived record has no pilot job,
     ``verdict_source='covered'``, ``covered_by=R`` and R's figures, driver
-    and measured ranges; it becomes the pair's current record.
+    and measured ranges; it becomes the pair's current record.  R tested
+    every shot of ``key`` (or it would not cover it), so both shot counts
+    are the key's own, not R's (#841).
     """
     project, asset, target = key
     if record.worker_id not in lock_workers():
         return None
-    target_hash = target.sha256()
+    target_hash, shots = target.sha256(), len(needed_ranges(target))
     pair = Q(asset=asset, overrides_sha256=project.unreal_overrides_sha256, target_sha256=target_hash,
              worker_id=record.worker_id, card_kind=record.card_kind, current=True)
     locked = {row.pk: row for row in lock_own_rows(
@@ -115,7 +117,8 @@ def derive(record, key):
         target_sha256=target_hash, created_at=timezone.now(), engine_build=target.engine_build,
         map=target.map, sequence=target.sequence, preset=target.preset, worker_id=fresh.worker_id,
         card_kind=fresh.card_kind, current=True, verdict_source='covered', covered_by=fresh,
-        base_target_sha256=target.base_sha256(), **{field: getattr(fresh, field) for field in COPIED_FIELDS},
+        base_target_sha256=target.base_sha256(), shots_total=shots, shots_tested=shots,
+        **{field: getattr(fresh, field) for field in COPIED_FIELDS},
     )
     logger.info(
         "Unreal project %s: result %s of worker %s, card kind %s covers target %s %s %s %s (record %s).",

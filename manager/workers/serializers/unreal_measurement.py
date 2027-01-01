@@ -221,6 +221,15 @@ class MeasurementKeySerializer(serializers.Serializer):
     machines = MachineRowSerializer(many=True)
 
 
+class CardHoldSerializer(serializers.Serializer):
+    """Schema of one ``unreal_measurement.card_holds`` entry (#785)."""
+
+    asset_id = serializers.IntegerField(help_text="For assets/{id}/release-hold/ (admins).")
+    name = serializers.CharField(help_text="The name of the uploaded version.")
+    since = serializers.DateTimeField()
+    reason = serializers.CharField(help_text="What happened and what to do, for people; names no machine.")
+
+
 class MeasurementSummarySerializer(serializers.Serializer):
     """Schema of a project's ``unreal_measurement`` (FR-PM-7, FR-MT-U-1)."""
 
@@ -231,6 +240,11 @@ class MeasurementSummarySerializer(serializers.Serializer):
         many=True, allow_null=True,
         help_text=("The measurement keys under the current CVars (active jobs' keys first, at most 20), "
                    "each with its machine list. Null in the project list and for worker tokens."),
+    )
+    card_holds = CardHoldSerializer(
+        many=True, allow_null=True,
+        help_text=("The uploaded versions whose jobs are not given out because they made the graphics cards of several "
+                   "machines stop answering, the newest first. Null in the project list."),
     )
 
 

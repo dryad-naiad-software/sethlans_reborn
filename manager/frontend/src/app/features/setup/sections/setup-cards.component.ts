@@ -5,6 +5,7 @@
 import { Component, Input } from '@angular/core';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Choice, ChoiceCardsComponent } from '../../../shared/choice-cards.component';
+import { addressLabel, cardLabel } from '../../workers/worker-cards.util';
 import { brandsOn, cardsOn, forgetCard, missingCards, processorOn, switchCard, switchProcessor, unusedCardsText } from '../card-choice';
 import { SetupFieldErrorsComponent } from '../setup-field-errors.component';
 import { errorsFor } from '../setup-errors';
@@ -74,7 +75,7 @@ const TOGETHER: Choice<boolean>[] = [
     }
     @if (screenCard(); as card) {
       <p class="setup-warning">
-        {{ card.name }} shows {{ card.primary_screen ? 'your main screen' : 'a screen' }};
+        {{ label(card) }} shows {{ card.primary_screen ? 'your main screen' : 'a screen' }};
         the desktop can be slow while it renders.
       </p>
     }
@@ -116,11 +117,13 @@ export class SetupCardsComponent {
   setProcessor(on: boolean): void { switchProcessor(this.form, on); }
   forget(address: string): void { forgetCard(this.form, address); }
 
+  label(card: SetupCard): string { return cardLabel(card, this.form.cards); }
+
   /** The second line of a card; its address tells two cards of the same name apart. */
   about(card: SetupCard): string {
     const twins = this.form.cards.filter(other => other.name === card.name).length > 1;
     const screen = card.primary_screen ? 'shows your main screen' : card.screen ? 'shows a screen' : '';
-    return [this.details ? card.brand : '', this.details || twins ? card.address : '', screen]
+    return [this.details ? card.brand : '', this.details || twins ? addressLabel(card.key) : '', screen]
       .filter(text => text).join(', ');
   }
 

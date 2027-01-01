@@ -26,6 +26,8 @@ from .validation_utils import (  # noqa: F401
     validate_tiled_render,
 )
 
+ONLY_A_CLAIM_STARTS = "A job starts rendering only when a machine claims it."
+
 
 class JobSerializer(
     FixedValuesMixin, JobMachineFactsMixin, JobRenderedOnMixin, LastOutputFieldMixin, JobEstimateMixin,
@@ -83,22 +85,19 @@ class JobSerializer(
         """
         Enforce valid job status transitions.
 
-        Only fires on updates (when self.instance exists). Rejects any
-        transition not defined in VALID_STATUS_TRANSITIONS. Also blocks
-        QUEUED -> RENDERING when the job is paused.
+        RENDERING is refused on create and update: only a worker's claim
+        starts a job, since a job set to RENDERING without a machine is
+        never taken back (#900). On updates, any other transition not
+        defined in VALID_STATUS_TRANSITIONS is rejected too.
         """
+        current_status = self.instance.status if self.instance is not None else None
+        if value == JobStatus.RENDERING and current_status != JobStatus.RENDERING:
+            raise serializers.ValidationError(ONLY_A_CLAIM_STARTS)
         if self.instance is not None:
-            current_status = self.instance.status
             allowed = VALID_STATUS_TRANSITIONS.get(current_status, [])
             if value not in allowed:
                 raise serializers.ValidationError(
                     f"Invalid status transition from {current_status} to {value}."
-                )
-            if (current_status == JobStatus.QUEUED
-                    and value == JobStatus.RENDERING
-                    and self.instance.is_paused):
-                raise serializers.ValidationError(
-                    "Cannot start rendering a paused job."
                 )
         return value
 

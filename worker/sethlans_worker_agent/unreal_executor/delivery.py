@@ -35,12 +35,19 @@ Runs **after** exit confirmation and the FR-PA-16 integrity check:
 * ``worker_hardware_changed`` (the card the job renders on was lost,
   changed or held, C-24 m) -> ``release/`` with ``worker_hardware_changed``
   (accepted by the manager from the same change on).
+
+Every result is kept and sent again while the manager is away (``send``,
+``keep_sending``, #897). The job keeps its card meanwhile: the files lie in the
+working folder of its place, which the next job there would need, and no
+job can be claimed from a manager that is away. A shutdown, cancel or
+reassignment ends the wait and is delivered as that outcome.
 """
 import logging
 import os
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from sethlans_worker_agent import keep_sending
 from sethlans_worker_agent.api_conflict import JobNoLongerAssigned
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.executors.base import RenderResult
@@ -97,6 +104,12 @@ class Delivery:
         self.params, self.deps, self.summary, self.after = params, deps, summary, after_report
         self.cause = cause or (lambda: '')  # JobRun.cause: a piece's uploads stop on shutdown or cancel
         self.card_stopped = card_stopped or (lambda: False)  # JobRun.card_stopped: read when a shutdown is reported
+        self.send = keep_sending.Window(params.job_id, lambda: bool(self.interrupted_by())).until_answered
+
+    def interrupted_by(self) -> str:
+        """The cause that stops the delivery of a finished result; a lost card does not, its files are on disk."""
+        cause = self.cause()
+        return '' if cause == WORKER_HARDWARE_CHANGED else cause
 
     def _text(self) -> str:
         return self.summary.text()
@@ -116,7 +129,7 @@ class Delivery:
     def deliver(self, outcome: Outcome, integrity_ok: bool) -> RenderResult:
         kind = outcome.kind
         if kind == 'success':
-            return self._success(outcome.flow) if integrity_ok else self.failed(INTEGRITY_MESSAGE)
+            return self._finished(outcome.flow) if integrity_ok else self.failed(INTEGRITY_MESSAGE)
         if kind == 'release':
             return self.released(outcome.reason, outcome.message)
         if kind == 'share':
@@ -132,6 +145,12 @@ class Delivery:
             logger.warning("Unreal job %s was reassigned; nothing is reported.", self.params.job_id)
             return result(released=True, stdout=self._text(), after_report=self.after)
         return self.failed(outcome.message, kind=outcome.failure_kind)
+
+    def _finished(self, flow) -> RenderResult:
+        try:
+            return self._success(flow)
+        except keep_sending.SendingStopped:
+            return self.deliver(Outcome('cancel', reason=self.interrupted_by()), True)
 
     def _success(self, flow) -> RenderResult:
         if self.params.is_shots:
@@ -150,7 +169,7 @@ class Delivery:
             logger.error("The output of job %s failed the output safety checks: %s", self.params.job_id, exc)
             return self.failed(f"Unreal output failed the output safety checks ({type(exc).__name__}); not uploaded.")
         try:
-            uploaded = self.deps.upload(self.params.job_id, handle, path.name)
+            uploaded = self.send(lambda: self.deps.upload(self.params.job_id, handle, path.name))
         except JobNoLongerAssigned:
             logger.info("Job %s is no longer assigned to this worker; output discarded.", self.params.job_id)
             return result(released=True, stdout=self._text(), after_report=self.after)
@@ -186,7 +205,7 @@ class Delivery:
                                  shared_machine=bool(self.deps.was_shared(self.params.job_id)),  # read before
                                  shared_peak_mb=flow.shared_peak_mb,  # the pilot's own shared peak
                                  streaming_possible=flow.prep.streaming_possible)
-        report = self.deps.report_pilot(self.params.job_id, body)
+        report = self.send(lambda: self.deps.report_pilot(self.params.job_id, body))
         if report.outcome == 'rejected':
             return self.failed(f"Pilot result rejected by the manager: {report.detail}"[:1000], prefix=False)
         if report.outcome == 'failed':
