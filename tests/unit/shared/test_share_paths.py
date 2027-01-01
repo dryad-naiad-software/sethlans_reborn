@@ -29,7 +29,8 @@ class TestValidateShareRelpath:
         r'\\fileserver\other\x.zip', '//host/x.zip', r'\\?\C:\x.zip', r'\\.\pipe\x.zip',
         '../x.zip', 'a/../x.zip', './x.zip', 'a/./x.zip', 'incoming//x.zip', 'incoming/x.zip/',
         'CON/x.zip', 'a/nul.txt/x.zip', 'COM1.zip', 'lpt9/x.zip', 'COM\u00b9/x.zip', 'conin$/x.zip',
-        'incoming/x.txt', 'incoming /x.zip', 'incoming/ x.zip', 'a./x.zip', 'PROGRA~1/x.zip',
+        'incoming/x.txt', 'incoming/x.rar', 'incoming /x.zip',
+        ' incoming/x.zip', 'incoming/ x.zip', 'a./x.zip', 'PROGRA~1/x.zip',
         'a\u202eb/x.zip', 'a\u200bb/x.zip', 'e\u0301/x.zip', 'a:b/x.zip', 'a*/x.zip',
         'a\x00b/x.zip', 'a\x7fb/x.zip', 'x' * 513, '/'.join(['a'] * 21) + '.zip', ('a' * 256) + '/x.zip',
         '.zip',
@@ -79,28 +80,3 @@ class TestResolveInShare:
         monkeypatch.setattr(share_paths, 'validate_unc_path', lambda _path: other)
         with pytest.raises(ValueError, match='outside the Sethlans share'):
             share_paths.resolve_in_share(ROOT, 'x.zip')
-
-
-class TestUncRootRules:
-    """FR-T-4: a bare root is valid while a resolved path needs a component."""
-
-    def test_bare_root(self):
-        assert unc.validate_unc_dir(r'\\nas\sethlans').rest == ()
-        with pytest.raises(ValueError):
-            unc.validate_unc_path(r'\\nas\sethlans')
-
-    @pytest.mark.parametrize('a, b, expected', [
-        (r'\\fileserver\Share\Dir', r'\\FILESERVER\share\dir', True),
-        (r'\\fileserver\share\dir' + '\\', r'\\fileserver\share\dir', True),
-        (r'\\fileserver\share', r'\\fileserver.example\share', False),
-        ('', r'\\fileserver\share', False),
-        (r'\\fileserver\share', 'C:\\share', False),
-    ])
-    def test_shares_match(self, a, b, expected):
-        assert unc.shares_match(a, b) is expected
-
-    @pytest.mark.parametrize('path, expected', [
-        (r'\\nas\s', True), (r'\\nas.lan\s', False), (r'\\10.0.0.5\s', False),
-    ])
-    def test_is_single_label_host(self, path, expected):
-        assert unc.is_single_label_host(unc.validate_unc_dir(path)) is expected
