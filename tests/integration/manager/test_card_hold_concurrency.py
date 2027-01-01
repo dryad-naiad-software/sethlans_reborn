@@ -14,6 +14,7 @@ import pytest
 from django.db import connection, connections
 from django.test.utils import CaptureQueriesContext
 
+from workers.models import ManagerSettings
 from workers.services import card_hold
 
 from .card_hold_helpers import HUNG, is_held, ready_machine
@@ -27,6 +28,8 @@ from .unreal_pilot_helpers import claim, fits_record
 @pytest.fixture
 def two_running(transactional_db, tmp_path, make_worker_client):
     """``(version, [(job, client), (job, client)])``: each on its own machine."""
+    # A transactional test's flush may have removed the row the migration made.
+    ManagerSettings.objects.get_or_create(pk=1, defaults={'manager_id': 'm', 'enrollment_key': 'k'})
     with file_backed_sqlite(tmp_path):
         version, running = unreal_asset(), []
         for name in ('hold-one', 'hold-two'):
