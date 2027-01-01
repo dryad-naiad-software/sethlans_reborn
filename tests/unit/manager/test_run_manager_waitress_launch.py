@@ -56,6 +56,7 @@ class TestLaunchDualListeners:
         # here and is stopped on shutdown.
         self.blender_cache_start = mocker.patch("workers.services.blender_cache.runner.start_for_server")
         self.blender_cache_stop = mocker.patch("workers.services.blender_cache.runner.stop")
+        mocker.patch("workers.services.certificate_alert.check_for_server")  # database, #932
         self.watch_start = mocker.patch("workers.services.worker_watch.start")
         self.watch_stop = mocker.patch("workers.services.worker_watch.stop")
         # VO-ENC-9: running ffmpeg builds are killed on shutdown.

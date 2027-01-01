@@ -4092,9 +4092,11 @@ export interface components {
          *     * `worker_pending` - Worker waiting for approval
          *     * `worker_renamed` - Worker renamed itself
          *     * `user_pending` - Account waiting for approval
+         *     * `disk_low` - Disk nearly full
+         *     * `certificate_changed` - Certificate replaced
          * @enum {string}
          */
-        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending";
+        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending" | "disk_low" | "certificate_changed";
         NotificationUnreadCount: {
             count: number;
         };

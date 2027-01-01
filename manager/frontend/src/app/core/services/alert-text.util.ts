@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { shortTime } from '../../shared/time-text.util';
+import { dayAndTime, shortTime } from '../../shared/time-text.util';
 import { AdminNotification } from './notification.service';
 
 /** A server link is used only as an in-app path: one leading slash, never `//` or a scheme. */
@@ -10,9 +10,14 @@ export function safeLink(link: string): string {
   return /^\/(?!\/)/.test(link) ? link : '/workers';
 }
 
-/** Whom an alert is about. Shown as an element of its own: anybody can choose a name that reads like a message. */
+/** Whom or what an alert is about. Shown as an element of its own: anybody can choose a name that reads like a message. */
 export function alertName(alert: AdminNotification): string {
-  return alert.kind === 'user_pending' ? alert.user_name : alert.worker_name;
+  switch (alert.kind) {
+    case 'user_pending': return alert.user_name;
+    case 'disk_low': return 'Disk nearly full';
+    case 'certificate_changed': return 'Certificate replaced';
+    default: return alert.worker_name;
+  }
 }
 
 /** What happened to it, without its name. */
@@ -23,5 +28,8 @@ export function alertDetail(alert: AdminNotification, now = new Date()): string 
     case 'worker_pending': return 'waiting for approval';
     case 'user_pending': return 'asks for an account';
     case 'worker_renamed': return 'has a new name';
+    // The manager wrote these sentences; they hold no name anybody can choose.
+    case 'disk_low': return alert.message;
+    case 'certificate_changed': return `${dayAndTime(alert.created_at, now)}: ${alert.message}`;
   }
 }

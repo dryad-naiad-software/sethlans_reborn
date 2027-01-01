@@ -238,6 +238,9 @@ def launch(
     # in the serving process only; each step logs and swallows its error.
     from workers.services.blender_cache import runner as blender_cache_runner
     blender_cache_runner.start_for_server()
+    # Issue #932: tell the admins when the farm trusts another certificate than this start's.
+    from workers.services.certificate_alert import check_for_server
+    check_for_server()
     # Worker management WM-AL-2: the watch (offline alerts, take-backs) runs in the
     # serving process only; it starts before the listeners so its grace begins now.
     from workers.services import worker_watch

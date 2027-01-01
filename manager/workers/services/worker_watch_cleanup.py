@@ -37,11 +37,14 @@ logger = logging.getLogger(__name__)
 STALE_PENDING_DAYS = 7
 OFFLINE_ALERT_CAP = 500
 PENDING_ALERT_CAP = 100
+MANAGER_ALERT_CAP = 20
 RECORDS_PER_TICK = 1000
 _CAPPED_KINDS = (
     ((NotificationKind.WORKER_OFFLINE, NotificationKind.WORKER_ONLINE), OFFLINE_ALERT_CAP),
     ((NotificationKind.WORKER_PENDING, NotificationKind.WORKER_RENAMED), PENDING_ALERT_CAP),
     ((NotificationKind.USER_PENDING,), PENDING_ALERT_CAP),
+    ((NotificationKind.DISK_LOW,), MANAGER_ALERT_CAP),
+    ((NotificationKind.CERTIFICATE_CHANGED,), MANAGER_ALERT_CAP),
 )
 
 

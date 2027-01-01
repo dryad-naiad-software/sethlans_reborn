@@ -4,7 +4,7 @@
 """
 ``Notification``: an alert for the admins (worker management WM-AL-1).
 
-Written by the worker watch, the heartbeat and enrollment; read through
+Written by the worker watch, the heartbeat, enrollment and the server start; read through
 ``/api/notifications/``.  Admin-only for now (user scope comes with H1).
 The caps and the pruning belong to the watch, the single pruning writer.
 """

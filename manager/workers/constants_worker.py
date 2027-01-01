@@ -52,6 +52,8 @@ class NotificationKind(models.TextChoices):
     WORKER_PENDING = 'worker_pending', 'Worker waiting for approval'
     WORKER_RENAMED = 'worker_renamed', 'Worker renamed itself'
     USER_PENDING = 'user_pending', 'Account waiting for approval'
+    DISK_LOW = 'disk_low', 'Disk nearly full'
+    CERTIFICATE_CHANGED = 'certificate_changed', 'Certificate replaced'
 
 
 # The take-back messages of Disable and Remove (WM-ADM-3, WM-ADM-4).
