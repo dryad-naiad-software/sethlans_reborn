@@ -7,8 +7,9 @@ A larger picture of a finished result, for the large place on the project page (
 A JPEG of at most :data:`LONG_SIDE` pixels, never larger than the result, made when it is asked for and
 kept in ``large_picture_cache``.  A result Pillow has no reader for (EXR, HDR), one of more than
 ``sequence_previews.MAX_PIXELS`` (#861) and one more than ``MAX_HEIGHT_PER_WIDTH`` times as tall as wide
-(#865) gets none, nor does a JPEG that asks for too much work (``jpeg_work``, #891; found out only when the
-picture is asked for, because the whole file is read for it).  Colours are those of the small preview; the
+(#865) gets none, nor does one that asks for too much work (``picture_work``, #891, #896).  Of a JPEG that may be
+found out only when its picture is asked for, because the whole file is read for it; from then on it is not offered
+any more.  Colours are those of the small preview; the
 result's own colour profile is kept, and transparent parts are grey.
 
 One picture is made at a time in the whole manager: an 8K result takes a few hundred MB of memory for a
@@ -27,7 +28,7 @@ from contextlib import contextmanager
 
 from PIL import Image
 
-from .. import jpeg_work
+from .. import picture_work
 from ..constants import PILLOW_OPEN_FORMATS
 from ..image_utils import MAX_HEIGHT_PER_WIDTH, eight_bit_grey
 from . import large_picture_cache as cache
@@ -73,10 +74,16 @@ def _usable(image):
 
 
 @functools.lru_cache(maxsize=4096)
+def _refusals(_key):
+    """Why the file in this state got no picture when one was asked for: a list that :func:`_make` adds to."""
+    return []
+
+
+@functools.lru_cache(maxsize=4096)
 def _header_is_usable(path, _key):
     """Whether the header of the file is one a picture can be made of; asked once for each state of it."""
     try:
-        with jpeg_work.open_picture(path, PILLOW_OPEN_FORMATS) as image:
+        with picture_work.open_picture(path, PILLOW_OPEN_FORMATS) as image:
             return _usable(image)
     except Exception as error:
         if isinstance(error, MemoryError) or getattr(error, 'errno', None) is not None:
@@ -88,7 +95,7 @@ def can_make(file):
     """Whether there is a large picture of the stored ``file``; reads its header only."""
     key = current_key(file) if file else None
     try:
-        return key is not None and _header_is_usable(file.path, key)
+        return key is not None and not _refusals(key) and _header_is_usable(file.path, key)
     except (OSError, MemoryError):
         return False
 
@@ -146,15 +153,16 @@ def _make(file):
     try:
         with file.storage.open(file.name, 'rb') as source:
             key = key_of(file.name, os.fstat(source.fileno()))  # of the very file that is read
-            with jpeg_work.open_picture(source, PILLOW_OPEN_FORMATS) as image:
+            with picture_work.open_picture(source, PILLOW_OPEN_FORMATS) as image:
                 if not _usable(image):
                     return None
-                jpeg_work.check(image)
+                picture_work.check(image)
                 return key, _jpeg(image)
     except FileNotFoundError:
         return None
-    except jpeg_work.Refused as reason:
+    except picture_work.Refused as reason:
         logger.warning("No large picture of %s: %s.", file.name, reason)
+        _refusals(key).append(reason)
         return None
     except Exception as error:  # Pillow raises many kinds for a broken file
         logger.warning("No large picture of %s: %s", file.name, error.__class__.__name__)

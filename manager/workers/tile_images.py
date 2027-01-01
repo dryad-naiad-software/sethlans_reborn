@@ -15,7 +15,7 @@ import struct
 
 from PIL import Image
 
-from . import jpeg_work
+from . import picture_work
 from .constants import PILLOW_OPEN_FORMATS, RenderSettings
 from .parent_status_rules import AssemblyError
 
@@ -110,7 +110,7 @@ def _judged(path, position, edges, use):
         if exc.strerror is None:
             raise AssemblyError(f"The image of tile {label} could not be read.") from exc
         raise
-    except jpeg_work.Refused as exc:  # a ValueError: before DAMAGED
+    except picture_work.Refused as exc:  # a ValueError: before DAMAGED
         logger.warning("The image of tile %s (%s) is not read: %s.", label, path, exc)
         raise AssemblyError(f"The image of tile {label} could not be read.") from exc
     except DAMAGED as exc:
@@ -118,13 +118,13 @@ def _judged(path, position, edges, use):
 
 
 def _open(path, expected, label, use):
-    image = jpeg_work.open_picture(path, PILLOW_OPEN_FORMATS)
+    image = picture_work.open_picture(path, PILLOW_OPEN_FORMATS)
     try:
         if image.size != expected:
             raise AssemblyError(
                 f"Tile {label} is {image.size[0]}x{image.size[1]} px, expected {expected[0]}x{expected[1]}."
             )
-        jpeg_work.check(image)
+        picture_work.check(image)
         return use(image)
     except BaseException:
         image.close()
