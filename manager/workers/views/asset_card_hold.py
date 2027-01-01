@@ -8,6 +8,8 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from sethlans_manager.parsers import FiniteJSONParser
+
 from ..permissions import IsAdmin
 from ..serializers.client_tokens import DetailSerializer
 from ..services import card_hold
@@ -27,7 +29,8 @@ class AssetCardHoldMixin:
         404: OpenApiResponse(DetailSerializer, description='No such asset.'),
         409: OpenApiResponse(description='{"error": "This version is not stopped."}'),
     })
-    @action(detail=True, methods=['post'], url_path='release-hold', permission_classes=[IsAdmin])
+    @action(detail=True, methods=['post'], url_path='release-hold', parser_classes=[FiniteJSONParser],
+            permission_classes=[IsAdmin])
     def release_hold(self, request, pk=None):
         """Give out the jobs of a version again that was stopped because it made graphics cards stop answering."""
         if not card_hold.lift(self.get_object().pk):
