@@ -66,8 +66,7 @@ class TestRequiredKeys:
         assert (resp.status_code, resp.data) == (200, {'status': 'DONE', 'peak_mb': 8102})
 
 
-BAD_KINDS = ['10DE:2B85:00A1', '10de:2b85', '10de:2b85:00a1:00', '10de:2b85:00a', '10de-2b85-00a1',
-             '10de:2b85:NONE', '', 5, None, ['10de:2b85:00a1']]
+BAD_KINDS = ['10de:2b85', None]  # every form: the unit tests of ``is_card_kind``
 BAD_VERDICTS = ['testing', 'FITS', 'does-not-fit', '', None, True, 1]
 BAD_SHARED = [-1, MAX_PEAK_MB + 1, True, '512', 512.0]
 
@@ -77,7 +76,10 @@ class TestFieldBounds:
 
     @pytest.mark.parametrize('value', BAD_KINDS, ids=[repr(v) for v in BAD_KINDS])
     def test_card_kind_form(self, pilot, value):
-        _refused(pilot, pilot_body(card_kind=value), 'card_kind')
+        # The field's own message: the later check against the worker's cards answers 400 on the same key.
+        text = str(_refused(pilot, pilot_body(card_kind=value), 'card_kind').data['card_kind'][0])
+        expected = 'This field may not be null.' if value is None else 'Must be a card kind'
+        assert text.startswith(expected), text
 
     @pytest.mark.parametrize('value', BAD_VERDICTS, ids=[repr(v) for v in BAD_VERDICTS])
     def test_verdict_choices(self, pilot, value):
