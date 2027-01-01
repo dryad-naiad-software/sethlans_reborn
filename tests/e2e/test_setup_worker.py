@@ -20,6 +20,7 @@ from shared import settings_file
 from shared.cert_utils import get_cert_fingerprint
 from tests.e2e import blender_cache
 from tests.e2e.helpers import admin_login
+from tests.e2e.manager_diagnosis import describe
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD as OTHER_ADMIN_PASSWORD, ADMIN_USERNAME as OTHER_ADMIN, build_manager_env, find_free_port,
     generate_secrets, kill_process_tree, manager_cert_path, manager_session, setup_database, start_manager,
@@ -55,7 +56,7 @@ def other_manager(tmp_path_factory):
         session = manager_session(env)
         admin_login(session, base_url, OTHER_ADMIN, OTHER_ADMIN_PASSWORD)
         yield {"url": base_url, "key": secrets["enrollment_key"], "cert": manager_cert_path(env),
-               "session": session}
+               "session": session, "proc": proc}
     finally:
         try:
             if proc is not None:
@@ -106,6 +107,7 @@ def test_wrong_key_stays_in_setup_then_the_right_key_enrolls_and_heartbeats(othe
     ``config.json`` hold the manager certificate's fingerprint, the launcher runs the worker only
     (no manager port) and the worker's heartbeat reaches the manager."""
     manager = other_manager
+    setup_run.extra_logs.append(lambda: describe(manager["proc"]))  # #669
     run = setup_run.start()
     run.wait_state("SETUP", 60)
     client = run.setup_client()
@@ -128,6 +130,7 @@ def test_wrong_key_stays_in_setup_then_the_right_key_enrolls_and_heartbeats(othe
     assert finish["enrolled"] is True and finish["cert_fingerprint"] == fingerprint, finish
     assert run.wait_state("RUNNING")["port"] is None
     assert run.worker_config()["manager"]["cert_fingerprint"] == fingerprint
-    worker = _wait_for_heartbeat(manager)
+    with run.explained():
+        worker = _wait_for_heartbeat(manager)
     assert worker["approval"] == "pending", worker  # WM-ENR-2: a key-enrolled worker waits for an admin
     assert [row["id"] for row in _workers(manager)] == [worker["id"]]

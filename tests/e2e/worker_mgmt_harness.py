@@ -95,7 +95,7 @@ class WorkerMgmtHarness(WorkerStopHarness):
         """Accept the second worker with seeded benchmark rows (BM-20), so it runs no benchmark before it claims."""
         row = accept_seeded_worker(
             self.session, self.base_url, self.second_data_dir, self.second_env, self.db_path,
-            worker_proc=self.second_proc)
+            worker_proc=self.second_proc, manager_proc=self.manager_proc)
         self.second_seeded_worker_id = row["id"]
         return row
 
