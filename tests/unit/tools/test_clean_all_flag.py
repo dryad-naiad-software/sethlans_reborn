@@ -39,20 +39,7 @@ def _removed_line(shell, data_dir: Path):
 
 @pytest.mark.parametrize("shell, flag", FLAG_FORMS)
 class TestAllFlagRemovesUserFolder:
-    def test_removes_the_folder_and_says_so(self, fake_project, shell, flag):
-        env = clean_env(fake_project)
-        data_dir = _own_data_dir(env, shell)
-        seed_identity_files(data_dir)
-
-        result = run_clean(fake_project, env, [flag], shell=shell)
-
-        assert_exit(result, 0)
-        assert not data_dir.exists(), output(result)
-        assert _removed_line(shell, data_dir) in result.stdout.splitlines(), output(result)
-        assert "Shared data dir kept" not in result.stdout
-        assert_artifacts_removed(fake_project)
-
-    def test_spares_a_sibling_folder(self, fake_project, shell, flag):
+    def test_removes_the_folder_spares_its_sibling_and_says_so(self, fake_project, shell, flag):
         env = clean_env(fake_project)
         data_dir = _own_data_dir(env, shell)
         seed_identity_files(data_dir)
@@ -61,6 +48,10 @@ class TestAllFlagRemovesUserFolder:
         result = run_clean(fake_project, env, [flag], shell=shell)
 
         assert_exit(result, 0)
+        assert not data_dir.exists(), output(result)
+        assert _removed_line(shell, data_dir) in result.stdout.splitlines(), output(result)
+        assert "Shared data dir kept" not in result.stdout
+        assert_artifacts_removed(fake_project)
         assert marker.read_text() == "keep me"
 
     def test_missing_folder_exits_zero(self, fake_project, shell, flag):

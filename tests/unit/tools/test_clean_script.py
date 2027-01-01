@@ -10,9 +10,10 @@ These tests cover two bug fixes:
 - #46 — clean targeted $PROJECT_ROOT/media but Django stores uploads at
   $MANAGER_DIR/media, so the real media dir was never cleaned.
 
-Test 4 reproduces #45's locked-file scenario faithfully on Windows. On POSIX,
-unlink succeeds even when a process holds the file open, so test 4 only
-validates the kill-then-delete sequence runs cleanly — but #45 is fundamentally
+``test_clean_kills_process_holding_db_open`` reproduces #45's locked-file
+scenario faithfully on Windows. On POSIX, unlink succeeds even when a process
+holds the file open, so there it only validates that the kill-then-delete
+sequence runs cleanly — but #45 is fundamentally
 a Windows-class bug.
 
 The fake_project fixture and run_clean helper live in conftest.py.
@@ -25,45 +26,17 @@ import time
 from .conftest import run_clean
 
 
-# Test 1: happy path — no holder process
-def test_clean_removes_db_when_no_process_running(fake_project):
-    """With no holding process, the clean script must delete db.sqlite3."""
+# No process holds a file; bug #46: manager/media is the target, not project_root/media
+def test_clean_removes_the_db_and_manager_media_but_not_root_media(fake_project):
+    """
+    db.sqlite3 and manager/media (where Django stores uploads) go. The OLD
+    wrong target was $PROJECT_ROOT/media: a stray folder there must stay.
+    """
     db = fake_project / "manager" / "db.sqlite3"
-    assert db.exists(), "precondition: db.sqlite3 should exist"
-
-    result = run_clean(fake_project)
-
-    assert result.returncode == 0, (
-        f"clean exited {result.returncode}\n"
-        f"stdout:\n{result.stdout}\n"
-        f"stderr:\n{result.stderr}"
-    )
-    assert not db.exists(), "db.sqlite3 should be deleted by clean"
-
-
-# Test 2: bug #46 — manager/media is targeted, not project_root/media
-def test_clean_removes_manager_media_directory(fake_project):
-    """clean must delete manager/media (where Django stores uploads)."""
     media = fake_project / "manager" / "media"
-    assert (media / "assets" / "test" / "foo.blend").exists()
-
-    result = run_clean(fake_project)
-
-    assert result.returncode == 0, (
-        f"clean exited {result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-    )
-    assert not media.exists(), "manager/media should be deleted by clean"
-
-
-# Test 3: bug #46 regression lock — project_root/media is NOT touched
-def test_clean_does_not_touch_root_media_directory(fake_project):
-    """
-    The OLD wrong target was $PROJECT_ROOT/media. The fix must NOT delete
-    a stray media directory at the project root — only the one under manager/.
-    """
-    stray = fake_project / "media"
-    stray.mkdir()
-    sentinel = stray / "should_not_be_deleted.txt"
+    assert db.exists() and (media / "assets" / "test" / "foo.blend").exists(), "precondition"
+    sentinel = fake_project / "media" / "should_not_be_deleted.txt"
+    sentinel.parent.mkdir()
     sentinel.write_text("survive")
 
     result = run_clean(fake_project)
@@ -71,12 +44,12 @@ def test_clean_does_not_touch_root_media_directory(fake_project):
     assert result.returncode == 0, (
         f"clean exited {result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     )
-    assert sentinel.exists(), (
-        "PROJECT_ROOT/media should NOT be deleted — clean must only touch manager/media."
-    )
+    assert not db.exists(), "db.sqlite3 should be deleted by clean"
+    assert not media.exists(), "manager/media should be deleted by clean"
+    assert sentinel.exists(), "PROJECT_ROOT/media must not be touched"
 
 
-# Test 4: bug #45 — clean kills a manager process holding db open
+# Bug #45 — clean kills a manager process holding db open
 # Fake manage.py: opens db.sqlite3 in r+b (acquiring a Windows file lock) and
 # sleeps. Its argv is `manage.py runserver <db_path>`, which satisfies the
 # clean script's matcher (`*manage.py*runserver*` plus the project root path
@@ -147,7 +120,7 @@ def test_clean_kills_process_holding_db_open(fake_project):
                 pass
 
 
-# Test 5: bug #45 safety lock — unrelated python procs are NOT killed
+# Bug #45 safety lock — unrelated python procs are NOT killed
 def test_clean_does_not_kill_unrelated_python_process(fake_project, tmp_path_factory):
     """
     Critical safety constraint: the matcher MUST require both the project
