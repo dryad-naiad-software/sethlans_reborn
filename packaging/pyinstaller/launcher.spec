@@ -27,6 +27,7 @@ ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 # ``version_info`` importable by its module name.
 if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
+from licence_texts import licence_entries  # noqa: E402
 from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 
@@ -116,6 +117,9 @@ a = Analysis(
     ],
     noarchive=False,
 )
+
+# Issue #903: the licence texts of Python and the packages in this bundle. Stops the build when one is missing.
+a.datas += licence_entries((a.scripts, a.pure, a.binaries, a.datas), workpath)
 
 pyz = PYZ(a.pure)
 
