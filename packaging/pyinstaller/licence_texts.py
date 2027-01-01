@@ -3,19 +3,23 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-The licence texts of everything a bundle or image brings along (issue #903).
+The licence texts of Python and the packages in a bundle or image (issue #903).
 
 One plain text file, ``licenses/THIRD-PARTY-LICENSES.txt``, made at build
-time from what is really there: Python, the installed packages, the npm
-packages in the built web app, Caddy and OpenSSL.
+time from what is really there: Python, the installed Python packages, the
+npm packages in the built web app, Caddy itself, and OpenSSL where its
+libraries are in a bundle.
+
+Not in it: the Go modules inside Caddy, and system libraries PyInstaller
+collects from the build machine. The build log names those libraries.
 
 * A spec calls :func:`licence_entries` with what PyInstaller's analysis
   found; only the packages whose files are in the bundle are listed.
 * A Dockerfile runs this file as a program; an image holds every package
   installed in it.
 
-The build stops when something has no licence text and :data:`BY_HAND` does
-not give one. FFmpeg, the fonts and the benchmark scene have their texts
+The build stops when a package has no licence text and :data:`BY_HAND` does
+not replace it. FFmpeg, the fonts and the benchmark scene have their texts
 beside them and are not repeated here.
 
 Imported by module name from ``packaging/pyinstaller`` (like
@@ -47,15 +51,20 @@ Section = Tuple[str, str]
 
 
 class ByHand(NamedTuple):
-    """A remark and the files in ``packaging/licenses`` to add to a package's own texts."""
+    """A remark and the files in ``packaging/licenses`` to add to a package's own texts.
+
+    ``replaces``: the package brings no text of its own. Without it, a missing own text still stops the build.
+    """
 
     remark: str
-    files: Tuple[str, ...]
+    files: Tuple[str, ...] = ()
+    replaces: bool = False
 
 
 _GPL3 = "ffmpeg/COPYING.GPLv3"
 _LGPL_REMARK = "The GNU LGPL version 3 is an addition to the GNU GPL version 3, so both texts are here."
-_QT = ByHand(f"Used under the GNU LGPL version 3. {_LGPL_REMARK}", ("Qt-NOTICE.txt", "LICENSE.LGPLv3", _GPL3))
+# LICENSE.LGPLv3 holds the text of the GPL 3 too.
+_QT = ByHand(f"Used under the GNU LGPL version 3. {_LGPL_REMARK}", ("Qt-NOTICE.txt", "LICENSE.LGPLv3"), replaces=True)
 
 # What the packages do not bring themselves, by normalised package name ("npm/<name>" for the web app).
 BY_HAND: Dict[str, ByHand] = {
@@ -63,9 +72,12 @@ BY_HAND: Dict[str, ByHand] = {
     "shiboken6": _QT,
     "psycopg": ByHand(_LGPL_REMARK, (_GPL3,)),
     "psycopg-binary": ByHand(
-        f"{_LGPL_REMARK}\nThis package also contains libpq (PostgreSQL licence, https://www.postgresql.org/) "
-        "and OpenSSL\n(Apache License 2.0, https://www.openssl.org/).",
-        (_GPL3, "PostgreSQL.txt", "Apache-2.0.txt")),
+        f"{_LGPL_REMARK}\nThis package also contains other libraries. On every system: libpq (PostgreSQL licence) and "
+        "OpenSSL (Apache License 2.0).\nOn Linux and macOS also Kerberos (krb5, with libcom_err) and OpenLDAP; on Linux "
+        "also Cyrus SASL, keyutils and libcrypt.\nThe texts for libpq, OpenSSL, Kerberos, OpenLDAP and Cyrus SASL follow.",
+        (_GPL3, "PostgreSQL.txt", "Apache-2.0.txt", "Kerberos-krb5.txt", "OpenLDAP-COPYRIGHT.txt",
+         "OpenLDAP-LICENSE.txt", "Cyrus-SASL.txt")),
+    "cryptography": ByHand("The ready-made packages (wheels) of cryptography contain OpenSSL (Apache License 2.0)."),
 }
 CADDY = ByHand("Caddy, a separate program, https://github.com/caddyserver/caddy\n"
                "Copyright 2015 Matthew Holt and The Caddy Authors", ("Apache-2.0.txt",))
@@ -129,7 +141,7 @@ def package_section(dist: Distribution) -> Optional[Section]:
     by_hand = BY_HAND.get(_normalised(dist.name))
     if by_hand:
         parts += _by_hand_parts(by_hand)
-    return (f"{dist.name} {dist.version}", _join(parts)) if licensed or by_hand else None
+    return (f"{dist.name} {dist.version}", _join(parts)) if licensed or (by_hand and by_hand.replaces) else None
 
 
 def package_sections(dists: Iterable[Distribution]) -> List[Section]:
@@ -140,10 +152,11 @@ def package_sections(dists: Iterable[Distribution]) -> List[Section]:
         if section:
             sections.append(section)
         else:
-            missing.append(f"{dist[1].name} {dist[1].version}")
+            reason = " (it has no file list, RECORD)" if dist[1].files is None else ""
+            missing.append(f"{dist[1].name} {dist[1].version}{reason}")
     if missing:
         raise SystemExit(f"No licence text in the installed package: {', '.join(missing)}. Put the text into {TEXTS} "
-                         f"and name it in BY_HAND in {Path(__file__).name}.")
+                         f"and name it in BY_HAND in {Path(__file__).name} with replaces=True.")
     return sections
 
 
@@ -159,18 +172,18 @@ def web_app_sections(dist_folder: Path) -> List[Section]:
             continue
         name, text = found[1], block[found.end():].strip("\n")
         by_hand = BY_HAND.get(f"npm/{name}")
-        if text.strip() or by_hand:
+        if text.strip() or (by_hand and by_hand.replaces):
             sections.append((f"{name} (web app)", _join(([text] if text.strip() else [])
                                                         + (_by_hand_parts(by_hand) if by_hand else []))))
         else:
             missing.append(name)
     if missing or not sections:
         raise SystemExit(f"No licence text in {source} for: {', '.join(missing) or 'any package'}. Put the text into "
-                         f"{TEXTS} and name it in BY_HAND in {Path(__file__).name} as npm/<package>.")
+                         f"{TEXTS} and name it in BY_HAND in {Path(__file__).name} as npm/<package> with replaces=True.")
     return sections
 
 
-def bundled_packages(sources: Iterable[str], installed: Iterable[Distribution]) -> List[Distribution]:
+def bundled_packages(sources: Iterable[str], installed: List[Distribution]) -> List[Distribution]:
     """The installed packages that own one of the source files; stops at a file in their folders nobody owns."""
     owners: Dict[str, Distribution] = {}
     roots = set()
@@ -187,8 +200,24 @@ def bundled_packages(sources: Iterable[str], installed: Iterable[Distribution]) 
         elif "site-packages" in path and path.startswith(tuple(roots)):
             unknown.add(source)
     if unknown:
-        raise SystemExit(f"Bundled files that belong to no installed package, so their licence is unknown: {sorted(unknown)}")
+        no_list = sorted(dist.name for dist in installed if dist.files is None)
+        raise SystemExit(f"Bundled files that belong to no installed package, so their licence is unknown: {sorted(unknown)}"
+                         + (f". Packages without a file list (RECORD): {', '.join(no_list)}" if no_list else ""))
     return list(found.values())
+
+
+def print_unlisted(entries: List[Tuple[str, str, str]]) -> None:
+    """One line in the build log: files from the build machine, not from Python, a package or this project."""
+    python_home = os.path.dirname(os.__file__) if sys.base_prefix in ("/usr", "/usr/local") else sys.base_prefix
+    known = tuple(_real(folder) + os.sep for folder in (python_home, TEXTS.parents[1]))
+    names = set()
+    for name, source, kind in entries:
+        path, file_name = _real(source), os.path.basename(name)
+        if kind == "SYMLINK" or not os.path.isabs(source) or "site-packages" in path or path.startswith(known):
+            continue
+        if not any(pattern.match(file_name) for _, pattern, _ in BY_FILE_NAME):
+            names.add(re.sub(r"^api-ms-win-.*", "api-ms-win-*", file_name))  # some 40 files of one Windows part
+    print(f"Files of the build machine without a licence text here: {', '.join(sorted(names)) or 'none'}")
 
 
 def write_texts(target: Path, sections: List[Section]) -> Path:
@@ -220,6 +249,7 @@ def licence_entries(tables: Iterable[Iterable[Tuple[str, str, str]]], work_dir: 
     names = [os.path.basename(name) for name, _, _ in entries]
     sections += [(title, _join(_by_hand_parts(texts))) for title, pattern, texts in BY_FILE_NAME
                  if any(pattern.match(name) for name in names)]
+    print_unlisted(entries)
     written = write_texts(Path(work_dir) / FILE_NAME, sections)
     return [(str(Path("licenses") / FILE_NAME), str(written), "DATA")]
 

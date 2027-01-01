@@ -98,12 +98,36 @@ def test_a_web_app_package_without_a_text_stops_the_build(collector, tmp_path):
 
 
 def test_a_package_listed_by_hand_gets_its_texts(collector, tmp_path):
-    """#903: PySide6 brings only a reference to Qt's contract; the LGPL 3 and the GPL 3 it needs come from here."""
+    """#903: PySide6 brings only a reference to Qt's contract; the LGPL 3 comes from here."""
     install(tmp_path, "PySide6_Essentials", **{"LicenseRef-Qt-Commercial.txt": "see the contract"})
     [(_, text)] = collector.package_sections(collector.distributions())
     assert "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 3" in text
-    assert "GNU GENERAL PUBLIC LICENSE\n                       Version 3" in text
     assert "see the contract" not in text
+
+
+def test_a_remark_by_hand_does_not_replace_the_packages_own_text(collector, tmp_path):
+    """#903: psycopg brings its LGPL 3 text; if it ever stops to, the added GPL 3 must not hide that."""
+    install(tmp_path, "psycopg")
+    with pytest.raises(SystemExit, match="psycopg 1.0"):
+        collector.package_sections(collector.distributions())
+
+
+def test_a_package_without_a_file_list_is_named_as_such(collector, tmp_path):
+    """#903: its texts may well be there, so "no licence text" alone would send people the wrong way."""
+    entry = install(tmp_path, "listless", LICENSE="text")
+    (tmp_path / "site-packages" / "listless-1.0.dist-info" / "RECORD").unlink()
+    with pytest.raises(SystemExit, match=r"listless 1\.0 \(it has no file list, RECORD\)"):
+        collector.package_sections(collector.distributions())
+    with pytest.raises(SystemExit, match=r"without a file list \(RECORD\): listless"):
+        collector.licence_entries([[entry]], str(tmp_path / "work"))
+
+
+def test_libraries_of_the_build_machine_are_named_in_the_log(collector, tmp_path, capsys):
+    """#903: they have no text here, so the build shows them; what is recognised is left out."""
+    entry = install(tmp_path, "inside", LICENSE="text")
+    libraries = [(name, str(tmp_path / name), "BINARY") for name in ("libreadline.so.8", "libssl.so.3", "caddy")]
+    collector.licence_entries([[entry, *libraries]], str(tmp_path / "work"))
+    assert "without a licence text here: libreadline.so.8\n" in capsys.readouterr().out
 
 
 def test_every_text_named_by_hand_is_in_the_repository(collector):
