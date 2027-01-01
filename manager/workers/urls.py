@@ -31,6 +31,7 @@ from .views import (
     FFmpegStatusView,
 )
 from .views.enrollment_key_notice import enrollment_key_notice_view
+from .views.log_actions import ManagerLogView
 from .views.manager_defaults import manager_defaults_view
 from .views.manager_summary import manager_summary_view
 from .views.notifications import NotificationViewSet
@@ -118,6 +119,7 @@ urlpatterns = [
         manager_summary_view,
         name='manager-summary',
     ),
+    path('manager-log/', ManagerLogView.as_view(), name='manager-log'),
     # The manager's Sethlans share setting (Unreal FR-MS-2).
     path('sethlans-share/', SethlansShareView.as_view(), name='sethlans-share'),
     # Cached Blender builds for enrolled workers (BS-MGR-10, BS-MGR-11).

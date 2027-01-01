@@ -7,6 +7,7 @@ from .blender_builds import BlenderBuild
 from .accounts import Account, AccountApproval
 from .projects import Project, Asset
 from .workers import Worker
+from .worker_logs import WorkerLog
 from .notifications import Notification
 from .tiled_jobs import TiledJobStatus, TiledJob
 from .jobs import JobStatus, Job
@@ -28,7 +29,7 @@ __all__ = [
     "BlenderBuild",
     "Account", "AccountApproval",
     "Project", "Asset",
-    "Worker", "Notification",
+    "Worker", "WorkerLog", "Notification",
     "JobStatus", "TiledJobStatus", "TiledJob", "Job", "FailureKind", "JobFailure", "BenchmarkStatus", "DeviceBenchmark",
     "AnimationFrameStatus", "Animation", "AnimationFrame", "AnimationVideo",
     "QueueSetting",

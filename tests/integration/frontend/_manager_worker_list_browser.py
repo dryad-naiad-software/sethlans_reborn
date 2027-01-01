@@ -66,19 +66,23 @@ class FakeWorker:
         self.hostname = hostname
         self._base_url = base_url
 
-    def beat(self, cards=None, *, register=False):
-        """One heartbeat (``register``: with ``os``, the registration path); returns the answer body."""
+    def beat(self, cards=None, *, register=False, **more):
+        """One heartbeat (``register``: the registration path, with ``os``; ``more``: further fields); returns the answer."""
         body = {'hostname': self.hostname, 'status': 'IDLE', 'cpu_name': 'Test CPU'}
         if register:
             body.update(os='Linux', ip_address='127.0.0.1')
         if cards is not None:
             body['cards'] = cards
+        return json.loads(self.post(HEARTBEAT, {**body, **more}))
+
+    def post(self, path, body):
+        """Post ``body`` as this worker; returns the raw answer."""
         request = urllib.request.Request(
-            f'{self._base_url}{HEARTBEAT}', data=json.dumps(body).encode('utf-8'), method='POST',
+            f'{self._base_url}{path}', data=json.dumps(body).encode('utf-8'), method='POST',
             headers={'Content-Type': 'application/json', 'Authorization': f'Token {self.token}'})
         with urllib.request.urlopen(request, timeout=30) as response:
-            assert response.status == 200
-            return json.loads(response.read())
+            assert response.status in (200, 204)
+            return response.read()
 
     def store_card_status(self, card_status):
         """Write ``card_status`` to the row directly, past the heartbeat's sanitiser."""

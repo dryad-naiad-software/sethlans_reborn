@@ -6,6 +6,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { RouterLink } from '@angular/router';
 import { Worker } from '../../core/services/worker.service';
 import { MachineActionsService } from './machine-actions.service';
 import { httpUrl } from './worker-row.util';
@@ -16,7 +17,7 @@ type Action = 'rename' | 'switchOff' | 'switchOn' | 'speedTest' | 'revokeKey' | 
 @Component({
   selector: 'app-machine-menu',
   standalone: true,
-  imports: [MatDividerModule, MatIconModule, MatMenuModule],
+  imports: [MatDividerModule, MatIconModule, MatMenuModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button type="button" class="more-button" [matMenuTriggerFor]="menu" (menuClosed)="closed()"
@@ -26,6 +27,9 @@ type Action = 'rename' | 'switchOff' | 'switchOn' | 'speedTest' | 'revokeKey' | 
     <mat-menu #menu="matMenu" xPosition="before">
       @if (page(); as address) {
         <a mat-menu-item class="open-page" [href]="address" target="_blank" rel="noopener noreferrer">Open its page</a>
+      }
+      @if (!pending()) {
+        <a mat-menu-item class="show-log" routerLink="/logs" [queryParams]="{ machine: worker().uuid }">Show its log</a>
       }
       <button mat-menu-item type="button" class="rename" [disabled]="busy()" (click)="picked = 'rename'">Rename</button>
       @if (worker().disabled) {

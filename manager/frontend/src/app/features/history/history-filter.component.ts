@@ -3,22 +3,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { NamedChoice, withChosen } from '../../shared/named-choice.util';
 import { SearchFieldComponent } from '../../shared/search-field.component';
 import { HistoryView, PERIODS, RESULTS } from './history-query.util';
-
-export interface NamedChoice { value: string; label: string; }
 
 type FieldName = Exclude<keyof HistoryView, 'search'>;
 /** The new value of one choice; '' for all. */
 export interface Chosen { name: FieldName; value: string; }
 
 interface Field { name: FieldName; label: string; options: readonly NamedChoice[]; }
-
-/** The chosen one stays a choice while the names are read, and when it is not among them. */
-function withChosen(all: string, names: readonly NamedChoice[], chosen: string, unknown: string): NamedChoice[] {
-  const missing = chosen && !names.some(({ value }) => value === chosen) ? [{ value: chosen, label: unknown }] : [];
-  return [{ value: '', label: all }, ...missing, ...names];
-}
 
 /** The search field and the four choices above the history. */
 @Component({

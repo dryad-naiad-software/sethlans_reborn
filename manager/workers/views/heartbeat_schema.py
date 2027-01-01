@@ -65,6 +65,13 @@ class WorkerNameRequestResultSerializer(serializers.Serializer):
     )
 
 
+class LogRequestSerializer(serializers.Serializer):
+    """An admin's request for the worker's log (#895); OpenAPI only."""
+
+    id = serializers.UUIDField(help_text="Goes back with the lines, once.")
+    user_id = serializers.IntegerField(help_text="Who asked first; the worker names it in its own log.")
+
+
 class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
     """Documents the heartbeat response envelope for OpenAPI.
 
@@ -135,6 +142,14 @@ class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
         ),
     )
 
+    log_request = LogRequestSerializer(
+        required=False,
+        help_text=(
+            "An admin asks for the worker's newest log lines; the worker answers with ``POST heartbeat/log/``. "
+            "In every answer while the request is open, absent otherwise."
+        ),
+    )
+
     class Meta(WorkerAnswerSerializer.Meta):
         # Re-declare fields so the new entries appear in the schema in
         # addition to every WorkerAnswerSerializer field.  We don't mutate
@@ -146,4 +161,5 @@ class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
             "benchmark_epoch",
             "dismissed_card_alerts",
             "name_request_result",
+            "log_request",
         ]

@@ -1,0 +1,36 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<div class="page-head">
+  <div>
+    <h1 #heading tabindex="-1">Logs</h1>
+    <p class="sentence">Only the newest lines. The whole log is a file on its own computer.</p>
+  </div>
+</div>
+<div class="tools">
+  <app-logs-filter [view]="view()" [machines]="machines()" (searchChange)="search($event)" (chosen)="choose($event)" />
+  <div class="buttons">
+    <button mat-stroked-button type="button" class="pause" disabledInteractive [disabled]="gone()" (click)="togglePause()">{{ paused() ? 'Continue' : 'Pause' }}</button>
+    <button mat-stroked-button type="button" class="download" disabledInteractive [disabled]="!lines().length" (click)="download()">Download</button>
+  </div>
+</div>
+
+<p class="state" role="status">
+  {{ stateText() }}
+</p>
+@if (gone()) {
+  <button mat-stroked-button type="button" class="show-manager" (click)="choose({ name: 'machine', value: '' })">Show the manager's log</button>
+}
+<!-- The lines themselves are never announced; this says once what a choice found. -->
+<span class="cdk-visually-hidden" role="status">{{ found() }}</span>
+
+@if (copy()) {
+  <div class="about">
+    <p class="count">{{ count() }}{{ age() }}</p>
+    @if (newer()) {
+      <button mat-stroked-button type="button" class="show-new" (click)="showNewer()">Show new lines</button>
+    }
+  </div>
+  <app-log-lines [lines]="lines()" [nothing]="nothing()" />
+} @else if (loading()) {
+  <mat-spinner diameter="40" aria-label="Reading the log" />
+}
