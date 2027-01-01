@@ -7,7 +7,8 @@
 Steps, all logged to ``<settings>/logs/unattended-setup.log`` (and stderr):
 
 1. Under the lock ``<settings>/setup/answers_used.lock`` (a second run at
-   the same time fails at once): setup already finished
+   the same time fails at once): a ``sethlans.ini`` that exists but
+   cannot be used is a failure before anything else (#928). Setup already finished
    (``settings_file.setup_finished``) means nothing is applied, and the
    answers file is not even read; the
    FR-UA-4 warning is still logged when it exists.
@@ -194,7 +195,8 @@ def _under_lock(path: Path) -> Result:
         return _failed(None, f"The settings folder {setup_dir.parent} could not be used: {exc}")
     try:
         with file_lock(setup_dir / LOCK_NAME, timeout=0):
-            return _locked(path)
+            problem = settings_file.setup_status()[1]
+            return _locked(path) if problem is None else _failed(None, problem)
     except FileLockTimeoutError:
         return _failed(None, "Another unattended setup is running for this user.")
     except answers_used.UsedListError as exc:

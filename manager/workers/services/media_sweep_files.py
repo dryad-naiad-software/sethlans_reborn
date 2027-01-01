@@ -10,8 +10,9 @@ never descending into an entry for which ``is_symlink()`` or
 ``is_junction()`` is true (nor into the project folder when it is a link
 itself).  A regular file or a link entry whose path relative to
 ``MEDIA_ROOT``, written with forward slashes, is not in the referenced set
-and whose ``lstat`` mtime is more than an hour old is removed through
-``media_remove.remove_file`` (a link is removed as a link only).
+and whose ``lstat`` mtime is old (``media_sweep_age``, #927) is removed
+through ``media_remove.remove_file`` (a link is removed as a link only); a
+young one is counted as kept.
 ``manifest.txt`` at the project folder's root is exempt.
 
 The referenced set holds every non-empty value of every ``FileField``
@@ -25,7 +26,7 @@ case-insensitive macOS volume a stored name whose case differs from the
 disk would be.  ``Asset.archive_path`` and ``overlay_path`` are
 share-relative text fields, not media names.
 
-The walk checks the shared :class:`~.media_sweep_folders.SweepBudget`
+The walk checks the shared :class:`~.media_sweep_age.SweepBudget`
 before each file; once it is spent, the project folder being walked and
 every one after it count as left for the next start.
 """
@@ -43,7 +44,7 @@ from django.db import models
 from django.db.models import Q
 
 from . import media_remove
-from .media_sweep_folders import is_old
+from .media_sweep_age import is_old
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +116,10 @@ def _sweep_project(root, project, referenced, budget):
     now = time.time()
     removed = 0
     for name, file_status in _candidates(root, project):
-        if name == manifest or _key(name) in referenced or not is_old(file_status, now):
+        if name == manifest or _key(name) in referenced:
+            continue
+        if not is_old(file_status, now):
+            budget.kept_files += 1
             continue
         if budget.spent():
             return removed, False

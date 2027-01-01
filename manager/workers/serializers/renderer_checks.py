@@ -61,15 +61,9 @@ def _asset_errors(instance, attrs):
     if _changed(attrs, instance, 'source_type'):
         errors['source_type'] = ["Source type cannot be changed after creation."]
     project = attrs.get('project')
-    if project is not None:
-        strategy = resolve_source_strategy(instance.source_type)
-        if project.renderer != strategy.renderer:
-            errors['project'] = [
-                "Cannot move an asset to a project of a different renderer."
-            ]
-        elif project.pk != instance.project_id and strategy.supports('pilot_measurement'):
-            # A measurement belongs to one asset of one project (FR-MR-11).
-            errors['project'] = ["Cannot move an Unreal asset to another project."]
+    if project is not None and project.pk != instance.project_id:
+        # Its files, renders and measurements lie with its project (#930, FR-MR-11).
+        errors['project'] = ["Cannot move an asset to another project."]
     changed = [f for f in DELIVERY_FIELDS if _changed(attrs, instance, f)]
     if changed and instance.jobs.exists():
         for field in changed:
@@ -96,15 +90,12 @@ def _job_errors(instance, attrs):
     if _changed(attrs, instance, 'engine_build'):
         errors['engine_build'] = ["Engine build cannot be changed after creation."]
     asset = attrs.get('asset')
-    if asset is not None and asset.project.renderer != instance.renderer:
-        errors['asset_id'] = [
-            "Cannot move a job to an asset of a different renderer."
-        ]
+    if asset is not None and asset.project_id != instance.asset.project_id:
+        # Its pictures lie with its project (#930), and so do the owner and the renderer (UR-SC-4).
+        errors['asset_id'] = ["Cannot move a job to an asset of another project."]
     elif (asset is not None and asset.pk != instance.asset_id
           and resolve_strategy(instance.renderer).supports('pilot_measurement')):
         errors['asset_id'] = ["Cannot move an Unreal job to another asset."]
-    elif asset is not None and asset.project.owner_id != instance.asset.project.owner_id:
-        errors['asset_id'] = ["Cannot move a job to a scene of another owner."]
     return errors
 
 
@@ -120,9 +111,9 @@ def check_immutable_and_consistent(instance, attrs):
 
     * Project ``renderer`` and Asset ``source_type`` never change.
     * ``Job.engine_build`` is create-only.
-    * A job cannot move to an asset of another renderer, nor an asset to
-      a project of another renderer.  Same-renderer moves stay allowed,
-      for a job only to a scene of the same project owner (UR-SC-4).
+    * An asset never moves to another project, nor a job to an asset of
+      another project (#930). A Blender job may change its asset inside
+      its project.
     * Asset delivery fields are frozen once any job references the asset.
 
     A create (``instance is None``) is not checked here.

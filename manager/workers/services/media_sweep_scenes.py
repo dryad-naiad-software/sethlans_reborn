@@ -6,17 +6,18 @@ The start sweep's scene steps (Blender scenes SC-UP-10, after video-output
 VO-DEL-6 step 4), and the upload folder.
 
 Run only when the media marker step allowed steps 3-4, within the same
-:class:`~.media_sweep_folders.SweepBudget`:
+:class:`~.media_sweep_age.SweepBudget`:
 
 * :func:`remove_deleted_scene_folders`: a direct child of ``SCENE_ROOT``
-  whose name is a canonical UUID of no Project and whose own ``lstat``
-  mtime is more than an hour old is checked once more with
+  whose name is a canonical UUID of no Project and that is old with
+  everything in it (``media_sweep_age``, #927) is checked once more with
   ``Project.objects.filter(pk=name).exists()`` and removed with
   ``media_remove.remove_scene_folder`` (a link is removed as a link only);
 * :func:`remove_orphan_scene_files`: in each live project's
   ``SCENE_ROOT/<uuid>/``, a file or link entry that no ``Asset.blend_file``
   names (``SceneStorage`` names, forward slashes) and whose ``lstat`` mtime
-  is more than an hour old is removed with ``media_remove.remove_scene_file``.
+  is old is removed with ``media_remove.remove_scene_file``; a young one is
+  counted as kept.
   The walk never descends into a link or junction, nor into a project
   folder that is one.
 
@@ -35,8 +36,9 @@ import time
 from django.conf import settings
 
 from . import media_remove
+from .media_sweep_age import is_old, may_remove_folder
 from .media_sweep_files import _key
-from .media_sweep_folders import is_canonical_uuid, is_old
+from .media_sweep_folders import is_canonical_uuid
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +88,8 @@ def remove_deleted_scene_folders(budget):
             continue
         if name in project_ids:
             live.append((name, status))
-        elif not is_old(status, now):
-            continue
-        elif budget.spent():
-            budget.skip()
-        elif _remove_folder(name):
+        elif (may_remove_folder(os.path.join(root, name), f'scenes/{name}', status, now, budget)
+                and _remove_folder(name)):
             removed += 1
     return removed, live
 
@@ -138,7 +137,10 @@ def _remove_file(name):
 def _sweep_project(root, project, referenced, budget, now):
     removed = 0
     for name, status in _candidates(root, project):
-        if _key(name) in referenced or not is_old(status, now):
+        if _key(name) in referenced:
+            continue
+        if not is_old(status, now):
+            budget.kept_files += 1
             continue
         if budget.spent():
             return removed, False

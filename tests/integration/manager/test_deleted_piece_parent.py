@@ -167,6 +167,7 @@ class TestFrames:
         with patch('workers.video_assembler.schedule_build'):
             for job in jobs[1:]:
                 _set(job, JobStatus.DONE)
+            animation.videos.update(status='DONE')  # while it is built no frame can go (#929)
             for job in jobs:
                 _delete(admin_client, job)
 
@@ -177,7 +178,7 @@ class TestFrames:
 class TestLocksAndCascades:
 
     def test_job_row_then_parent_row(self, tiled_waiting, admin_client):
-        """#862: a write first (SQLite), Job lock, delete, then the parent's lock before the tiles are counted."""
+        """#862, #929: a write first (SQLite), Job lock, the parent's lock, the delete, then the tiles are counted."""
         status, sqls = delete_captured(admin_client, f'/api/jobs/{tiles_of(tiled_waiting)[0].pk}/')
 
         def index(*texts):
@@ -187,9 +188,9 @@ class TestLocksAndCascades:
         steps = [
             index('UPDATE "workers_job"', '__write_lock__'),
             index('FROM "workers_job"', 'FOR UPDATE'),
-            index('DELETE FROM "workers_job"'),
             index('UPDATE "workers_tiledjob"', '__write_lock__'),
             index('FROM "workers_tiledjob"', 'FOR UPDATE'),
+            index('DELETE FROM "workers_job"'),
             index('COUNT(', 'FROM "workers_job"'),
         ]
         assert steps == sorted(steps), sqls

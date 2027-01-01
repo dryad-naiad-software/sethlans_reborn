@@ -35,9 +35,9 @@ def parts(mocker):
     pytest.param("worker", ld.Decision(ld.STARTING, mode="worker"), True, id="finished-starts-its-mode"),
 ])
 def test_initial_decision(parts, mocker, finished, expected, deletes_token):
-    """FR-LN-1, FR-SF-4: setup_finished() alone decides where the loop starts; a finished
+    """FR-LN-1, FR-SF-4: the settings file alone decides where the loop starts; a finished
     setup deletes a token file an earlier run left (security review L1)."""
-    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value=finished)
+    mocker.patch.object(machine_loop.settings_file, "setup_status", return_value=(finished, None))
     assert machine_loop.initial_decision() == expected
     assert parts.state.delete_token.called is deletes_token
 
@@ -45,7 +45,7 @@ def test_initial_decision(parts, mocker, finished, expected, deletes_token):
 def test_states_follow_each_other_until_a_quit(parts, mocker, tmp_path):
     """FR-LN-1: each state returns the next; a quit stops everything and returns 0
     (issue #163)."""
-    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value=None)
+    mocker.patch.object(machine_loop.settings_file, "setup_status", return_value=(None, None))
     seen = []
 
     def setup(ctx, decision):
@@ -160,7 +160,7 @@ def test_a_reset_from_failed_opens_setup(parts, tmp_path):
 def test_a_restart_from_failed_starts_the_whole_mode(parts, mocker, tmp_path, target):
     """FR-CR-8: FAILED takes a restart of any target as a restart of all, in the mode the settings
     file says (the shared restart-all helper stops what still runs)."""
-    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value="manager_worker")
+    mocker.patch.object(machine_loop.settings_file, "setup_status", return_value=("manager_worker", None))
     restart_all = mocker.patch.object(machine_loop.running_children, "restart_all")
     parts.markers.return_value = (None, None, target)
     ctx = make_ctx(tmp_path, mode="worker")  # stale on purpose: the settings file decides
@@ -174,7 +174,7 @@ def test_a_restart_from_failed_without_a_finished_setup_does_nothing(parts, mock
     """FR-CR-8: the mode comes from the settings file only. With setup not finished (also after a Reset
     and a failed setup, when ctx.mode is stale) a restart is ignored; Reset is the way out; the loop
     goes on waiting for Quit."""
-    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value=None)
+    mocker.patch.object(machine_loop.settings_file, "setup_status", return_value=(None, None))
     parts.markers.return_value = (None, None, "all")
     worker = FakeProc(1)
 
@@ -198,7 +198,7 @@ def test_failed_handles_the_login_click(parts, mocker, tmp_path):
 def test_the_loop_binds_the_login_fields_and_lets_go_at_the_end(parts, mocker, tmp_path):
     """FR-AL-6: every state write takes the Start at login fields from the loop context for the loop's
     whole life."""
-    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value="manager")
+    mocker.patch.object(machine_loop.settings_file, "setup_status", return_value=("manager", None))
     mocker.patch.object(machine_loop.starting, "start_mode", side_effect=QuitRequested())
     ctx = make_ctx(tmp_path)
 
@@ -221,3 +221,31 @@ def test_failed_resets_and_restarts_nothing_beside_what_cannot_be_ended(parts, m
     assert nxt.state == ld.FAILED and "the worker" in nxt.reason
     parts.reset.assert_not_called()
     restart_all.assert_not_called()
+
+
+UNUSABLE = "sethlans.ini is not owned by the current user"
+
+
+def _status(mocker, *answers):
+    """``setup_status`` answering each of ``answers`` in turn, then the last one for ever."""
+    queue = list(answers)
+    mocker.patch.object(machine_loop.settings_file, "setup_status",
+                        side_effect=lambda: queue.pop(0) if len(queue) > 1 else queue[0])
+
+
+def test_an_unusable_settings_file_starts_neither_setup_nor_a_mode(parts, mocker):
+    """#928: the file is there, so nobody knows that setup is not finished: FAILED says what is wrong."""
+    _status(mocker, (None, UNUSABLE))
+    assert machine_loop.initial_decision() == ld.Decision(ld.FAILED, reason=UNUSABLE)
+
+
+@pytest.mark.parametrize("later, expected", [
+    pytest.param((None, UNUSABLE), ld.Decision(ld.FAILED, reason=UNUSABLE), id="still-unusable"),
+    pytest.param((None, None), ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH), id="moved-away-opens-setup"),
+    pytest.param(("worker", None), ld.Decision(ld.STARTING, mode="worker"), id="repaired-starts"),
+])
+def test_a_restart_looks_at_an_unusable_settings_file_again(parts, mocker, tmp_path, later, expected):
+    """#928: Restart in FAILED works once the file is repaired or moved away, as the reason says."""
+    _status(mocker, (None, UNUSABLE), later)
+    parts.markers.return_value = (None, None, "all")
+    assert machine_loop.failed(make_ctx(tmp_path), UNUSABLE) == expected

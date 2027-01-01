@@ -9218,6 +9218,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description {"error": "A file made from this job is still being built; ..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     jobs_partial_update: {

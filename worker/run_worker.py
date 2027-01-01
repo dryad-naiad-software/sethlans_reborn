@@ -94,6 +94,8 @@ if __name__ == "__main__":
     from sethlans_worker_agent import start_failure
     from shared import launcher_watch
     try:
+        from sethlans_worker_agent import data_folder_check
+        data_folder_check.require_data_folder()  # #928: before the agent makes its folders; exit 13
         from sethlans_worker_agent.agent import main
         main()
     except Exception as exc:  # noqa: BLE001 - #489: the traceback, then the reason as the LAST stderr line

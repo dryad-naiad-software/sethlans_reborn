@@ -86,6 +86,34 @@ class TestSetupFinished:
         assert settings_file.read_settings(ini).get("setup", "mode") == "manager"
 
 
+class TestSetupStatus:
+    """#928: a file that is there but cannot be used is told apart from one that is not finished."""
+
+    @pytest.mark.parametrize("body", [None, b"", b"[server]\nport = 8080\n",
+                                      b"[setup]\nversion = 1\nmode = manager\ncompleted_at = soon\n"])
+    def test_an_unfinished_file_has_no_problem(self, ini, body):
+        """#928: a missing or unfinished file still opens setup."""
+        if body is not None:
+            ini.write_bytes(body)
+        assert settings_file.setup_status(ini) == (None, None)
+
+    def test_a_finished_file_gives_its_mode(self, ini):
+        """#928"""
+        write_settings(ini, GOOD.format(mode="worker"))
+        assert settings_file.setup_status(ini) == ("worker", None)
+
+    @pytest.mark.parametrize("make, said", [
+        (lambda ini: ini.write_bytes(b"[setup\n"), "Cannot parse"),
+        (lambda ini: ini.mkdir(), "Cannot read"),
+    ], ids=["broken", "unreadable"])
+    def test_an_unusable_file_names_itself_and_what_to_do(self, ini, make, said):
+        """#928"""
+        make(ini)
+        mode, problem = settings_file.setup_status(ini)
+        assert mode is None and problem.startswith(f"{said} {ini}")
+        assert "move it away to set up again" in problem
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows DACL check")
 class TestWindowsOwnerOnly:
 

@@ -20,6 +20,7 @@ from ..serializers import TiledJobSerializer
 from ..serializers.name_checks import insert_child_jobs
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.assembly_recovery import retry_tiled_job
+from ..services.deleted_files import remove_with_rows
 from ..services.render_records import lock_and_record_deleted
 from .cascade_actions import CascadeChildActionsMixin
 from .priority_actions import PriorityActionsMixin
@@ -72,8 +73,11 @@ class TiledJobViewSet(OwnedQuerysetMixin, PriorityActionsMixin, CascadeChildActi
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        """Delete the render and its jobs; a tile that renders gets its line in the history first (#885)."""
-        lock_and_record_deleted(Job.objects.filter(tiled_job=instance.pk))
+        """Delete the render, its jobs and their files (#929); a tile that renders gets its line in the history
+        first (#885)."""
+        tiles = Job.objects.filter(tiled_job=instance.pk)
+        lock_and_record_deleted(tiles)
+        remove_with_rows(TiledJob.objects.filter(pk=instance.pk), tiles)
         instance.delete()
 
     @transaction.atomic

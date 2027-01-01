@@ -18,9 +18,10 @@ collector runs:
    built, as the project delete does: the build would be lost without a word;
 3. writes the render history of the running jobs (#885) and deletes.
 
-On commit the scene file (up to 10 GiB) is removed, not only by the next
-start sweep; a failure, such as a file in use on Windows, is logged and left
-to the sweep.
+On commit the files of its renders (``deleted_files``, #929), the folders of its
+versions and the scene file (up to 10 GiB) are removed; a failure, such as a file
+in use on Windows, is logged and left to the start sweep, which removes it
+once it is 30 days old (``media_sweep_age``, #927).
 """
 
 import logging
@@ -30,12 +31,15 @@ from django.db import transaction
 
 from ..constants_video import VideoStatus
 from ..models import (
-    AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, RecordResult, SequenceSubmission, TiledJob, TiledJobStatus,
+    Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, RecordResult, SequenceSubmission, TiledJob,
+    TiledJobStatus,
 )
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
 from . import media_remove, sequence_delete
 from .animation_video_writes import Refused
+from .deleted_files import remove_animations
 from .delete_locks import lock_for_delete, lock_renders
+from .media_sweep_age import KEEP_UNKNOWN_DAYS
 from .render_records import record_exits
 
 logger = logging.getLogger(__name__)
@@ -52,7 +56,8 @@ def remove_deleted_scene(name):
         logger.warning("Not removing a deleted asset's scene file: %s", exc.__class__.__name__)
         return
     if not gone:
-        logger.warning("A deleted asset's scene file stays until the next start sweep.")
+        logger.warning("A deleted asset's scene file stays; a server start removes it once it is %s days old.",
+                       KEEP_UNKNOWN_DAYS)
 
 
 def _lock(asset, jobs):
@@ -85,7 +90,13 @@ def _delete(asset):
         return Refused(409, STILL_BUILDING)
     record_exits(jobs, RecordResult.CANCELED)
     scene_name = asset.blend_file.name if asset.blend_file else ''
+    project_id = asset.project_id
+    versions = list(SequenceSubmission.objects.filter(asset=asset).order_by('pk').values_list('pk', flat=True))
+    remove_animations(Animation.objects.filter(asset=asset), TiledJob.objects.filter(asset=asset),
+                      jobs.filter(sequence_submission=None))  # a version's files all lie in its folder
     asset.delete()
+    if versions:
+        transaction.on_commit(partial(sequence_delete.remove_folders, project_id, versions), robust=True)
     if scene_name:
         transaction.on_commit(partial(remove_deleted_scene, scene_name), robust=True)
     return None

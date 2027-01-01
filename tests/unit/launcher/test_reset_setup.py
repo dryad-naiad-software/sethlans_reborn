@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from launcher import loop_decisions as ld
 from launcher import reset_setup
 from launcher.broadcaster_supervisor import BROADCASTER_PARAMS_FILENAME
 from shared import settings_file
@@ -49,3 +52,34 @@ def test_reset_from_the_command_line_changes_only_completed_at(settings_dir, tmp
     assert dict(parser["server"]) == {"port": "8080"}
     assert not params.exists()
     assert reset_setup.reset_stopped(tmp_path) is False
+
+
+@pytest.fixture
+def broken_ini(settings_dir):
+    settings_dir.mkdir()
+    ini = settings_dir / "sethlans.ini"
+    ini.write_bytes(b"[setup\nmode = manager\n")
+    return ini
+
+
+def test_a_tray_reset_never_replaces_an_unusable_settings_file(broken_ini, mocker, tmp_path):
+    """#928: the file stays as it is, and the loop goes to FAILED with the reason instead of crashing."""
+    mocker.patch.object(reset_setup.cascade, "cascade_quit")
+    mocker.patch.object(reset_setup.supervision, "stop_broadcaster")
+    before = broken_ini.read_bytes()
+
+    decision = reset_setup.reset_and_decide(make_ctx(tmp_path))
+
+    assert decision.state == ld.FAILED and f"Cannot parse {broken_ini}" in decision.reason
+    assert broken_ini.read_bytes() == before
+
+
+def test_a_command_line_reset_says_why_it_did_not_happen(broken_ini, mocker, tmp_path, capsys):
+    """#928: one error line, no "Setup was reset", no traceback; the file stays."""
+    mocker.patch.object(reset_setup, "broadcaster_params_dir", return_value=tmp_path)
+
+    reset_setup.reset_from_command_line()
+
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("[ERROR] Setup was not reset: Cannot parse")
+    assert broken_ini.exists()

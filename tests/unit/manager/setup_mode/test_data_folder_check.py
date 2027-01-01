@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from sethlans_manager import data_folder_check
-from shared import data_folder
+from shared import data_folder, start_failure
 
 RESET = "Run Reset setup to choose another."
 
@@ -49,6 +49,30 @@ class TestRequireUsableDataFolder:
         ini_path.write_text(f"[paths]\ndata_dir = {system}\n")
         code, err = _exit(capsys)
         assert code == 13 and "is inside a system folder" in err
+
+    def test_a_missing_folder_after_setup_is_exit_13_and_stays_missing(self, ini_path, tmp_path, capsys, monkeypatch):
+        """#928: the sentence names the folder and the file, and does not send the person to setup; the
+        reason file tells the launcher that it may wait for the folder."""
+        reason = tmp_path / "manager.reason.json"
+        monkeypatch.setenv(start_failure.REASON_FILE_ENV, str(reason))
+        root = tmp_path / "gone"
+        ini_path.parent.mkdir(parents=True)
+        ini_path.write_text(f"[setup]\nversion = 1\nmode = manager\ncompleted_at = 2026-11-24T10:00:00\n"
+                            f"[paths]\ndata_dir = {root}\n")
+        code, err = _exit(capsys)
+        assert code == 13 and err.startswith(f"[ERROR] The data folder {root} cannot be found. Connect the drive")
+        assert str(ini_path) in err and "Reset setup" not in err
+        assert not root.exists()
+        assert start_failure.read_waits_for(reason) == start_failure.DATA_FOLDER
+
+    def test_an_unusable_settings_file_is_exit_13(self, ini_path, mocker, capsys):
+        """#928: it would name the data folder, so the default folder is not used instead."""
+        ini_path.parent.mkdir(parents=True)
+        ini_path.write_bytes(b"[paths\n")
+        ensure = mocker.patch.object(data_folder_check, "ensure_configured_data_root")
+        code, err = _exit(capsys)
+        assert code == 13 and err.startswith(f"[ERROR] Cannot parse {ini_path}")
+        ensure.assert_not_called()
 
     def test_other_errors_are_not_swallowed(self, mocker):
         mocker.patch.object(data_folder_check, "ensure_configured_data_root", side_effect=RuntimeError("bug"))

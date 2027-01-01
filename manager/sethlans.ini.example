@@ -39,6 +39,8 @@
 # worker's config.json) never follow data_dir or SETHLANS_DATA_ROOT; they
 # stay in the settings folder (from source: manager/), or in the
 # component's *_DATA_DIR when that is set.
+# After setup, Sethlans never makes this folder anew: when it is missing or
+# holds no Sethlans data, Sethlans does not start and says so.
 # data_dir = D:\SethlansData
 
 [server]

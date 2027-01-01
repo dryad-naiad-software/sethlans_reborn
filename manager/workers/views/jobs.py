@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -52,7 +52,8 @@ PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause', 
     create=extend_schema(tags=['Management UI']),
     update=extend_schema(tags=['Management UI']),
     partial_update=extend_schema(tags=['Management UI']),
-    destroy=extend_schema(tags=['Management UI']),
+    destroy=extend_schema(tags=['Management UI'], responses={
+        204: None, 409: OpenApiResponse(description='{"error": "A file made from this job is still being built; ..."}')}),
     cancel=extend_schema(tags=['Management UI']),
     requeue=extend_schema(tags=['Management UI']),
     pause=extend_schema(tags=['Management UI']),

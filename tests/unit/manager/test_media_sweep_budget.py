@@ -13,13 +13,14 @@ the database reads are mocked (``_media_sweep_helpers``).
 """
 
 import os
+import time
 
 import pytest
 
 from tests.unit.manager import _media_sweep_helpers as sweep
 from tests.unit.manager._media_sweep_helpers import GONE, LIVE, YOUNG, age, make
 from workers.services import media_remove, media_sweep, media_sweep_files
-from workers.services.media_sweep_folders import SweepBudget
+from workers.services.media_sweep_age import SweepBudget, may_remove_folder
 
 SECOND = '4d5e6f70-8192-4d6e-9fa0-2b1c0d9e8f70'
 THIRD = '5e6f7081-92a3-4e7f-a0b1-3c2d1e0f9a81'
@@ -60,6 +61,21 @@ def test_a_spent_budget_leaves_steps_3_to_5_for_the_next_start(media, orm, monke
     assert result == {'build_root': True, 'folders': 0, 'files': 0, 'versions': 0, 'left': 2 + 1 + 4}
     assert all(path.is_file() for path in kept)
     assert isinstance(orm.versions.call_args.args[0], SweepBudget)
+
+
+def test_a_folder_not_looked_through_in_time_is_left(media):
+    """#927: looking for the newest file in an old folder counts against the time limit; when it runs out there,
+    the folder is left for the next start, neither removed nor counted as kept."""
+    names = [f'assets/{GONE}/{number}.png' for number in range(3)]
+    make(media, *names)
+    age(media, *names, f'assets/{GONE}')
+    folder = media / 'assets' / GONE
+    ticks = iter([0.0, 0.0, 0.0, 1.0])
+    budget = SweepBudget(1, clock=lambda: next(ticks))
+
+    assert may_remove_folder(str(folder), 'x', os.lstat(folder), time.time(), budget) is False
+
+    assert (budget.left, budget.kept_folders) == (1, set())
 
 
 def test_orphan_files_stop_where_the_budget_runs_out(media, orm, mocker):

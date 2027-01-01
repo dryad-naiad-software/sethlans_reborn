@@ -90,6 +90,14 @@ class TestSkips:
 
 class TestExitCodes:
 
+    def test_an_unusable_settings_file_is_a_failure_before_anything_is_applied(self, parts, mocker):
+        """#928: the file may hold a finished setup, so nothing is read, applied or recorded; the result says why."""
+        mocker.patch.object(unattended.settings_file, "setup_status", return_value=(None, "sethlans.ini is not yours"))
+        code, result = _run()
+        assert code == 2 and result["errors"] == ["sethlans.ini is not yours"]
+        parts.read.assert_not_called()
+        parts.apply.assert_not_called()
+
     @pytest.mark.parametrize("outcome, code", [(SAVED, 0), (INVALID, 1), (UNWRITABLE, 2)],
                              ids=["saved", "invalid-400", "failure-500"])
     def test_apply_outcome(self, parts, outcome, code):

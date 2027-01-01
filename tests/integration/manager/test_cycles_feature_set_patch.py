@@ -7,8 +7,8 @@ Integration tests: updates cannot leave a job EXPERIMENTAL on Blender 5.0+ (#244
 The pair checked is the one the row has after the PATCH: the sent values
 over the stored ones, with the version the row really renders with (its
 own ``blender_version``, else its asset's project's). Only a job accepts
-another ``cycles_feature_set``, ``blender_version`` or ``asset_id`` on PATCH;
-an animation's and a tiled job's are fixed (#646).
+another ``cycles_feature_set`` or ``blender_version`` on PATCH, and its asset
+changes only inside its project (#930); an animation's and a tiled job's are fixed (#646).
 """
 
 import pytest
@@ -103,37 +103,3 @@ class TestFeatureSetChange:
         pk = created_pk(post(admin_client, 'job', asset52))
         resp = patch(admin_client, 'job', pk, {'cycles_feature_set': 'SUPPORTED'})
         assert resp.status_code == 200, resp.data
-
-
-def _move(asset):
-    """The PATCH body that moves a job to ``asset``."""
-    return {'asset_id': asset.pk}
-
-
-@pytest.mark.django_db
-class TestAssetMove:
-
-    def test_experimental_moved_to_5x_project_asset_refused(self, admin_client, asset, asset52):
-        pk = created_pk(post(admin_client, 'job', asset, cycles_feature_set='EXPERIMENTAL'))
-        resp = patch(admin_client, 'job', pk, _move(asset52))
-        assert feature_set_error(resp) == expected_message('5.2')
-        assert _row(pk).asset_id == asset.pk
-
-    def test_supported_moved_to_5x_project_asset_allowed(self, admin_client, asset, asset52):
-        pk = created_pk(post(admin_client, 'job', asset))
-        resp = patch(admin_client, 'job', pk, _move(asset52))
-        assert resp.status_code == 200, resp.data
-        assert _row(pk).asset_id == asset52.pk
-
-    def test_experimental_with_4x_override_moved_to_5x_asset_allowed(self, admin_client, asset, asset52):
-        pk = created_pk(post(admin_client, 'job', asset, cycles_feature_set='EXPERIMENTAL',
-                             blender_version=version('4.5').pk))
-        resp = patch(admin_client, 'job', pk, _move(asset52))
-        assert resp.status_code == 200, resp.data
-        assert _row(pk).asset_id == asset52.pk
-
-    def test_experimental_moved_from_5x_to_4x_asset_allowed(self, admin_client, asset, asset52):
-        pk = created_pk(post(admin_client, 'job', asset52))
-        resp = patch(admin_client, 'job', pk, {**_move(asset), 'cycles_feature_set': 'EXPERIMENTAL'})
-        assert resp.status_code == 200, resp.data
-        assert _pair(pk) == ('EXPERIMENTAL', None)

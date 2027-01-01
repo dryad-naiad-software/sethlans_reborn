@@ -115,8 +115,8 @@ def remove_stored_video(name):
     """Remove the stored video ``name``, then its folder if that is left empty (``media_remove`` rules).
 
     Used for an animation video's ``.../videos/<video id>/<slug>.<container>``;
-    a failure is logged, never raised; what is left is removed by the next
-    start sweep (``media_sweep``, VO-DEL-6) once over an hour old.
+    a failure is logged, never raised; what is left is removed by a start
+    sweep (``media_sweep``, VO-DEL-6) once it is 30 days old.
     """
     try:
         media_remove.remove_file(name)

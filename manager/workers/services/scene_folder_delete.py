@@ -5,14 +5,15 @@
 Removal of a deleted project's scene folder, logged (Blender scenes SC-UP-10).
 
 Used by the project delete and by a scene upload whose project went away.
-It stays a module of its own that imports only :mod:`.media_remove`: a
-serializer uses it, so it must not lead back to the serializers (#630).
+It stays a module of its own that imports only :mod:`.media_remove` and
+:mod:`.media_sweep_age`: a serializer uses it, so it must not lead back to the serializers (#630).
 """
 
 import logging
 import uuid
 
 from . import media_remove
+from .media_sweep_age import KEEP_UNKNOWN_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,6 @@ def remove_scene_folder(project_pk):
     if gone:
         logger.info("Removed the scene folder of deleted project %s.", name)
     else:
-        logger.warning("Could not remove the scene folder of deleted project %s; the next start sweep removes it.",
-                       name)
+        logger.warning("Could not remove the scene folder of deleted project %s; a server start removes it once it is "
+                       "%s days old.", name, KEEP_UNKNOWN_DAYS)
     return gone

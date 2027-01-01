@@ -19,6 +19,12 @@ class SettingsFileError(OSError):
     """The settings file exists but cannot be trusted, read or parsed."""
 
 
+def unusable_reason(exc: OSError) -> str:
+    """What a person is told when the settings file is there but cannot be used (#928)."""
+    return (f"{str(exc).rstrip('.')}. Sethlans does not start without its settings. Correct that file, or move it away "
+            "to set up again, then start Sethlans again.")
+
+
 def new_parser() -> configparser.RawConfigParser:
     """An empty parser with the settings file's options (no interpolation)."""
     return configparser.RawConfigParser(interpolation=None)
