@@ -10,7 +10,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('workers', '0064_render_record'),
+        ('workers', '0066_asset_card_hold'),
     ]
 
     operations = [
