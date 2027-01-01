@@ -172,7 +172,7 @@
    },
    "MovieGraphBurnInNode": {
     "source": "UMovieGraphBurnInNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphBurnInNode.h:22",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphBurnInNode",
     "used_by": [
      "stubs"
     ]
@@ -357,14 +357,14 @@
    },
    "MovieGraphUIRendererNode": {
     "source": "UMovieGraphUIRendererNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphUIRendererNode.h:18",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphUIRendererNode",
     "used_by": [
      "stubs"
     ]
    },
    "MovieGraphWidgetRendererBaseNode": {
     "source": "UMovieGraphWidgetRendererBaseNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphWidgetRendererBaseNode.h:22",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphWidgetRendererBaseNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1077,7 +1077,7 @@
    },
    "composite_onto_final_image": {
     "source": "property on MovieGraphWidgetRendererBaseNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphWidgetRendererBaseNode.h:33",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphUIRendererNode, MovieGraphBurnInNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1297,7 +1297,7 @@
    },
    "override_b_composite_onto_final_image": {
     "source": "property on MovieGraphWidgetRendererBaseNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphWidgetRendererBaseNode.h:29",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphUIRendererNode, MovieGraphBurnInNode",
     "used_by": [
      "scripts",
      "stubs"
