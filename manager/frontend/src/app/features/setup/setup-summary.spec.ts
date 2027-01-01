@@ -34,6 +34,12 @@ describe('setup-summary (#882)', () => {
     expect(line('account')).toBe("The admin accounts stay as they are. This computer's page keeps its password.");
   });
 
+  it('#893: names two equal cards with their addresses', () => {
+    form.cards = [setupCard(), setupCard({ address: 'gpu1', key: 'pci:0000:02:00.0' })];
+    Object.assign(form.worker, { compute: 'gpu', cards: ['gpu0', 'gpu1'] });
+    expect(line('cards')).toContain('GeForce RTX 4090 (PCI 01:00.0), GeForce RTX 4090 (PCI 02:00.0), each');
+  });
+
   it('mentions cards that were found but are off, not for a computer that only manages', () => {
     form.cards = [setupCard()];
     expect(line('cards')).toBe('Only the processor. A graphics card was found but is off.');

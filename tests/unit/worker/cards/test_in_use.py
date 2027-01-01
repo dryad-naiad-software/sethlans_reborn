@@ -13,7 +13,7 @@ import pytest
 
 from sethlans_worker_agent import config_compute, config_store
 from sethlans_worker_agent.capacity import card_check
-from sethlans_worker_agent.cards import in_use, os_probe
+from sethlans_worker_agent.cards import in_use, matching, os_probe
 from sethlans_worker_agent.cards import inventory as inventory_module
 from sethlans_worker_agent.cards.in_use import (
     COMBINE_PROBLEM_TEXT, NO_TICK_TEXT, NONE_USABLE_TEXT, CardInUse, blender_cards_in_use, one_family,
@@ -81,6 +81,13 @@ class TestBlenderCardsInUse:
         sect = section('gpu', 'split', [KEY_XT_03], inv(xt_03()))
         swapped = dataclasses.replace(xt_03(), device_id=0x7448)
         assert blender_cards_in_use(inv(swapped), sect) == ()
+
+    def test_a_choice_saved_under_the_stand_in_name_stays(self):
+        """#893: the card got its real name; the choice and the card in use stay."""
+        sect = section('gpu', 'split', [KEY_XT_03], inv(dataclasses.replace(xt_03(), name='AMD GPU 1002:744c')))
+        result = matching.evaluate(sect, inv(xt_03()))
+        assert result.states == {KEY_XT_03: matching.OK} and not result.problem
+        assert [c.key for c in blender_cards_in_use(inv(xt_03()), sect)] == [KEY_XT_03]
 
     def test_renamed_card_with_the_same_ids_is_used(self):
         sect = section('gpu', 'split', [KEY_XT_03], inv(xt_03()))

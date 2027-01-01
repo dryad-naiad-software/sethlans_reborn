@@ -31,12 +31,10 @@
     return answer ? answer.cards : [];
   }
 
-  // The name, with the PCI address when another card has the same name; the key of an unknown card.
+  // The card's name, told apart from a twin's; the key of an unknown card.
   function cardName(key, cards) {
     var card = cards.filter(function(c) { return c.key === key; })[0];
-    if (!card) return key;
-    var twins = cards.filter(function(c) { return c.name === card.name; }).length > 1;
-    return twins ? S.cardText.cardLabel(card) : card.name;
+    return card ? S.cardText.cardName(card, cards) : key;
   }
 
   function jobRow(job, cards) {

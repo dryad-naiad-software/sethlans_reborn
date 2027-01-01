@@ -55,7 +55,7 @@ def test_every_claim_replaces_the_device(admin_client, worker_with_token, make_w
     job_id = create_job(admin_client, asset, 'CardJob')
     assert _said(admin_client, job_id) == (None, None)
     _claim(client, first, job_id, device=_gpu(A))
-    assert _said(admin_client, job_id) == ('GeForce RTX 5080', None)
+    assert _said(admin_client, job_id) == ('GeForce RTX 5080 (PCI 01:00.0)', None)  # one of two alike (#893)
     requeue_job(job_id)()
     assert _said(admin_client, job_id) == (None, None)
     _claim(other_client, second, job_id, device=_gpu(A, B))

@@ -105,7 +105,7 @@
     setText('hw-cpu', hw.cpu_threads);
 
     var gpus = hw.gpus || [];
-    list('hw-gpus', gpus.map(function(g) { return g.name + ' (' + g.type + ')'; }), hw.gpus_known ? 'No GPUs detected' : 'Not known yet');
+    list('hw-gpus', gpus.map(function(g) { return S.cardText.cardName(g, gpus) + ' (' + g.type + ')'; }), hw.gpus_known ? 'No GPUs detected' : 'Not known yet');
     list('tools-list', data.tools || [], 'No Blender versions installed');
 
     var parked = Array.isArray(data.benchmark_parked) ? data.benchmark_parked : [];

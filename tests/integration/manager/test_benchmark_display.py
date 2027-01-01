@@ -61,6 +61,14 @@ def test_one_item_per_live_device_with_relative_to_the_fastest(admin_client, mak
     assert all(item['settings_reported'] for item in fast_items.values())
 
 
+def test_two_equal_cards_are_told_apart(admin_client, make_worker_client):
+    """#893: also when only one of them is ticked; a card alone keeps its plain name."""
+    _worker(make_worker_client, 'twins', cards=[card(name='RTX'), card(key=KEY_2, name='RTX', ticked=False)])
+    _worker(make_worker_client, 'one', cards=[card(name='RTX')])
+    shown = {name: _by_key(items)[KEY]['device_name'] for name, items in _display(admin_client).items()}
+    assert shown == {'twins': f"RTX (PCI {KEY.removeprefix('pci:0000:')})", 'one': 'RTX'}
+
+
 def test_cpu_and_gpu_figures_are_compared_apart(admin_client, make_worker_client):
     """BM-16: the fastest is per class; a 2 s GPU row does not make a CPU row slow."""
     quick = _worker(make_worker_client, 'quick')

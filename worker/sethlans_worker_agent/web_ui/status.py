@@ -20,6 +20,7 @@ from sethlans_worker_agent import (
     blender_executor, config, hardware_detection, job_processor, runtime_state, unreal_bridge)
 from sethlans_worker_agent.benchmark import due as benchmark_due
 from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
+from sethlans_worker_agent.cards.identity import blender_key, blender_name
 from sethlans_worker_agent.web_ui import worker_view
 from sethlans_worker_agent.web_ui.auth import is_password_configured
 from sethlans_worker_agent.hardware_detection import (
@@ -104,7 +105,8 @@ def get_status_snapshot():
     gpu_list = []
     for gpu in gpu_details:
         gpu_list.append({
-            'name': gpu.get('name', 'Unknown'),
+            'key': blender_key(gpu.get('id')),  # tells two cards of one name apart (#893)
+            'name': blender_name(gpu.get('name')) or 'Unknown',
             'type': gpu.get('type', 'Unknown'),
         })
 

@@ -29,7 +29,7 @@ from sethlans_worker_agent import config_compute, unreal_switch
 from sethlans_worker_agent.capacity import rebuild
 from sethlans_worker_agent.cards import choice, holds_view, inventory, matching, os_probe, screens, store, store_requests
 from sethlans_worker_agent.cards import warnings as card_warnings
-from sethlans_worker_agent.cards.identity import APPLE_GPU_KEY, KEY_PREFIX, card_key, clean_name, key_address
+from sethlans_worker_agent.cards.identity import APPLE_GPU_KEY, KEY_PREFIX, card_key, clean_name, short_address
 from sethlans_worker_agent.cards.in_use import FAMILIES
 from sethlans_worker_agent.config_store.io import ConfigLockTimeoutError
 
@@ -66,12 +66,6 @@ def probe_now() -> Probe:
 def address_of(key: str) -> str:
     """The text a page sends for a card: the PCI address without ``pci:``, or ``apple-gpu``."""
     return key[len(KEY_PREFIX):] if key.startswith(KEY_PREFIX) else key
-
-
-def short_address(key: str) -> Optional[str]:
-    """``bus:device.function`` for the card label, or ``None`` for a card without a PCI address."""
-    address = key_address(key)
-    return f'{address[1]:02x}:{address[2]:02x}.{address[3]:x}' if address is not None else None
 
 
 def blender_check_state(blender_cards, checking: bool = False, check_failed: bool = False) -> str:

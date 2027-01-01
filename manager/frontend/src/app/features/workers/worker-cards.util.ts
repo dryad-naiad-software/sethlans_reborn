@@ -87,6 +87,13 @@ export function cardName(card: { key: string; name?: string }): string {
   return card.name || addressLabel(card.key) || 'Graphics card';
 }
 
+/** The card's name; with its address when another of the machine's `cards` has the same name (#893). */
+export function cardLabel(card: { key: string; name?: string }, cards: readonly { key: string; name?: string }[]): string {
+  const address = addressLabel(card.key);
+  const twin = !!card.name && cards.some(other => other.key !== card.key && other.name === card.name);
+  return twin && address ? `${card.name} (${address})` : cardName(card);
+}
+
 export function stateLabel(state: CardState): string {
   return lookup(STATE_LABELS, state, 'Unknown state');
 }
@@ -106,8 +113,8 @@ export function alertLabel(kind: CardAlertKind): string {
   return lookup(ALERT_LABELS, kind, 'Card alert');
 }
 
-export function noticeText(notice: CardNotice): string {
-  return lookup(NOTICE_PREFIX, notice.kind, 'Card notice: ') + cardName(notice);
+export function noticeText(notice: CardNotice, cards: readonly CardEntry[]): string {
+  return lookup(NOTICE_PREFIX, notice.kind, 'Card notice: ') + cardLabel(notice, cards);
 }
 
 /** FR-CC-4: at least two non-null backends, all of one family. */
