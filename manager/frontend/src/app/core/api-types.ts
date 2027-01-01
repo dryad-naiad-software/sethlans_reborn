@@ -4318,7 +4318,7 @@ export interface components {
             };
             /** @description Unreal sequences: seconds of footage per piece (5-600, default 30). */
             unreal_piece_seconds?: number;
-            /** @description Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000). */
+            /** @description Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000; 0 means the least, one frame). */
             unreal_lead_in_ms?: number;
             /** @description Unreal sequences: sound on by default; each submission sets it. */
             unreal_sound?: boolean;
@@ -4612,7 +4612,7 @@ export interface components {
             };
             /** @description Unreal sequences: seconds of footage per piece (5-600, default 30). */
             unreal_piece_seconds?: number;
-            /** @description Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000). */
+            /** @description Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000; 0 means the least, one frame). */
             unreal_lead_in_ms?: number;
             /** @description Unreal sequences: sound on by default; each submission sets it. */
             unreal_sound?: boolean;
@@ -4648,7 +4648,7 @@ export interface components {
             };
             /** @description Unreal sequences: seconds of footage per piece (5-600, default 30). */
             unreal_piece_seconds?: number;
-            /** @description Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000). */
+            /** @description Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000; 0 means the least, one frame). */
             unreal_lead_in_ms?: number;
             /** @description Unreal sequences: sound on by default; each submission sets it. */
             unreal_sound?: boolean;

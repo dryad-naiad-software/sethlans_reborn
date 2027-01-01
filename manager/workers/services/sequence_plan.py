@@ -14,7 +14,10 @@ database access.
 * Lead-in: every piece gets ``min(L, start - covered_start)``
   frames, where ``covered_start`` is the first frame of the gap-free
   stretch of **all** discovered shots holding the start.  So a piece right
-  after a gap or at the playback start gets none.
+  after a gap or at the playback start gets none.  ``L`` is at least one
+  frame, also with a setting of 0: Unreal mutes the shot before a cut only
+  when it touches the rendered range, else that shot shows in the samples
+  the first picture takes before the cut (#917).
 * Audio runs (FR-SP-5): one per run, rendered from ``r0``.
 
 The pilot's frames are ``sequence_pilot``.  Frames are edit frames; every
@@ -210,7 +213,7 @@ def plan(shots, selection, rate, piece_seconds, lead_in_ms, playback_start=0):
         raise PlanError(f"The submission has {len(parts)} shots; at most {MAX_SUBMISSION_SHOTS} are allowed.")
     runs = split_runs(parts)
     target = max(1, round(piece_seconds * num / den))
-    lead = round(lead_in_ms / 1000 * num / den)
+    lead = max(1, round(lead_in_ms / 1000 * num / den))
     pieces = []
     for run in runs:
         _run_pieces(run, target, target + target // 2, pieces)
