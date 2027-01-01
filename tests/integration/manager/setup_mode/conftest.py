@@ -27,6 +27,11 @@ from .manager_process import ManagerProcess
 from .setup_process import SetupProcess
 
 
+@pytest.fixture
+def fast_hashing():
+    """Off here: these tests are about the real stored hash."""
+
+
 @pytest.fixture(autouse=True)
 def _isolated_user_folders(monkeypatch, tmp_path):
     local = tmp_path / "localappdata"

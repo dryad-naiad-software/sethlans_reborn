@@ -23,6 +23,8 @@ from tests._blender_cache_platforms import _forget_reported_platforms  # noqa: F
 from .scene_helpers import csrf_client, scene_roots  # noqa: F401 - Blender scenes fixtures
 from .client_token_helpers import fresh_client_limiters, pairing_clock  # noqa: F401 - Blender add-on BA-MGR fixtures
 from .estimate_helpers import fixed_clock  # noqa: F401 - estimates and project cards, #857, #859
+from .fresh_warnings import _fresh_cap_warnings, _fresh_identity_warning_state  # noqa: F401 - autouse
+from .password_hashing import fast_hashing  # noqa: F401 - autouse
 from .split_shot_sweep import _split_shot_sweep_every_time  # noqa: F401 - autouse, #751
 from workers import enrollment_key
 from workers.models import SupportedBlenderVersion, Project, Asset, Worker
@@ -153,31 +155,6 @@ def booted(worker_with_token):
     Worker.objects.filter(pk=worker.pk).update(boot_id=BOOTED_BOOT_ID)
     worker.refresh_from_db()
     return worker, client
-
-
-@pytest.fixture(autouse=True)
-def _fresh_identity_warning_state(monkeypatch):
-    """Give every test an empty shared-identity warning record.
-
-    ``worker_reconcile`` rate-limits that warning per worker in module
-    state; without this a test could inherit another test's record.
-    """
-    from workers.services import worker_reconcile
-    monkeypatch.setattr(worker_reconcile, '_identity_warned_at', {})
-
-
-@pytest.fixture(autouse=True)
-def _fresh_cap_warnings():
-    """Forget when the open-pilot cap was last logged.
-
-    ``machine_tests`` logs the cap at most once an hour per worker pk in
-    module state; pks repeat across tests, so without this a test could
-    miss its WARNING because an earlier test logged it.
-    """
-    from workers.services.machine_tests import reset_cap_warnings
-    reset_cap_warnings()
-    yield
-    reset_cap_warnings()
 
 
 @pytest.fixture

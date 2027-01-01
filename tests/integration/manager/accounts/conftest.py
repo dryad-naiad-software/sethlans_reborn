@@ -17,9 +17,3 @@ def fresh_login_limits():
     yield
     login_limits.reset()
     signup_limits.reset()
-
-
-@pytest.fixture(autouse=True)
-def fast_hashing(settings):
-    """A cheap hasher: these tests sign in many times; what they check is how often a hash runs, not its cost."""
-    settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
