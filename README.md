@@ -659,6 +659,8 @@ Sethlans has no backup function of its own. With the built-in SQLite database, a
 
 The backup holds secrets in plain form: the certificate's private key, the workers' tokens and the enrollment key. Store it as safely as the manager itself. Unreal project archives on your share are not part of it.
 
+Sethlans limits the files it made itself (the database in the data folder, its own keys, and `sethlans.ini` in the settings folder) to the account that runs it, on Windows also to the system itself. Files you keep elsewhere keep their rights. Run a backup program as that account, or with system rights (`SYSTEM` on Windows, `root` elsewhere).
+
 **Restore:**
 
 1. Install the same or a newer version, and do not go through setup. Quit Sethlans if it runs.

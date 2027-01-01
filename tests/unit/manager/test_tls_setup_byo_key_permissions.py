@@ -39,7 +39,7 @@ def _run_byo(tmp_path, system='Linux'):
                          return_value=MagicMock()), \
             patch.object(tls_setup.platform, 'system',
                          return_value=system), \
-            patch.object(tls_setup, '_enforce_key_permissions') as enforce, \
+            patch.object(tls_setup, 'restore_owner_only') as enforce, \
             patch('subprocess.run') as run:
         result = tls_setup.setup_certificates(False, tmp_path, tmp_path)
     return key, result, enforce, run
@@ -119,7 +119,7 @@ def test_self_signed_pair_still_enforces_permissions_issue_578(tmp_path):
                          return_value=MagicMock()), \
             patch.object(tls_setup, 'get_cert_fingerprint',
                          return_value='fp'), \
-            patch.object(tls_setup, '_enforce_key_permissions') as enforce:
+            patch.object(tls_setup, 'restore_owner_only') as enforce:
         _, key, _ = tls_setup.setup_certificates(False, tmp_path, tmp_path)
     enforce.assert_called_once_with(key)
     assert key == tmp_path / 'key.pem'
