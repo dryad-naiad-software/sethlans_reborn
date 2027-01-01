@@ -35,6 +35,19 @@ def check_external_caddyfile(external: Path, env_name: str) -> None:
         raise CaddyfileNotFoundError(f"{env_name} target is not readable: {external}")
 
 
+def own_folders(caddyfile: Path) -> Dict[str, str]:
+    """Caddy's folder for its own small files, beside ``caddyfile`` (#941).
+
+    Without it Caddy writes ``instance.uuid`` and ``last_clean.json`` at every
+    start into the account's own Caddy folder (``%APPDATA%\\Caddy``,
+    ``~/.local/share/caddy``, ``~/Library/Application Support/Caddy``), which
+    may be that of somebody's own Caddy. Caddy reads these two variables on
+    every system and makes a folder ``caddy`` in them.
+    """
+    folder = str(Path(caddyfile).absolute().parent)
+    return {"XDG_CONFIG_HOME": folder, "XDG_DATA_HOME": folder}
+
+
 def env_overlay(mapping: Mapping[str, str], template_kwargs: Mapping[str, object],
                 extra_env: Mapping[str, str]) -> Dict[str, str]:
     """The environment an external Caddyfile reads its values from."""

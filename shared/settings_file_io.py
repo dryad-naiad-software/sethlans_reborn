@@ -69,7 +69,8 @@ def ensure_owner_only_dir(folder) -> Path:
                                               f"{owner_only_acl.NO_OWNERS_REMEDY}")
             raise SettingsPermissionError(f"Settings folder {folder} is not owned by the current user")
         if not owner_only_acl.verify_owner_only(folder):
-            _warn_loose_dir_once(folder)
+            if first_report_of(folder):
+                logger.warning("Settings folder %s is not owner-only; other accounts may list it", folder)
         return folder
     folder.parent.mkdir(parents=True, exist_ok=True)
     owner_only_acl.create_owner_only_dir(folder)  # False: another process won the race
@@ -78,13 +79,14 @@ def ensure_owner_only_dir(folder) -> Path:
     return folder
 
 
-def _warn_loose_dir_once(folder: Path) -> None:
+def first_report_of(folder) -> bool:
+    """True once per process for ``folder``: the caller then warns that it is not owner-only."""
     key = os.path.normcase(os.path.abspath(folder))
     with _warned_lock:
         if key in _warned_loose_dirs:
-            return
+            return False
         _warned_loose_dirs.add(key)
-    logger.warning("Settings folder %s is not owner-only; other accounts may list it", folder)
+    return True
 
 
 def make_owner_only(path) -> None:

@@ -26,7 +26,8 @@ def test_the_manager_restores_its_settings_file_and_secret_key(settings_dir, moc
 
 
 def test_the_launcher_restores_the_settings_file_before_it_reads_it(tmp_path, mocker):
-    """Requirement: the launcher reads sethlans.ini first, also where only a worker runs."""
+    """Requirement: the launcher reads sethlans.ini first, also where only a worker runs; its own folders
+    setup and logs are put right (#939) before the record of children in setup is used."""
     from launcher import run_launcher
 
     order = mocker.Mock()
@@ -36,9 +37,11 @@ def test_the_launcher_restores_the_settings_file_before_it_reads_it(tmp_path, mo
     mocker.patch.object(run_launcher, "acquire_single_instance_lock", return_value=tmp_path / "lock")
     mocker.patch.object(run_launcher, "_prepare_logs", order.logs)
     mocker.patch.object(run_launcher, "restore_settings_file", order.restore)
+    mocker.patch.object(run_launcher, "restore_owner_only_dir", order.folder)
     mocker.patch.object(run_launcher.leftovers, "take_over", order.take_over)
     run_launcher._take_lock()
-    assert [call[0] for call in order.mock_calls][:3] == ["logs", "restore", "take_over"]
+    assert [call[0] for call in order.mock_calls][:5] == ["logs", "restore", "folder", "folder", "take_over"]
+    assert [call.args[0] for call in order.folder.call_args_list] == [tmp_path / "setup", tmp_path / "logs"]
 
 
 @pytest.mark.parametrize("own_certificate", [False, True])

@@ -86,7 +86,7 @@ def _busy_address(host: str, port: int) -> Optional[str]:
 def _server(answers: dict, ctx: Context, errors: fields.Errors) -> Tuple[Optional[str], Optional[int]]:
     server = fields.section(answers, "server", errors)
     host = fields.text(server, "host", "server.host", errors, required=True, label="The bind address")
-    if host is not None and host not in net.bind_addresses():
+    if host is not None and not net.can_bind(host):
         errors.add("server.host", "Choose 0.0.0.0, 127.0.0.1 or an address of this machine.")
         host = None
     pinned = env_port()  # manager modes only: this runs for them (#371)

@@ -64,7 +64,8 @@ from launcher.launcher_args import parse_args  # noqa: E402
 from launcher.loop_context import LoopContext  # noqa: E402
 from launcher.paths import get_data_dir  # noqa: E402
 from launcher.single_instance import LockFileError, acquire_single_instance_lock, release_lock  # noqa: E402
-from shared.owner_only_restore import restore_settings_file  # noqa: E402
+from shared.owner_only_restore import restore_owner_only_dir, restore_settings_file  # noqa: E402
+from shared.settings_file import SETUP_SUBDIR  # noqa: E402
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir  # noqa: E402
 from shared.version import get_version  # noqa: E402
 
@@ -198,6 +199,8 @@ def _take_lock() -> Optional[Path]:
         return None
     _prepare_logs(data_dir)
     restore_settings_file()  # copied back from a backup, it has only its folder's rights
+    for name in (SETUP_SUBDIR, "logs"):  # the same (#939); before the record in setup/ is written anew
+        restore_owner_only_dir(data_dir / name)
     record = leftovers.take_over(data_dir)
     if record is None:
         return None

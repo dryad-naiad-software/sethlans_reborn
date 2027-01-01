@@ -83,7 +83,9 @@ def adapt_listens(caddy: Path, caddyfile: Path, env: dict | None = None):
         env={**os.environ, **(env or {})},
     )
     assert proc.returncode == 0, proc.stderr
-    servers = json.loads(proc.stdout)["apps"]["http"]["servers"]
+    config = json.loads(proc.stdout)
+    assert config["admin"]["config"]["persist"] is False  # Caddy keeps no copy of it in its own folder (#941)
+    servers = config["apps"]["http"]["servers"]
     return sorted(server["listen"] for server in servers.values())
 
 

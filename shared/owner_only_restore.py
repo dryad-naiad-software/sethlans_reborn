@@ -12,6 +12,13 @@ the files it uses:
 * manager: ``secret_key``, the key of its own self-signed certificate and its
   database file (``sethlans_manager.db_file_rights``)
 * worker: ``config.json`` and the key of its own self-signed certificate
+* launcher: the settings folder's ``setup`` and ``logs`` folders, which are
+  Sethlans's alone (:func:`restore_owner_only_dir`, #939)
+
+The settings folder itself is not changed, only reported when it is not
+owner-only: an administrator may have chosen it (``SETHLANS_SETTINGS_DIR``) or
+shared it on purpose, and on Windows new rights on it would pass on to
+everything below it, pictures and scenes included.
 
 Left alone: a missing file, a link, anything but a regular file, a file only
 its owner can use already, and a file of another account. The last gets one
@@ -33,7 +40,7 @@ from pathlib import Path
 
 from shared import owner_only_acl, settings_file
 from shared.data_folder_rules import is_link
-from shared.settings_file_io import make_owner_only
+from shared.settings_file_io import first_report_of, make_owner_only
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +79,48 @@ def restore_owner_only(path, *, in_use: bool = False, quiet: bool = False) -> bo
     if changed and not quiet:
         logger.info("Limited %s to its owner again.", path)
     return True
+
+
+def restore_owner_only_dir(path) -> bool:
+    """:func:`restore_owner_only` for a folder that only Sethlans uses, and only one this account owns.
+
+    Exact (``verify_owner_only``), as the programs that use the folder are:
+    rights that only come from the folder above do not count.
+    """
+    path = Path(path)
+    try:
+        found = os.lstat(path)
+        if not stat.S_ISDIR(found.st_mode) or is_link(path):
+            return False
+        if not owner_only_acl.is_owned_by_current_user(path):
+            _say_not_ours(path, found, logger.warning)
+            return False
+        if owner_only_acl.verify_owner_only(path):
+            return True
+        if os.name == "nt":
+            make_owner_only(path)
+        else:
+            _restore_posix_dir(path)
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        first_report_of(path)  # this is the one warning about it
+        logger.warning(_NOT_LIMITED, path, type(exc).__name__)
+        return False
+    logger.info("Limited %s to its owner again.", path)
+    return True
+
+
+def _restore_posix_dir(path: Path) -> None:
+    """``fchmod`` on a descriptor that cannot be a link."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(f"{path} belongs to another account")
+        os.fchmod(fd, 0o700)
+        _require_private(path, os.fstat(fd))
+    finally:
+        os.close(fd)
 
 
 def _is_root() -> bool:
