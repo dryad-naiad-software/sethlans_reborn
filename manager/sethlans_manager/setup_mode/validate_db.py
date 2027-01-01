@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Advanced database section (FR-WZ-5, FR-WZ-7b).
+The database settings of the setup page (FR-WZ-5, FR-WZ-7b).
 
 Turns ``answers["database"]`` into the ``sethlans.ini [database]`` keys.
 An empty password keeps the stored one (the form never shows it). With

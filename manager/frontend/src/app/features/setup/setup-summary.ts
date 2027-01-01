@@ -84,9 +84,13 @@ function databaseText(form: SetupForm): string {
   return `Database: ${ENGINES[db.engine]}, "${db.name}" on ${db.host}${port}, ${db.tls ? 'encrypted' : 'not encrypted'}`;
 }
 
-/** Everything that only the advanced mode can change and that is not as usual. */
+/** Everything under "More settings" that is not as usual, in the order of its fields. */
 export function unusualSettings(form: SetupForm, proposed: SetupProposed): string[] {
   const lines: string[] = [];
+  if (form.data_folder.path !== proposed.dataPath) lines.push(`Files go to ${form.data_folder.path || 'none'}`);
+  if (form.mode !== 'manager' && form.worker.name !== proposed.workerName) {
+    lines.push(`Name of this computer in Sethlans: ${form.worker.name || 'none'}`);
+  }
   if (form.mode !== 'worker') {
     if (form.server.host !== '0.0.0.0') {
       lines.push(form.server.host === '127.0.0.1' ? 'Network: only this computer can reach the manager'
@@ -95,9 +99,6 @@ export function unusualSettings(form: SetupForm, proposed: SetupProposed): strin
     if (form.server.port !== 8080) lines.push(`Port: ${form.server.port ?? 'none'}`);
     const database = databaseText(form);
     if (database) lines.push(database);
-  }
-  if (form.mode !== 'manager' && form.worker.name !== proposed.workerName) {
-    lines.push(`Name of this computer in Sethlans: ${form.worker.name || 'none'}`);
   }
   return lines;
 }

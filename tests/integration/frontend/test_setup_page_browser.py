@@ -9,8 +9,8 @@ worker program (``_setup_page_browser``); every page is at phone width.
 No database is used, so pytest-playwright's session ``browser`` is used (a
 module's own Playwright cannot start while that one's loop runs).
 One test per behaviour: the token step, the three ways through the steps, the
-advanced mode, a refusal, Back and a reload, submit and finish page, and the
-phone layout.
+closed section "More settings", a refusal, Back and a reload, submit and finish
+page, and the phone layout.
 """
 import configparser
 import re
@@ -75,13 +75,11 @@ def test_only_manage_in_steps_and_restarting_finish(browser, tmp_path, data_root
     with sp.setup_server(tmp_path) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc)
         sp.choose(page, 'Only manage')
-        sp.data_folder_in_advanced(page, data_root)
         expect(page.get_by_role('list', name='Steps').get_by_role('listitem')).to_have_count(3)
         sp.next_step(page, 'Your account')
         expect(page.get_by_label("Use the same password")).to_have_count(0)
         sp.fill_admin(page)
-        sp.next_step(page, 'Is everything right?')
-        expect(page.locator('app-setup-summary')).to_contain_text(str(data_root))
+        sp.last_step_with_folder(page, data_root)
         sp.save(page)
         expect(page.get_by_text('Sethlans is restarting')).to_be_visible(timeout=sp.SUBMIT_WAIT_MS)
         assert _saved_mode(proc) == 'manager'
@@ -94,7 +92,6 @@ def test_manage_and_render_in_steps_sends_the_switches_and_one_password(browser,
     payload carries the prefilled name (the form's own default, which depends on the host)."""
     with sp.setup_server(tmp_path) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc)
-        sp.data_folder_in_advanced(page, data_root)
         sp.next_step(page, 'What may Sethlans render with?')
         card_a, card_b, processor = (_switch(page, name) for name in (sp.CARD_A['name'], sp.CARD_B['name'], 'Processor'))
         expect(card_a).not_to_be_checked()
@@ -115,7 +112,7 @@ def test_manage_and_render_in_steps_sends_the_switches_and_one_password(browser,
         sp.next_step(page, 'Your account')
         expect(page.get_by_label("Use the same password for this computer's page")).to_be_checked()
         sp.fill_admin(page)
-        sp.next_step(page, 'Is everything right?')
+        sp.last_step_with_folder(page, data_root)
         sp.save(page)
         expect(page.get_by_text('Sethlans is restarting')).to_be_visible(timeout=sp.SUBMIT_WAIT_MS)
 
@@ -136,7 +133,6 @@ def test_only_render_in_steps_after_a_refused_key(browser, tmp_path, data_root):
     with sp.setup_server(tmp_path, answers) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc)
         sp.choose(page, 'Only render')
-        sp.data_folder_in_advanced(page, data_root)
         sp.next_step(page, 'Which manager does it work for?')
         found = page.locator('.managers label', has_text=sp.FARM['name'])
         for text in (f"{sp.FARM['host']}, port {sp.FARM['port']}", sp.FARM['manager_id']):
@@ -147,7 +143,7 @@ def test_only_render_in_steps_after_a_refused_key(browser, tmp_path, data_root):
         sp.next_step(page, 'What may Sethlans render with?')
         sp.next_step(page, "A password for this computer's page")
         sp.fill_page_password(page)
-        sp.next_step(page, 'Is everything right?')
+        sp.last_step_with_folder(page, data_root)
         sp.save(page)
 
         expect(key).to_be_focused(timeout=sp.SUBMIT_WAIT_MS)
@@ -171,65 +167,67 @@ def test_only_render_in_steps_after_a_refused_key(browser, tmp_path, data_root):
         assert accepted['ui_password'] == sp.WORKER_PASSWORD
 
 
-def test_advanced_mode_takes_the_entries_along_and_shows_every_refused_field(browser, tmp_path, data_root):  # noqa: F811
-    """#882, FR-WZ-2: what was entered in a step is on the page with everything; a refused setting
-    that no step has opens that page by itself; the entries of the page are what is saved."""
+def test_more_settings_are_folded_away_and_open_for_a_refused_one(browser, tmp_path, data_root):  # noqa: F811
+    """#936: there is one way through setup; the last step's section is closed, opens with the
+    keyboard, names a changed value once it is closed again, and opens by itself with the message
+    and the focus at a refused field; what it holds is what is saved."""
     with sp.setup_server(tmp_path) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc)
+        expect(page.get_by_role('button', name='Advanced mode')).to_have_count(0)
         sp.next_step(page, 'What may Sethlans render with?')
-        _switch(page, sp.CARD_A['name']).click()
         sp.next_step(page, 'Your account')
         sp.fill_admin(page)
-        sp.advanced(page)
-        expect(_switch(page, sp.CARD_A['name'])).to_be_checked()
-        expect(page.get_by_label('Username')).to_have_value('farmadmin')
-        page.get_by_label('Name of this computer in Sethlans').fill('attic-pc')
         page.get_by_label("Use the same password for this computer's page").uncheck()
         sp.fill_page_password(page)
-        sp.fill_data_folder(page, 'not/absolute')
-        sp.guided(page)
-        sp.next_step(page, 'Is everything right?')
-        expect(page.locator('app-setup-summary')).to_contain_text('attic-pc')
-        sp.save(page)
+        sp.last_step(page)
+        more, folder = sp.more_settings(page), page.get_by_label('Data folder')
+        expect(folder).to_be_hidden()
+        more.locator('summary').press('Enter')
+        page.get_by_label('Name of this computer in Sethlans').fill('attic-pc')
+        folder.fill('not/absolute')
+        more.locator('summary').press('Enter')
+        expect(folder).to_be_hidden()
+        for text in ('attic-pc', 'not/absolute'):
+            expect(more.get_by_role('list')).to_contain_text(text)
 
-        folder = page.get_by_label('Data folder')
+        sp.save(page)
         expect(folder).to_be_focused(timeout=sp.SUBMIT_WAIT_MS)
-        expect(page.get_by_role('alert')).to_contain_text('only the advanced mode has')
+        expect(more.locator('.setup-error')).to_have_count(1)
+        expect(page.get_by_role('alert')).to_contain_text('Some fields need a change')
         assert fake.applied() == []
         sp.fill_data_folder(page, data_root)
         sp.save(page)
         expect(page.get_by_text('Sethlans is restarting')).to_be_visible(timeout=sp.SUBMIT_WAIT_MS)
         assert _saved_mode(proc) == 'manager_worker'
         [payload] = fake.applied()
-        assert payload == {'compute': 'cpu_gpu', 'cards': [sp.CARD_A['address']], 'combine': False,
+        assert payload == {'compute': 'cpu', 'cards': [], 'combine': False,
                            'unreal_enabled': False, 'ui_password': sp.WORKER_PASSWORD, 'name': 'attic-pc'}
 
 
 def test_saved_card_not_on_this_machine_must_be_turned_off(browser, tmp_path, data_root):  # noqa: F811
     """FR-WZ-4 (worker-card-selection O10; frontend review B1): a saved card this machine no
-    longer has stays on as "not found on this computer", the submit is refused while it is on,
+    longer has stays on as "not found on this computer", setup does not go on while it is on,
     and once it is off the submit goes through with the remaining card."""
     with sp.setup_server(tmp_path, ((0, sp.ENROLLED),), sp.SAVED_GONE_CARD) as (proc, fake), \
             sp.phone_page(browser) as page:
         sp.open_form(page, proc)
         sp.choose(page, 'Only render')
-        sp.advanced(page)
+        sp.next_step(page, 'Which manager does it work for?')
+        sp.choose(page, sp.FARM['name'])
+        page.get_by_label('Enrollment key').fill(KEY_ACCEPTED)
+        sp.next_step(page, 'What may Sethlans render with?')
         gone = _switch(page, 'not found on this computer')
         expect(gone).to_be_checked()
         expect(page.locator('.missing-card')).to_contain_text(sp.GONE_CARD)
         expect(_switch(page, sp.CARD_A['name'])).to_be_checked()
-
-        sp.choose(page, sp.FARM['name'])
-        page.get_by_label('Enrollment key').fill(KEY_ACCEPTED)
-        sp.fill_page_password(page)
-        sp.fill_data_folder(page, data_root)
-        sp.save(page)
-        expect(page.get_by_text(f'Not a graphics card of this machine: {sp.GONE_CARD}')).to_be_visible(
-            timeout=sp.SUBMIT_WAIT_MS)
-        assert fake.applied() == []
+        page.get_by_role('button', name='Next:').click()
+        expect(page.get_by_text('Turn off the card that was not found.')).to_be_visible()
 
         gone.click()
         expect(gone).to_have_count(0)
+        sp.next_step(page, "A password for this computer's page")
+        sp.fill_page_password(page)
+        sp.last_step_with_folder(page, data_root)
         sp.save(page)
         expect(page.locator('app-setup-finish')).to_contain_text('You can close this tab',
                                                                  timeout=sp.SUBMIT_WAIT_MS)
@@ -267,17 +265,27 @@ def test_back_and_reload_lose_nothing_but_passwords(browser, reader):
         expect(page).to_have_url('about:blank')
 
 
-@pytest.mark.parametrize('mode', ['Manage and render', 'Only render'])
-def test_form_fits_phone_width(browser, reader, mode):
-    """FR-WZ-10 (phone width): the page scrolls only vertically at 390 px, with everything on it
-    (the card list, or the discovered managers with their long ids) and in the first steps."""
+def test_steps_fit_phone_width(browser, reader):
+    """FR-WZ-10, #936 (phone width): the page scrolls only vertically at 390 px, in every step (the
+    card list, the discovered managers with their long ids) and with "More settings" open."""
     with sp.phone_page(browser) as page:
+        def fits():
+            return page.evaluate('() => document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+
         sp.open_form(page, reader)
-        sp.choose(page, mode)
-        fits = '() => document.documentElement.scrollWidth <= document.documentElement.clientWidth'
-        assert page.evaluate(fits)
-        page.get_by_role('button', name='Next:').click()
-        expect(sp.heading(page, sp.FIRST_STEP)).to_have_count(0)
-        assert page.evaluate(fits)
-        sp.advanced(page)
-        assert page.evaluate(fits)
+        sp.choose(page, 'Only render')
+        assert fits()
+        sp.next_step(page, 'Which manager does it work for?')
+        assert fits()
+        page.get_by_role('button', name='Back', exact=True).click()
+        sp.choose(page, 'Manage and render')
+        sp.next_step(page, 'What may Sethlans render with?')
+        assert fits()
+        sp.next_step(page, 'Your account')
+        sp.fill_admin(page)
+        assert fits()
+        sp.last_step(page)
+        assert fits()
+        sp.toggle_more_settings(page)
+        expect(page.get_by_label('Data folder')).to_be_visible()
+        assert fits()

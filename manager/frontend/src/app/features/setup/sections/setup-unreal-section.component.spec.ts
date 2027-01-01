@@ -22,10 +22,9 @@ describe('SetupUnrealSectionComponent (#882)', () => {
     form.cards = [setupCard()];
   });
 
-  function render(worker: Partial<SetupWorker>, details = false): void {
+  function render(worker: Partial<SetupWorker>): void {
     Object.assign(form.worker, worker);
     fixture.componentRef.setInput('form', form);
-    fixture.componentRef.setInput('details', details);
     fixture.detectChanges();
   }
 
@@ -39,10 +38,11 @@ describe('SetupUnrealSectionComponent (#882)', () => {
   const both = { compute: 'cpu_gpu', cards: ['gpu0'], unreal_enabled: true } as const;
   const unrealOnly = { compute: 'cpu', cards: ['gpu0'], unreal_enabled: true } as const;
 
-  it('offers the choice about Blender in the steps only when it is not the usual one', () => {
-    render({ ...both, cards: ['gpu0'] });
+  it('#936 offers the choice about Blender whenever Unreal work and a card are on', () => {
+    render({ ...both, cards: [] });
     expect(row('blender-cards')).toBeNull();
-    render({}, true);
+    form.worker.cards = ['gpu0'];
+    fixture.detectChanges();
     expect(row('blender-cards')!.getAttribute('aria-checked')).toBe('true');
     form.worker.unreal_enabled = false;
     fixture.detectChanges();
@@ -62,7 +62,7 @@ describe('SetupUnrealSectionComponent (#882)', () => {
   });
 
   it('cannot leave Blender with nothing: the choice is fixed while the processor is off', () => {
-    render({ ...both, compute: 'gpu', cards: ['gpu0'] }, true);
+    render({ ...both, compute: 'gpu', cards: ['gpu0'] });
     expect(row('blender-cards')!.disabled).toBeTrue();
     expect(row('blender-cards')!.getAttribute('aria-checked')).toBe('true');
   });

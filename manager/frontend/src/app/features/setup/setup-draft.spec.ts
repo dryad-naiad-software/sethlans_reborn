@@ -25,12 +25,13 @@ describe('setup-draft (#882)', () => {
 
   it('brings everything back after a reload but passwords and the key, which are never stored', () => {
     const { form, confirm } = entered();
-    writeDraft(form, confirm, 'boot-1');
+    writeDraft(form, confirm, true, 'boot-1');
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('secret');
 
     const fresh = setupForm();
     const again = { admin: '', worker: '', same: true };
     applyDraft(fresh, again, readDraft('boot-1')!);
+    expect(readDraft('boot-1')!.values.more).toBeTrue();
     form.admin.password = form.worker.ui_password = form.database.password = form.manager.enrollment_key = '';
     expect(fresh).toEqual(form);
     expect(again).toEqual({ admin: '', worker: '', same: false });
@@ -40,14 +41,14 @@ describe('setup-draft (#882)', () => {
     const { form, confirm } = entered();
     const fresh = setupForm();
     const again = { admin: '', worker: '', same: true };
-    applyDraft(fresh, again, draftOf(form, confirm, 'boot-1'));
+    applyDraft(fresh, again, draftOf(form, confirm, true, 'boot-1'));
     expect(fresh).toEqual(form);
     expect(again).toEqual(confirm);
   });
 
   it('belongs to one start of the setup program', () => {
     const { form, confirm } = entered();
-    writeDraft(form, confirm, 'boot-1');
+    writeDraft(form, confirm, true, 'boot-1');
     expect(readDraft('boot-2')).toBeNull();
     sessionStorage.setItem('sethlans.setup', '{broken');
     expect(readDraft('boot-1')).toBeNull();
@@ -57,7 +58,7 @@ describe('setup-draft (#882)', () => {
     const { form, confirm } = entered();
     form.admin.keep_existing = form.manager.keep_enrollment = true;
     form.worker.unreal_enabled = true;
-    writeDraft(form, confirm, 'boot-1');
+    writeDraft(form, confirm, true, 'boot-1');
     const fresh = setupForm();
     fresh.modes = ['manager'];
     fresh.mode = 'manager';

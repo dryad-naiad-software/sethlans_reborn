@@ -15,7 +15,7 @@ import { SetupApiService } from './setup-api.service';
 import { SetupDraft, applyDraft, draftOf, dropDraft, readDraft, writeDraft } from './setup-draft';
 import { SetupFinishComponent } from './setup-finish.component';
 import { SetupFormComponent } from './setup-form.component';
-import { SetupPlace, isPlace } from './setup-steps';
+import { SetupStepId, isStep } from './setup-steps';
 import { SetupTokenComponent } from './setup-token.component';
 import { FinishInfo, PasswordConfirm, SetupFailure, SetupForm, SetupHealth, SetupProposed } from './setup.types';
 
@@ -30,9 +30,9 @@ const ALONE_KEY = 'sethlans.setup.alone';
  * API only (no login, no runtime endpoint): health, then the token, then
  * the form (about 5 s), then the finish page.
  *
- * The address names the step of the form (`?step=cards`, `?step=advanced`),
- * so the browser's Back goes one step back. The address without a step lies
- * before the first one: whoever gets there is asked before the page is left.
+ * The address names the step of the form (`?step=cards`), so the browser's
+ * Back goes one step back. The address without a step lies before the first
+ * one: whoever gets there is asked before the page is left.
  */
 @Component({
   selector: 'app-setup-page',
@@ -69,7 +69,9 @@ export class SetupPageComponent implements OnInit, OnDestroy {
   form: SetupForm | null = null;
   confirm: PasswordConfirm = { admin: '', worker: '', same: true };
   proposed: SetupProposed = { workerName: '', dataPath: '' };
-  place: SetupPlace = 'computer';
+  place: SetupStepId = 'computer';
+  /** "More settings" in the last step is open. */
+  more = false;
   finish: FinishInfo | null = null;
   /** The entries of a session that ended while the page stayed open. */
   private kept: SetupDraft | null = null;
@@ -94,7 +96,7 @@ export class SetupPageComponent implements OnInit, OnDestroy {
   /** A reload, or the page is left: the entries stay in this tab, without the passwords. */
   @HostListener('window:pagehide')
   keepEntries(): void {
-    if (this.form) writeDraft(this.form, this.confirm, this.bootId);
+    if (this.form) writeDraft(this.form, this.confirm, this.more, this.bootId);
   }
 
   loadForm(): void {
@@ -120,7 +122,7 @@ export class SetupPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  go(place: SetupPlace, replaceUrl = false): void {
+  go(place: SetupStepId, replaceUrl = false): void {
     void this.router.navigate([], { relativeTo: this.route, queryParams: { [STEP_PARAM]: place }, replaceUrl });
   }
 
@@ -134,7 +136,7 @@ export class SetupPageComponent implements OnInit, OnDestroy {
 
   /** The session ended: the entries stay in memory, passwords too, until the token was entered again. */
   lost(notice: string): void {
-    if (this.form) this.kept = draftOf(this.form, this.confirm, this.bootId);
+    if (this.form) this.kept = draftOf(this.form, this.confirm, this.more, this.bootId);
     this.backToToken(notice);
   }
 
@@ -176,21 +178,23 @@ export class SetupPageComponent implements OnInit, OnDestroy {
     if (draft) this.note = draft.secrets ? '' : 'What you entered is still here. Only passwords and keys have to be entered again.';
     else this.note = this.kept ? 'Setup was started again in the meantime, so please enter everything once more.' : '';
     this.kept = null;
+    this.more = draft?.values.more ?? false;
     if (draft) applyDraft(form, this.confirm, draft);
     else dropDraft();
     this.form = form;
     this.step = 'form';
     const named = this.route.snapshot.queryParamMap.get(STEP_PARAM);
-    if (draft && isPlace(named)) {
+    if (draft && isStep(named)) {
       this.place = named;
       return;
     }
-    this.place = 'computer';
-    this.go('computer', named !== null);
+    // An address this page does not know: the last step gives way to the first one that is not done.
+    this.place = draft && named !== null ? 'check' : 'computer';
+    this.go(this.place, named !== null);
   }
 
   private moved(named: string | null): void {
-    if (isPlace(named)) this.place = named;
+    if (isStep(named)) this.place = named;
     else if (this.step === 'form') this.leaving();
   }
 

@@ -67,15 +67,19 @@ describe('setup-summary (#882)', () => {
     expect(unusualSettings(form, PROPOSED)).toEqual([]);
   });
 
-  it('names every setting that only the advanced mode has and that is not as usual', () => {
+  it('#936 names every setting under "More settings" that is not as usual', () => {
     form.server = { host: '127.0.0.1', port: 9000 };
     form.worker.name = 'attic';
+    form.data_folder.path = '/mnt/renders';
     Object.assign(form.database, { engine: 'postgresql', name: 'farm', host: 'db.local', port: 5433, tls: true });
     expect(unusualSettings(form, PROPOSED)).toEqual([
+      'Files go to /mnt/renders', 'Name of this computer in Sethlans: attic',
       'Network: only this computer can reach the manager', 'Port: 9000',
-      'Database: PostgreSQL, "farm" on db.local:5433, encrypted', 'Name of this computer in Sethlans: attic',
+      'Database: PostgreSQL, "farm" on db.local:5433, encrypted',
     ]);
     form.mode = 'worker';
-    expect(unusualSettings(form, PROPOSED)).toEqual(['Name of this computer in Sethlans: attic']);
+    expect(unusualSettings(form, PROPOSED)).toEqual(['Files go to /mnt/renders', 'Name of this computer in Sethlans: attic']);
+    form.mode = 'manager';
+    expect(unusualSettings(form, PROPOSED)).not.toContain('Name of this computer in Sethlans: attic');
   });
 });

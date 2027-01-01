@@ -31,6 +31,7 @@ import { FieldErrors, SetupForm, SetupProposed } from '../setup.types';
         <p class="setup-warning">Renders and programs need 20 GB or more.</p>
       }
   `,
+  styles: [`:host { display: block; } .setup-note, .setup-warning { margin-top: 6px; }`],
 })
 export class SetupDataFolderSectionComponent {
   @Input({ required: true }) form!: SetupForm;

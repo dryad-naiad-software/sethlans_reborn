@@ -26,11 +26,10 @@ describe('SetupCardsComponent', () => {
     form = setupForm();
   });
 
-  function render(cards: SetupCard[], errors: FieldErrors = {}, details = false): void {
+  function render(cards: SetupCard[], errors: FieldErrors = {}): void {
     form.cards = cards;
     fixture.componentRef.setInput('form', form);
     fixture.componentRef.setInput('errors', errors);
-    fixture.componentRef.setInput('details', details);
     fixture.detectChanges();
   }
 
@@ -164,11 +163,11 @@ describe('SetupCardsComponent', () => {
     });
   }
 
-  it('#882 tells two cards of the same name apart by their address, and names all in the advanced mode', () => {
+  it('#882 tells two cards of the same name apart by their address, and only those', () => {
     render([NVIDIA, setupCard({ address: 'gpu1', key: NVIDIA_2.key })]);
     expect(texts('.card span span, .card label span')).toContain('PCI 02:00.0');
-    render([NVIDIA], {}, true);
-    expect(texts('.card label span')).toContain('NVIDIA, PCI 01:00.0');
+    render([NVIDIA]);
+    expect(texts('.card label span').join()).not.toContain('PCI');
   });
 
   it('#893 the note about the screen says which of two equal cards it is', () => {

@@ -5,9 +5,6 @@
 import { SetupApiService } from './setup-api.service';
 import { FormHarness } from './setup-form.fixture';
 
-const SECTION_TAGS = ['app-setup-manager-section', 'app-setup-cards', 'app-setup-admin-section', 'app-setup-page-password',
-  'app-setup-data-folder-section', 'app-setup-server-section', 'app-setup-database-fields'];
-
 describe('SetupFormComponent', () => {
   let api: jasmine.SpyObj<SetupApiService>;
   let h: FormHarness;
@@ -25,21 +22,6 @@ describe('SetupFormComponent', () => {
       .toBe('The last start ended with this error: First start failed: the admin password is too short');
     h.click('.next-step');
     expect(h.find('.last-failure')).toBeNull();
-  });
-
-  /** FR-WZ-3: the advanced mode has everything of the chosen mode. */
-  it('shows all parts of the chosen mode on one page in the advanced mode', () => {
-    const shown = () => SECTION_TAGS.filter(tag => h.find(tag) !== null);
-    h.show('advanced');
-    expect(shown()).toEqual(SECTION_TAGS.slice(1));
-    expect(h.find('input[name=worker-name]')).not.toBeNull();
-
-    h.form.mode = 'worker';
-    h.fixture.detectChanges();
-    expect(shown()).toEqual(SECTION_TAGS.filter(tag => !/admin|server|database/.test(tag)));
-    h.form.mode = 'manager';
-    h.fixture.detectChanges();
-    expect(shown()).toEqual(SECTION_TAGS.filter(tag => !/manager|cards|page-password/.test(tag)));
   });
 
   /** FR-AL-2: the form's own value is shown, and a change is what the submit sends. */
@@ -94,16 +76,25 @@ describe('SetupFormComponent', () => {
     expect(h.find('app-setup-admin-section')).not.toBeNull();
   });
 
-  it('#882 changes between the two ways with the same entries, the same step and the focus on the button', () => {
-    h.show('account');
-    h.find('.mode-switch')!.focus();
-    h.click('.mode-switch');
-    expect(h.component.advanced).toBeTrue();
-    expect(document.activeElement).toBe(h.find('.mode-switch'));
-    h.form.admin.username = 'grace';
-    h.click('.mode-switch');
-    expect(h.places).toEqual(['advanced', 'account']);
-    expect(document.activeElement).toBe(h.find('.mode-switch'));
-    expect(h.component.form.admin.username).toBe('grace');
+  it('#936 says in the first step where files go and where that can be changed', () => {
+    h.form.data_folder.low_space = true;
+    h.show('computer');
+    expect(h.text('.files').replace(/\s+/g, ' ').trim())
+      .toBe('Files go to /srv/sethlans You can change this in the last step, under "More settings".');
+    expect(h.find('.files button')).toBeNull();
+    expect(h.text('form')).toContain('There is little space left on that drive');
+  });
+
+  it('#936 keeps "More settings" open over a step back', async () => {
+    h.show('check');
+    const box = () => h.find('app-setup-more-settings details') as HTMLDetailsElement;
+    expect(box().open).toBeFalse();
+    const toggled = new Promise(resolve => box().addEventListener('toggle', resolve, { once: true }));
+    h.click('app-setup-more-settings summary');
+    await toggled;
+    h.click('.back-step');
+    expect(box()).toBeNull();
+    h.click('.next-step');
+    expect(box().open).toBeTrue();
   });
 });

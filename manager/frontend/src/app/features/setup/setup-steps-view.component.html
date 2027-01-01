@@ -9,9 +9,8 @@
       @case ('computer') {
         <app-setup-mode-section [form]="form" [errors]="errors" />
         <p class="setup-note files">
-          Files go to <span class="setup-mono">{{ form.data_folder.path }}</span>
-          <button type="button" class="change" aria-label="Change: where files go, in advanced mode"
-                  (click)="placeChange.emit('advanced')">Change</button>
+          Files go to <span class="setup-mono">{{ form.data_folder.path }}</span><br />
+          You can change this in the last step, under "More settings".
         </p>
         @if (form.data_folder.low_space && form.data_folder.path === proposed.dataPath) {
           <p class="setup-warning">There is little space left on that drive; renders and programs need 20 GB or more.</p>
@@ -32,7 +31,10 @@
       }
       @case ('password') { <app-setup-page-password [form]="form" [errors]="errors" [confirm]="confirm" /> }
       @case ('check') {
-        <app-setup-summary [form]="form" [confirm]="confirm" [proposed]="proposed" (placeChange)="placeChange.emit($event)" />
+        <app-setup-summary [form]="form" [confirm]="confirm" (placeChange)="placeChange.emit($event)" />
+        <app-setup-more-settings [form]="form" [errors]="errors" [proposed]="proposed"
+                                 [open]="more" (openChange)="moreChange.emit($event)" />
+        <p class="setup-note">Nothing has been saved yet. Finish setup checks everything and starts Sethlans.</p>
       }
     }
   </section>

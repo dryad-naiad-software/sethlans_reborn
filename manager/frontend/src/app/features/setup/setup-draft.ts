@@ -26,7 +26,7 @@ export interface SetupDraft {
   secrets?: Secrets;
 }
 
-function valuesOf(form: SetupForm, confirm: PasswordConfirm) {
+function valuesOf(form: SetupForm, confirm: PasswordConfirm, more: boolean) {
   const { password: _db, password_set: _set, ...database } = form.database;
   const { username, email, keep_existing, replace_password } = form.admin;
   const { name, compute, cards, combine, unreal_enabled } = form.worker;
@@ -36,14 +36,14 @@ function valuesOf(form: SetupForm, confirm: PasswordConfirm) {
     admin: { username, email, keep_existing, replace_password },
     worker: { name, compute, cards: [...cards], combine, unreal_enabled },
     manager: { url, name: managerName, keep_enrollment },
-    launcher: { ...form.launcher }, same: confirm.same,
+    launcher: { ...form.launcher }, same: confirm.same, more,
   };
 }
 
-/** For the page's own memory: with the passwords. */
-export function draftOf(form: SetupForm, confirm: PasswordConfirm, bootId: string): SetupDraft {
+/** For the page's own memory: with the passwords. `more`: "More settings" is open. */
+export function draftOf(form: SetupForm, confirm: PasswordConfirm, more: boolean, bootId: string): SetupDraft {
   return {
-    bootId, values: valuesOf(form, confirm),
+    bootId, values: valuesOf(form, confirm, more),
     secrets: {
       admin: form.admin.password, worker: form.worker.ui_password, database: form.database.password,
       key: form.manager.enrollment_key, again: { admin: confirm.admin, worker: confirm.worker },
@@ -51,9 +51,9 @@ export function draftOf(form: SetupForm, confirm: PasswordConfirm, bootId: strin
   };
 }
 
-export function writeDraft(form: SetupForm, confirm: PasswordConfirm, bootId: string): void {
+export function writeDraft(form: SetupForm, confirm: PasswordConfirm, more: boolean, bootId: string): void {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ bootId, values: valuesOf(form, confirm) }));
+    sessionStorage.setItem(KEY, JSON.stringify({ bootId, values: valuesOf(form, confirm, more) }));
   } catch { /* no storage: a reload starts again */ }
 }
 

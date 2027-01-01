@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, Input, OnInit } from '@angular/core';
+import { Component, Input } from '@angular/core';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import {
   cardsOn, onlyUnrealUsesCards, processorOn, switchBlenderOnCards, switchUnreal, unrealWithoutCard,
@@ -48,18 +48,9 @@ import { FieldErrors, SetupForm } from '../setup.types';
     <app-setup-field-errors [messages]="messages()" />
   `,
 })
-export class SetupUnrealSectionComponent implements OnInit {
+export class SetupUnrealSectionComponent {
   @Input({ required: true }) form!: SetupForm;
   @Input() errors: FieldErrors = {};
-  /** Always offer the choice about Blender, not only when it is not the usual one. */
-  @Input() details = false;
-
-  /** The choice about Blender was not the usual one when this was opened: it stays in sight then. */
-  private unusual = false;
-
-  ngOnInit(): void {
-    this.unusual = onlyUnrealUsesCards(this.form);
-  }
 
   messages(): string[] {
     return errorsFor(this.errors, 'worker.unreal_enabled');
@@ -70,8 +61,7 @@ export class SetupUnrealSectionComponent implements OnInit {
   withoutCard(): boolean { return unrealWithoutCard(this.form); }
 
   offersBlender(): boolean {
-    return this.form.worker.unreal_enabled && cardsOn(this.form).length > 0
-      && (this.details || this.unusual || onlyUnrealUsesCards(this.form));
+    return this.form.worker.unreal_enabled && cardsOn(this.form).length > 0;
   }
 
   setUnreal(on: boolean): void { switchUnreal(this.form, on); }

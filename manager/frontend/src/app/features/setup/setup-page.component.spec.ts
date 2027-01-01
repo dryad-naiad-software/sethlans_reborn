@@ -186,6 +186,33 @@ describe('SetupPageComponent', () => {
     expect(page.note).toContain('Only passwords and keys');
   });
 
+  /** #936: an old address (`?step=advanced`) gives way to the first step that is not done. */
+  for (const c of [{ why: 'nothing entered', entered: false, place: 'computer' }, { why: 'entries of before', entered: true, place: 'check' }]) {
+    it(`does not open a step it does not know (${c.why})`, async () => {
+      if (c.entered) {
+        await open();
+        page.keepEntries();
+        page.form = null;
+        page.step = 'token';
+      }
+      await TestBed.inject(Router).navigateByUrl('/setup?step=advanced');
+      await open();
+      // The form itself goes on from 'check' to the first step that needs something.
+      expect(page.place).toBe(c.place as never);
+      expect(address()).toBe(`/setup?step=${c.place}`);
+    });
+  }
+
+  it('#936 keeps "More settings" open over a reload', async () => {
+    await open();
+    expect(page.more).toBeFalse();
+    page.more = true;
+    page.keepEntries();
+    page.more = false;
+    await open();
+    expect(page.more).toBeTrue();
+  });
+
   it('#882 starts afresh when the setup program was started again', async () => {
     (await open()).admin.username = 'ada';
     page.keepEntries();

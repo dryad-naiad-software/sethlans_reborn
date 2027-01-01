@@ -23,6 +23,7 @@
     @case ('form') {
       @if (form) {
         <app-setup-form [form]="form" [confirm]="confirm" [proposed]="proposed" [place]="place" [note]="note"
+                        [(more)]="more"
                         (placeChange)="go($event)" (placeCorrected)="go($event, true)"
                         (finished)="finished($event)" (sessionLost)="lost($event)" />
       }

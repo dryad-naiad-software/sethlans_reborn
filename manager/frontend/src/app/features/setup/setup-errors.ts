@@ -15,9 +15,9 @@ export const SECTION_KEYS: Record<string, readonly string[]> = {
   mode: ['mode', 'launcher', 'launcher.start_at_login'],
   admin: ['admin', 'admin.keep_existing', 'admin.username', 'admin.email',
     'admin.password', 'admin.replace_password'],
-  advanced: ['server', 'server.host', 'server.port', 'database', 'database.engine',
-    'database.name', 'database.host', 'database.port', 'database.user',
-    'database.password', 'database.tls', 'database.tls_mode', 'database.tls_ca_file'],
+  server: ['server', 'server.host', 'server.port'],
+  database: ['database', 'database.engine', 'database.name', 'database.host', 'database.port',
+    'database.user', 'database.password', 'database.tls', 'database.tls_mode', 'database.tls_ca_file'],
   worker: ['worker', 'worker.compute', 'worker.cards', 'worker.combine',
     'worker.unreal_enabled', 'worker.name', 'worker.ui_password'],
   manager: ['manager', 'manager.url', 'manager.name', 'manager.enrollment_key',
@@ -25,29 +25,8 @@ export const SECTION_KEYS: Record<string, readonly string[]> = {
   data_folder: ['data_folder', 'data_folder.path'],
 };
 
-/** The sections shown in each mode (FR-WZ-3). */
-export function sectionsFor(mode: SetupMode): string[] {
-  const sections = ['mode'];
-  if (mode !== 'worker') {
-    sections.push('admin', 'advanced');
-  }
-  if (mode !== 'manager') {
-    sections.push('worker');
-  }
-  if (mode === 'worker') {
-    sections.push('manager');
-  }
-  sections.push('data_folder');
-  return sections;
-}
-
 export function errorsFor(errors: FieldErrors, key: string): string[] {
   return errors[key] ?? [];
-}
-
-/** True when any key of the section has a message. */
-export function sectionHasErrors(errors: FieldErrors, section: string): boolean {
-  return (SECTION_KEYS[section] ?? []).some(key => errorsFor(errors, key).length > 0);
 }
 
 /**

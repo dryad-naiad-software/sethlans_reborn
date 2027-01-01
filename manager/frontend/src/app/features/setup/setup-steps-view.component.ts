@@ -5,13 +5,14 @@
 import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { StepListComponent } from '../../shared/step-list.component';
-import { STEP_ICONS, STEP_TITLES, SetupPlace, SetupStepId, stepNeeds, stepsFor } from './setup-steps';
+import { STEP_ICONS, STEP_TITLES, SetupStepId, stepNeeds, stepsFor } from './setup-steps';
 import { SetupSummaryComponent } from './setup-summary.component';
 import { FieldCodes, FieldErrors, PasswordConfirm, SetupForm, SetupProposed } from './setup.types';
 import { SetupAdminSectionComponent } from './sections/setup-admin-section.component';
 import { SetupCardsComponent } from './sections/setup-cards.component';
 import { SetupManagerSectionComponent } from './sections/setup-manager-section.component';
 import { SetupModeSectionComponent } from './sections/setup-mode-section.component';
+import { SetupMoreSettingsComponent } from './sections/setup-more-settings.component';
 import { SetupPagePasswordComponent } from './sections/setup-page-password.component';
 import { SetupUnrealSectionComponent } from './sections/setup-unreal-section.component';
 
@@ -21,15 +22,16 @@ const HEADINGS: Record<SetupStepId, string> = {
   check: 'Is everything right?',
 };
 
-/** One question at a time, with what most people need. */
+/** One question at a time; what most people leave as it is, is folded away in the last step. */
 @Component({
-  selector: 'app-setup-guided-view',
+  selector: 'app-setup-steps-view',
   standalone: true,
   imports: [MatButtonModule, StepListComponent, SetupSummaryComponent, SetupAdminSectionComponent, SetupCardsComponent,
-    SetupManagerSectionComponent, SetupModeSectionComponent, SetupPagePasswordComponent, SetupUnrealSectionComponent],
-  templateUrl: './setup-guided-view.component.html',
+    SetupManagerSectionComponent, SetupModeSectionComponent, SetupMoreSettingsComponent, SetupPagePasswordComponent,
+    SetupUnrealSectionComponent],
+  templateUrl: './setup-steps-view.component.html',
 })
-export class SetupGuidedViewComponent implements OnChanges {
+export class SetupStepsViewComponent implements OnChanges {
   @Input({ required: true }) form!: SetupForm;
   @Input() errors: FieldErrors = {};
   @Input() codes: FieldCodes = {};
@@ -37,15 +39,18 @@ export class SetupGuidedViewComponent implements OnChanges {
   @Input({ required: true }) proposed!: SetupProposed;
   /** The step the address names. */
   @Input({ required: true }) step!: SetupStepId;
-  /** The steps that were shown; only they count as done. Kept by the page while the advanced mode is open. */
-  @Input({ required: true }) seen!: Set<SetupStepId>;
   @Input() submitting = false;
-  @Output() placeChange = new EventEmitter<SetupPlace>();
+  /** "More settings" in the last step is open. */
+  @Input() more = false;
+  @Output() moreChange = new EventEmitter<boolean>();
+  @Output() placeChange = new EventEmitter<SetupStepId>();
   /** The wanted step cannot be shown yet: the address should name this one instead. */
   @Output() placeCorrected = new EventEmitter<SetupStepId>();
   @Output() finish = new EventEmitter<void>();
 
   @ViewChild('heading', { static: true }) private readonly heading!: ElementRef<HTMLElement>;
+  /** The steps that were shown; only they count as done. */
+  private readonly seen = new Set<SetupStepId>();
   readonly titles = STEP_TITLES;
   readonly icons = STEP_ICONS;
   readonly headings = HEADINGS;
