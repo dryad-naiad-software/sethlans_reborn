@@ -47,11 +47,13 @@ class Manager:
     """Answers each kind of request with what the test sets; 200 otherwise."""
 
     def __init__(self, clock):
-        self.clock, self.calls, self.says = clock, [], {}
+        self.clock, self.calls, self.says, self.reasons = clock, [], {}, []
 
-    def request(self, method, url, **_kwargs):
+    def request(self, method, url, json=None, **_kwargs):
         name = {'patch': 'report'}.get(method) or url.rstrip('/').rsplit('/', 1)[1]
         self.calls.append(name)
+        if 'reason' in (json or {}):
+            self.reasons.append(json['reason'])
         said = self.says.get(name, answer(200))
         said = said() if callable(said) else said
         if isinstance(said, Exception):
@@ -179,6 +181,42 @@ def test_a_stop_during_the_wait_hands_a_finished_job_back(clock, manager, pictur
     assert clock.now - before < 5
     assert picture.parent.exists() is kept
     assert _statuses() == []
+
+
+FULL = answer(507, {'code': 'disk_full'}, Retry_After='60')
+
+
+def test_a_result_outlives_an_hour_of_a_full_disk(clock, manager, picture):
+    """A person frees some space: the picture arrives, long after the ten minutes of #897."""
+    manager.away_for(3000, 'upload_output', how=FULL)
+
+    _report(clock, make_result(output_path=str(picture)))
+
+    assert _statuses() == ['DONE'] and manager.calls[-2:] == ['upload_output', 'report']
+
+
+def test_the_hand_back_after_a_full_disk_has_its_own_ten_minutes(clock, manager, picture):
+    """#920: the manager goes away at the end of the hour. Left behind, the good render would be a failed try."""
+    start = clock.now
+    manager.says['upload_output'] = FULL
+    back = start + keep_sending.KEEP_FULL_SECONDS + 300
+    manager.says['yield-requeue'] = lambda: DOWN if clock.now < back else answer(200)
+    _report(clock, make_result(output_path=str(picture)))
+    assert back <= clock.now < back + 60 and manager.calls[-1] == 'yield-requeue'
+    assert not picture.exists()
+
+
+def test_a_disk_that_stays_full_hands_the_finished_job_back(clock, manager, picture):
+    """A good render is no failed try; that the manager then only breaks off the sending does not change it."""
+    answers = iter([FULL] * api_handler.MAX_RETRIES)
+    manager.says['upload_output'] = lambda: next(answers, DOWN)
+    start = clock.now
+
+    _report(clock, make_result(output_path=str(picture)))
+
+    assert set(manager.calls) == {'upload_output', 'yield-requeue'} and manager.reasons == ['manager_disk_full']
+    assert keep_sending.KEEP_FULL_SECONDS <= clock.now - start < keep_sending.KEEP_FULL_SECONDS + 10
+    assert _statuses() == [] and not picture.parent.exists()
 
 
 def test_the_card_is_free_and_the_job_still_listed_during_the_wait(clock, manager, picture, mocker):

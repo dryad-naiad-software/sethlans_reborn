@@ -6,6 +6,7 @@ Django==5.2.20
 django-filter==25.1
 djangorestframework==3.18.3
 drf-spectacular==0.30.0
+drf-spectacular-sidecar==2026.10.1
 idna==3.22
 iniconfig==2.1.0
 packaging==25.0

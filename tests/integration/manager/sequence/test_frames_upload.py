@@ -20,6 +20,7 @@ from unittest import mock
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile, TemporaryUploadedFile
 
+from sethlans_manager import disk_reserve
 from workers.models import Job, SequenceFrame
 from workers.services import sequence_frames
 
@@ -51,6 +52,18 @@ def first_piece(admin_client, asset, worker_with_token):
 def _error(resp, status):
     assert resp.status_code == status, resp.data
     return resp.data.get('error', '')
+
+
+@pytest.mark.django_db
+def test_a_frame_without_room_is_sent_again(first_piece, worker_with_token, monkeypatch):
+    """507 and nothing stored while the manager's disk has no room; the piece stays the worker's."""
+    piece, client = first_piece[1], worker_with_token[1]
+    with monkeypatch.context() as full:
+        full.setattr(disk_reserve, 'free_bytes', lambda _folder: 0)
+        refused = upload_frame(client, piece, piece.start_frame)
+    assert (refused.status_code, refused.data['code']) == (507, 'disk_full')
+    assert not SequenceFrame.objects.exists()
+    assert upload_frame(client, piece, piece.start_frame).status_code == 200
 
 
 @pytest.mark.django_db

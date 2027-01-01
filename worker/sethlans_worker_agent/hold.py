@@ -10,9 +10,8 @@ the idle check runs once per pass: ``paused``, ``outside_hours`` (the
 claim-window schedule says no), ``in_use`` (the idle gate says the machine is
 in use) or ``None``. The checks run in that order and the first that holds wins.
 
-The hold goes to the manager on the heartbeat only; the anonymous worker page
-status does not show it (``in_use`` would tell anyone on the network whether
-someone is at the machine).
+The hold goes to the manager on the heartbeat only; the worker page does not
+show it (``in_use`` says whether someone is at the machine).
 """
 import logging
 from typing import Optional

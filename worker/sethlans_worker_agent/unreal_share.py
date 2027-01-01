@@ -265,7 +265,7 @@ def mark_unusable(reason: str) -> None:
 def page_note() -> str:
     """Why the share cannot be used, for this worker's own page.
 
-    It names no local folder: the page is readable without the password.
+    It names no local folder: the page is also read from other computers.
     '' while it can be used or was not checked yet, and always where UNC
     paths open as they are.
     """

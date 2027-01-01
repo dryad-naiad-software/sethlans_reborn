@@ -13,10 +13,9 @@ from pathlib import Path
 import pytest
 
 from tests._tiles16_files import (
-    crop, read_png, read_tiff, samples, settings, tile_job, write_png, write_tiff,
+    crop, join_tiles, read_png, read_tiff, samples, settings, tile_job, write_png, write_tiff,
 )
 from workers import tiling
-from workers.image_assembler import _stitch_tiles
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets" / "tiles16"
 SIZE, COUNTS = (7, 8), (2, 3)  # uneven tiles
@@ -63,7 +62,7 @@ def test_uneven_tiles_join_into_exactly_the_picture(tmp_path, channels, tiff, ou
     if channels == 4:
         picture[6:8] = bytes(2)  # the first pixel: alpha 0, colour kept
 
-    data, _ = _stitch_tiles(_tiles(tmp_path, bytes(picture), channels, tiff), SIZE, COUNTS, settings(output))
+    data, _ = join_tiles(_tiles(tmp_path, bytes(picture), channels, tiff), SIZE, COUNTS, settings(output))
 
     if output == "PNG":
         width, height, found, depth, interlace, filters, joined = read_png(data)
@@ -84,7 +83,7 @@ def test_strips_and_tile_rows_that_do_not_line_up(tmp_path, mocker, output):
     mocker.patch("workers.deep_join.STRIP", 2)
     picture = samples(*SIZE, 3)
 
-    data, _ = _stitch_tiles(_tiles(tmp_path, picture, 3, None), SIZE, COUNTS, settings(output))
+    data, _ = join_tiles(_tiles(tmp_path, picture, 3, None), SIZE, COUNTS, settings(output))
 
     assert (read_png(data)[6] if output == "PNG" else read_tiff(data)[3]) == picture
 
@@ -108,7 +107,7 @@ def test_blender_files_keep_every_sample(name):
     channels, digest = BLENDER_FILES[name]
     output = "PNG" if name.endswith(".png") else "TIFF"
 
-    data, _ = _stitch_tiles([tile_job((0, 0), ASSETS / name)], (16, 12), (1, 1), settings(output))
+    data, _ = join_tiles([tile_job((0, 0), ASSETS / name)], (16, 12), (1, 1), settings(output))
 
     joined = read_png(data)[6] if output == "PNG" else read_tiff(data)[3]
     assert hashlib.sha256(joined).hexdigest() == digest

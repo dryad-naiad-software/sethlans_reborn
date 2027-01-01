@@ -87,7 +87,8 @@ def locked_for_insert(user, project, new_bytes):
     """The last check, as the opening of the insert's one transaction.
 
     Locks the caller's and the project owner's user rows in one statement in pk order, reads the project
-    again, then checks the limit. The caller inserts inside the ``with``.
+    again, then checks the limit. The caller inserts inside the ``with``. Yields whether the uploader is an
+    admin, from the same locked row (stored on the asset for the worker's scene guard, UR-SC-4).
 
     Raises:
         Refusal: 403 ``account_inactive`` (the caller is no longer an active person).
@@ -108,4 +109,4 @@ def locked_for_insert(user, project, new_bytes):
             raise ProjectGone()
         if not admin:
             _refuse_if_over(caller, new_bytes)
-        yield
+        yield admin

@@ -40,7 +40,7 @@
       return 'The manager cannot be reached or does not accept this worker; the worker log says why.' + paused;
     }
     if (w.registration_status !== 'registered') return 'Connecting to the farm.' + paused;
-    var outside = S.whenOutside();
+    var outside = S.isOpen() ? S.whenOutside() : '';
     return 'Connected to the farm.' + (paused || (outside ? ' ' + outside : ' Rendering nothing right now.'));
   }
 
@@ -162,14 +162,16 @@
     }), 'Nothing finished since the worker started.');
   }
 
+  // Without the page password the answer is only how the worker is, not what it works on (access.js).
   function update(data) {
-    var w = data.worker || {}, jobs = data.active_jobs || [];
-    updateHead(w, jobs.length > 0);
-    S.drawNow(jobs, data);
-    updateDetails(data);
-    updateRecent(data.recent_jobs || []);
-    setText('status-line', 'Last updated: ' + new Date().toLocaleTimeString());
-    show('pw-banner', w.password_configured === false);
+    var w = data.worker || {};
+    if (data.locked) {
+      shown = null;
+      S.close(w, stateText(w, data.rendering > 0));
+    } else {
+      draw(data, w, data.active_jobs || []);
+      S.open();
+    }
     if (bootId !== null && w.boot_id !== bootId) {  // a restarted worker
       byId('btn-shutdown').disabled = false;
       S.shutDown = false;
@@ -179,14 +181,34 @@
     bootId = w.boot_id;
     banner(S.shutDown ? SHUT_DOWN_DONE : '');
   }
+  S.applyStatus = update;
+
+  function draw(data, w, jobs) {
+    updateHead(w, jobs.length > 0);
+    S.drawNow(jobs, data);
+    updateDetails(data);
+    updateRecent(data.recent_jobs || []);
+    setText('status-line', 'Last updated: ' + new Date().toLocaleTimeString());
+    show('pw-banner', w.password_configured === false);
+  }
+
+  // The worker answered, but not with its state: a wrong password, or it checks none just now.
+  function refused(r, sent) {
+    if (r.status === 401 && sent) { S.passwordRefused(); return; }
+    return r.json().catch(function() { return {}; }).then(function(d) {
+      if (r.status !== 429 || !d.error) throw new Error('HTTP ' + r.status);
+      banner(d.error);
+    });
+  }
 
   S.pollStatus = function() {
-    fetch('/api/status')
+    var changes = S.passwordChanges(), sent = !!S.password();
+    function current() { return changes === S.passwordChanges(); }
+    S.get('/api/status')
       .then(function(r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
+        if (!current()) return;
+        return r.ok ? r.json().then(function(data) { if (current()) update(data); }) : refused(r, sent);
       })
-      .then(update)
       .catch(function(err) {
         S.focusNext = null;
         banner(S.shutDown ? SHUT_DOWN_DONE

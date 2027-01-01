@@ -12,15 +12,16 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from tests._tiles16_files import png_chunks, read_tiff, samples, settings, tiff_tags, tile_job, write_png, write_tiff
-from workers.image_assembler import _stitch_tiles
+from tests._tiles16_files import (
+    join_tiles, png_chunks, read_tiff, samples, settings, tiff_tags, tile_job, write_png, write_tiff,
+)
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets" / "tiles16"
 COLOUR = [b"cICP", b"iCCP", b"sRGB", b"gAMA", b"cHRM"]
 
 
 def _join(path, output, size=(16, 12)):
-    return _stitch_tiles([tile_job((0, 0), path)], size, (1, 1), settings(output))[0]
+    return join_tiles([tile_job((0, 0), path)], size, (1, 1), settings(output))[0]
 
 
 def _profile():

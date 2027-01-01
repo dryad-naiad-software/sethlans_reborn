@@ -30,6 +30,11 @@ def _picture(tmp_path):
                       outputs=[path])
 
 
+class Calls(list):
+    full = None  # what the manager answers while its disk is full
+    releases = ()  # its answers to the releases, True after the last
+
+
 KINDS = {
     'piece': (piece_params(start=100, end=101, lead=0), piece._flow_of, ['frame', 'frame', 'piece']),
     'sound': (audio_params(), audio._flow, ['sound']),
@@ -43,20 +48,26 @@ def job(request, tmp_path, monkeypatch):
     """``deliver(cause)`` with a manager that is away at the first try of every request; ``calls`` in order."""
     monkeypatch.setattr(keep_sending, 'PAUSES_SECONDS', (0,))
     job_params, flow_of, sent = KINDS[request.param]
-    calls, tried = [], set()
+    calls, tried = Calls(), set()
 
     def call(name, good=DONE, away=AWAY):
         def answer(*args, **_kwargs):
             key = (name, args[1] if name == 'frame' else None)
             calls.append(name)
+            if calls.full is not None:
+                return calls.full if name == 'upload' else PilotReport('failed', 507, '', calls.full)
             if key in tried:
                 return good
             tried.add(key)
             return away
         return answer
 
+    def release(_job_id, reason):
+        calls.append(('release', reason))
+        return calls.releases.pop(0) if calls.releases else True
+
     deps = DeliveryDeps(
-        release_job=lambda job_id, reason: calls.append(('release', reason)), mark_unreachable=None,
+        release_job=release, mark_unreachable=None,
         upload=call('upload', True, TryAgain('ConnectionError')), report_pilot=call('pilot'), report_shots=None,
         upload_frame=call('frame'), report_piece=call('piece'), upload_sound=call('sound'))
 
@@ -82,6 +93,25 @@ def test_a_stop_during_the_wait_is_delivered_as_such(job, cause, released):
     result = deliver(lambda: cause if calls else '')
     assert calls == sent[:1] + released
     assert result.released and not result.error_message
+
+
+def test_a_disk_that_stays_full_releases_the_job_uncounted(job, monkeypatch):
+    """The render was good: no error and no failed try, whichever request found no room."""
+    deliver, calls, sent = job
+    monkeypatch.setattr(keep_sending, 'KEEP_FULL_SECONDS', 0)
+    calls.full = TryAgain('its disk is full', 60, full=True)
+    result = deliver()
+    assert calls == [sent[0], ('release', 'manager_disk_full')]
+    assert result.released and not result.error_message
+
+
+def test_the_release_after_a_full_disk_is_sent_again(job, monkeypatch):
+    """#920: one lost request would make the good render a failed try."""
+    deliver, calls, sent = job
+    monkeypatch.setattr(keep_sending, 'KEEP_FULL_SECONDS', 0)
+    calls.full, calls.releases = TryAgain('its disk is full', 60, full=True), [TryAgain('ConnectionError'), True]
+    deliver()
+    assert calls == [sent[0]] + [('release', 'manager_disk_full')] * 2
 
 
 class _Session:

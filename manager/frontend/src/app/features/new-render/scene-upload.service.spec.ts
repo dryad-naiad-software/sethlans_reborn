@@ -38,6 +38,7 @@ describe('Leaving while the scene is uploaded (#871)', () => {
     http.expectOne('/api/supported-versions/').flush(VERSIONS);
     upload.chooseFile(new File(['BLENDER'], 'lighthouse.blend'));
     upload.start(() => undefined);
+    http.expectOne('/api/assets/upload-check/?size=7').flush(null);
     http.expectOne('/api/projects/').flush(PROJECT);
     return { page, upload, store, scene: http.expectOne('/api/assets/') };
   }

@@ -26,6 +26,7 @@ from .user_alerts import clear_signup_alerts
 PENDING_TEXT = "This account is waiting for approval. Accept or refuse it first."
 NOT_PENDING_TEXT = "This account is not waiting for approval."
 IN_USE_TEXT = "This account still owns something that cannot be moved."
+OWN_PASSWORD_TEXT = "Change your own password on the Account page, with your current one."
 
 
 def _account_of(user) -> Account:
@@ -120,10 +121,12 @@ def reject_user(acting, pk) -> None:
 
 
 def reset_password(acting, pk, password_hash: str):
-    """Set a new password the person must change; disconnect their computers."""
+    """Set a new password the person must change; disconnect their computers. Never one's own: that needs the current one."""
     with transaction.atomic():
         locked = lock_accounts(acting, pk)
         user = locked.target
+        if user.pk == locked.acting.pk:
+            raise Refusal(409, 'cannot_change_self', OWN_PASSWORD_TEXT)
         account = _account_of(user)
         user.password = password_hash
         user.save(update_fields=['password'])

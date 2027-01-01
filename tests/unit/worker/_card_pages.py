@@ -10,23 +10,28 @@ Helpers for the graphics card page tests (FR-CW-2, FR-CW-4, FR-CW-5).
 - ``fake_probes(monkeypatch, *inventories)``: ``cards_view.probe_now``
   returns a probe per call (the last inventory repeats); returns the list of
   probes handed out, so ``len(...)`` is the probe count.
-- ``call(path, ...)``: one request through the worker's WSGI app.
+- ``call(path, ...)``: one request through the worker's WSGI app; a GET without headers comes
+  from this same computer, so it needs no page password (``web_ui.access``).
 - ``body(**changes)``: a valid save body ticking ``0000:23:00.0``.
 
 Module name starts with an underscore so pytest does not collect it.
 """
 import copy
 import json
+from unittest import mock
 
 from sethlans_worker_agent import config_compute, config_store
-from sethlans_worker_agent.web_ui import cards_view
+from sethlans_worker_agent.web_ui import cards_view, proxy_secret
 from sethlans_worker_agent.web_ui import wsgi_app as wsgi_app_module
+from shared import proxy_trust
 from tests.unit.worker._card_choice import inv, xt_03, xt_23
 from tests.unit.worker._wsgi_helpers import StartResponseRecorder, drain, make_environ
 
 RUNTIME_GET = '/api/cards/'
 RUNTIME_POST = '/api/control/cards'
 HIP_LIST = [{'id': 'x', 'type': 'HIP'}]
+SECRET = 'this-start'
+THIS_COMPUTER = {proxy_trust.SECRET_HEADER: SECRET, 'X-Forwarded-For': '127.0.0.1', 'Host': 'localhost'}
 
 
 def fake_saved(monkeypatch, compute=None):
@@ -62,8 +67,11 @@ def fake_probes(monkeypatch, *inventories, blender_cards=HIP_LIST):
 def call(path, method='GET', body_value=None, headers=None, raw=None):
     """``(status, JSON answer)`` of one request; ``raw`` bytes win over ``body_value``."""
     data = raw if raw is not None else (json.dumps(body_value).encode() if body_value is not None else b'')
+    if method == 'GET' and headers is None:
+        headers = THIS_COMPUTER
     rec = StartResponseRecorder()
-    answer = drain(wsgi_app_module.app(make_environ(path, method=method, body=data, headers=headers), rec))
+    with mock.patch.object(proxy_secret, '_secret', SECRET):
+        answer = drain(wsgi_app_module.app(make_environ(path, method=method, body=data, headers=headers), rec))
     return rec.status_code, json.loads(answer)
 
 

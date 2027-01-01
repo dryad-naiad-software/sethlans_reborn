@@ -17,13 +17,11 @@ the frames routes only.
 """
 
 import io
-import json
 import tempfile
 import zipfile
 from unittest import mock
 
 import pytest
-from django.test import Client
 
 from workers.models import SequenceFrame, SequenceShot, SequenceSubmission
 from workers.views.zip_stream import SLOTS
@@ -32,6 +30,7 @@ from ..file_answers import close_file_answer
 from ..unreal_helpers import unreal_asset
 from .build_helpers import RUN_FFMPEG, FakeFfmpeg, build_all, finish_pieces, finish_sound, manual_queue, version
 from .submission_helpers import SUBMISSIONS, VIDEO
+from ..openapi_helpers import openapi_schema
 
 pytestmark = pytest.mark.django_db
 NOT_AVAILABLE = {'error': 'Not available.'}
@@ -204,9 +203,7 @@ class TestZip:
 
 def test_only_the_zip_routes_document_429(db):
     """Review item 6: 409 and 429 are documented on the two frames routes only."""
-    resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-    assert resp.status_code == 200
-    paths = json.loads(resp.content.decode('utf-8'))['paths']
+    paths = openapi_schema()['paths']
     downloads = {path: item['get']['responses'] for path, item in paths.items()
                  if path.startswith('/api/sequence-submissions/') and '/download-' in path}
     assert len(downloads) == 6

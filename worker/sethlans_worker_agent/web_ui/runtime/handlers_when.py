@@ -4,7 +4,8 @@
 """
 Worker page: when this machine may render (issue #886).
 
-GET  /api/when/         -- anonymous, like ``/api/status``: the settings, where each comes from, and one sentence
+GET  /api/when/         -- page password or this same computer (``web_ui.access``): the settings,
+                           where each comes from, and one sentence
 POST /api/control/when  -- save one or more of them, all or none; the answer is the new GET answer
 
 A save names only what somebody changed, so two saves of different settings

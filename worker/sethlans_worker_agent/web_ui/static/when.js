@@ -127,9 +127,9 @@
   }
 
   function load() {
-    if (busy) return;
+    if (busy || !S.isOpen()) return;
     var mine = ++seq;
-    fetch('/api/when/')
+    S.get('/api/when/')
       .then(function(r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
@@ -156,8 +156,10 @@
     event.preventDefault();
     var body = changes();
     if (busy || Object.keys(body).length === 0) return;
-    var password = S.getPassword();
-    if (!password) return;
+    S.withPassword(function(password) { send(password, body); });
+  }
+
+  function send(password, body) {
     clearErrors();
     setText('when-result', '');
     busy = true;
@@ -182,7 +184,7 @@
           if (ours) byId('when-result').focus();  // Save is off again
           return;
         }
-        if (r.status === 401) { S.forgetPassword(); failed('Wrong password. Try again.'); return; }
+        if (r.status === 401) { S.passwordRefused(); failed('Wrong password. Try again.'); return; }
         failed(d.error || 'The settings could not be saved.');
         if (r.status === 409) load();  // a value became fixed: show the worker's
       });
@@ -210,8 +212,5 @@
     return saved && saved.state.code === 'outside_hours' ? saved.state.text + '.' : '';
   };
   S.loadWhen = load;
-  S.startWhen = function() {
-    load();
-    setInterval(load, WHEN_MS);
-  };
+  S.startWhen = function() { setInterval(load, WHEN_MS); };  // the first time when the page opens
 })(window.Sethlans);

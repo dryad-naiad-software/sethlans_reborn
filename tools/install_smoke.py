@@ -61,10 +61,10 @@ sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent))
 
 from _install_smoke_checks import (  # noqa: E402
-    PAGES, finished_problems, health_problems, leak_problems, log_problems, login_problems, old_file_problems,
-    page_problems, read_log_from, read_result, read_state, state_problems, unchanged_problems,
+    ADMIN_PAGES, PAGES, finished_problems, health_problems, leak_problems, log_problems, login_problems,
+    old_file_problems, page_problems, read_log_from, read_result, read_state, state_problems, unchanged_problems,
 )
-from _install_smoke_ffmpeg import check_running_manager  # noqa: E402
+from _install_smoke_ffmpeg import AdminSession, check_running_manager  # noqa: E402
 from _install_smoke_files import (  # noqa: E402
     MODE, WORKER_UI_PORT_ENV, answers_text, launcher_cmd, launcher_env, make_scratch, pick_ports, settings_folder,
 )
@@ -175,6 +175,9 @@ class InstallSmoke:
         for method, path, expected, piece in PAGES:
             status, _, body = http_call(self.base_url + path, method)
             _fail_on(page_problems(f"{method} {path}", status, body, expected=expected, piece=piece), "manager pages")
+        admin = AdminSession(self.base_url, ADMIN_USERNAME, self.password)
+        for path, piece in ADMIN_PAGES:
+            _fail_on(page_problems(f"GET {path}", 200, admin.page(path), expected=200, piece=piece), "admin pages")
         check_running_manager(self.base_url, ADMIN_USERNAME, self.password, self.ffmpeg,
                               self.settings / "manager")
         text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)

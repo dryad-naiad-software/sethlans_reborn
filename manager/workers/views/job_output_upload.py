@@ -11,6 +11,8 @@ belongs to the worker.  If that check fails (the job was canceled or
 requeued meanwhile), or the write fails, the files just stored are
 deleted again unless the job row references them, so a rejected upload
 leaves no orphan file behind.
+
+The stored names follow the pictures' real formats (``stored_names``).
 """
 
 import logging
@@ -21,7 +23,7 @@ from ..picture_work import Refused, open_picture
 from ..services.worker_job_writes import (
     attach_worker_output, ensure_worker_can_write,
 )
-from .upload_helpers import sanitize_filename
+from .stored_names import stored_name
 
 logger = logging.getLogger(__name__)
 
@@ -65,9 +67,7 @@ def store_worker_thumbnail(job, thumb_file):
             return None
         thumb_file.seek(0)
 
-        job.thumbnail.save(
-            sanitize_filename(thumb_file.name), thumb_file, save=False,
-        )
+        job.thumbnail.save(stored_name(thumb_file), thumb_file, save=False)
         return job.thumbnail.name
     except Exception as e:
         logger.warning(
@@ -123,9 +123,7 @@ def store_and_attach_output(job, worker, file_obj, thumb_file=None):
     try:
         if thumb_file:
             stored['thumbnail'] = store_worker_thumbnail(job, thumb_file)
-        job.output_file.save(
-            sanitize_filename(file_obj.name), file_obj, save=False,
-        )
+        job.output_file.save(stored_name(file_obj), file_obj, save=False)
         stored['output_file'] = job.output_file.name
         return attach_worker_output(
             job.pk, worker, stored['output_file'], stored.get('thumbnail'),

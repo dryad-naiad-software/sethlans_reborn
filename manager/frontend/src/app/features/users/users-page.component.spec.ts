@@ -165,11 +165,11 @@ describe('UsersPageComponent (UR-WEB-5, #883)', () => {
     expect(el.querySelectorAll('tr.user').length).toBe(4);
   });
 
-  it('keeps you from taking away your own role or account, and says who can', () => {
+  it('keeps you from taking away your own role or account or resetting your own password, and says who can', () => {
     openMenu('admin');
     const state = Object.fromEntries(menuItems().map(item => [item.textContent!.trim(), item.disabled]));
-    expect(state).toEqual({ 'Make person': true, 'Reset password': false, 'Switch off account': true, 'Delete': true });
-    expect(document.querySelector('.cdk-overlay-container .note')!.textContent).toContain('another admin');
+    expect(state).toEqual({ 'Make person': true, 'Reset password': true, 'Switch off account': true, 'Delete': true });
+    expect(document.querySelector('.cdk-overlay-container .note')!.textContent).toMatch(/Account page.*another admin/);
   });
 
   it('says before deleting how many projects move to whom, and after it how many did', () => {

@@ -23,16 +23,14 @@ Including another URLconf
 from django.urls import path, include, re_path
 from django.views.generic import TemplateView
 
-# --- NEW: Import DRF Spectacular views ---
-from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-
+from workers.views.api_docs import ApiDocsView, ApiSchemaView
 from workers.views.media_files import media_file_view
 
 
 urlpatterns = [
-    # --- API documentation URLs ---
-    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
-    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+    # --- API documentation URLs (admins only) ---
+    path('api/schema/', ApiSchemaView.as_view(), name='schema'),
+    path('api/docs/', ApiDocsView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/', include('workers.urls')),
 
     # Rendered files: the project's owner and admins only (UR-OW-6).

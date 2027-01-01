@@ -53,6 +53,7 @@ describe('The scene of a new project (#871)', () => {
   function send(asset: object = sceneAsset()): void {
     upload.chooseFile(new File(['zip'], 'shots.zip'));
     upload.start(() => undefined);
+    http.expectOne('/api/assets/upload-check/?size=3').flush(null);
     http.expectOne('/api/projects/').flush(PROJECT);
     http.expectOne('/api/assets/').flush(asset);
     http.match(request => request.method === 'PATCH').forEach(request => request.flush(PROJECT));
@@ -76,6 +77,7 @@ describe('The scene of a new project (#871)', () => {
     open();
     upload.chooseFile(new File(['zip'], 'shots.zip'));
     upload.start(() => undefined);
+    http.expectOne('/api/assets/upload-check/?size=3').flush(null);
     http.expectOne('/api/projects/').flush(PROJECT);
     const request = http.expectOne('/api/assets/');
     request.event({ type: HttpEventType.UploadProgress, loaded: 50, total: 100 });

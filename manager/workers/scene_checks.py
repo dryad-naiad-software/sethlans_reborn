@@ -39,13 +39,18 @@ def scene_checks_apply(request) -> bool:
 def job_needs_scene_guard(job) -> bool:
     """Whether the worker runs its scene guard for ``job`` (UR-SC-4).
 
-    ``True`` unless the owner of the job's project is an admin
-    (``roles.is_admin``); a project with no owner is guarded too. Every job
-    kind (plain, animation frame, tile, Unreal) is a ``Job``, so the owner is
-    ``job.asset.project.owner``; the poll's queryset selects it.
+    ``False`` only when an admin uploaded the scene (``Asset.uploaded_by_admin``,
+    kept from the upload until the project moves) and the owner of the job's project is an admin now
+    (``roles.is_admin``). Everything else is guarded: an unknown uploader, a
+    project with no owner, every scene of a project that moved to another
+    owner (``account_projects.move_projects``), an admin's scene in a person's project. Every Blender job kind
+    (plain, animation frame, tile) is a ``Job``, so both facts are on
+    ``job.asset`` and ``job.asset.project.owner``; the poll's queryset selects
+    them. A shared-project (Unreal) asset has no scene file, so it always reads
+    ``True``; the worker's guard runs in Blender jobs only.
     """
-    owner = job.asset.project.owner
-    return not (owner is not None and roles.is_admin(owner))
+    asset = job.asset
+    return not (asset.uploaded_by_admin and roles.is_admin(asset.project.owner))
 
 
 def scene_outside_paths(asset) -> list | None:

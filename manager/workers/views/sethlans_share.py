@@ -40,6 +40,7 @@ from ..permissions import IsAdminNotWorker, IsAuthenticatedNonWorker
 from ..serializers.sethlans_share import SethlansShareResponseSerializer, SethlansShareSerializer
 from ..services.sethlans_share import configured_share
 from ..unreal_gate import require_unreal
+from ._helpers import client_ip
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +97,7 @@ class SethlansShareView(ClientTokenGateMixin, APIView):
             settings_row.save(update_fields=['sethlans_share'])
         logger.warning(
             "Sethlans share changed by %s from %s: '%s' -> '%s'",
-            _loggable(request.user.get_username()), request.META.get('REMOTE_ADDR', ''),
+            _loggable(request.user.get_username()), client_ip(request),
             _loggable(old), new,
         )
         body = {'sethlans_share': new}

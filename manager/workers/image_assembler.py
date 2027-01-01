@@ -5,7 +5,7 @@
 Utility functions for assembling tiled render outputs.
 
 This module contains the logic for stitching individual render tiles back together
-into a single, high-resolution image using the Pillow library. It is designed
+into a single, high-resolution image (``plain_join``, ``deep_join``). It is designed
 to be called (via ``transaction.on_commit``, see ``parent_dispatch``) once all
 child render jobs are DONE.
 
@@ -17,21 +17,22 @@ assembly ERROR.
 """
 
 import logging
-import io
+import tempfile
+
+from django.conf import settings
+from django.core.files import File
 from django.utils import timezone
-from django.core.files.base import ContentFile
 from django.db import DatabaseError, transaction
 from django.db.models import Sum
-from PIL import Image
 from .models import Job, TiledJob, TiledJobStatus, JobStatus, AnimationFrame, AnimationFrameStatus
 from .constants import FORMAT_EXTENSIONS, PILLOW_FORMAT_NAMES, RenderSettings
 from . import tiling
-from .colour_tags import add_png_tags, icc_for, png_tags
 from .deep_join import join_deep
 from .image_utils import generate_thumbnail
 from .parent_status import lock_parent
 from .parent_status_rules import AssemblyError, assembly_failure_reason
-from .tile_images import frame_resolution, probe_tile, read_tile, tile_positions
+from .plain_join import join_plain
+from .tile_images import frame_resolution, probe_tile, tile_positions
 from .tile_kind import tile_kind
 
 logger = logging.getLogger(__name__)
@@ -39,27 +40,21 @@ logger = logging.getLogger(__name__)
 
 def _get_format_config(render_settings):
     """
-    Extract Pillow format configuration from render_settings.
+    The joined picture's format from render_settings.
 
-    Returns a tuple of (pillow_format, file_ext, image_mode, save_kwargs).
+    Returns a tuple of (pillow_format, file_ext, JPEG quality).
     """
     output_format = render_settings.get(
         RenderSettings.IMAGE_FILE_FORMAT, 'PNG'
     )
     pillow_format = PILLOW_FORMAT_NAMES.get(output_format, 'PNG')
     file_ext = FORMAT_EXTENSIONS.get(output_format, '.png')
-    image_mode = 'RGB' if output_format in ('JPEG', 'BMP') else 'RGBA'
-
-    save_kwargs = {}
-    if output_format == 'JPEG':
-        quality = render_settings.get(RenderSettings.IMAGE_QUALITY, 90)
-        save_kwargs['quality'] = max(1, min(100, quality))
-
-    return pillow_format, file_ext, image_mode, save_kwargs
+    quality = render_settings.get(RenderSettings.IMAGE_QUALITY, 90) if output_format == 'JPEG' else 100
+    return pillow_format, file_ext, max(1, min(100, quality))
 
 
 def _stitch_tiles(jobs, size, tile_counts, render_settings):
-    """Paste each tile job's output into one image.
+    """Join the tile jobs' outputs into one picture, a row of tiles at a time.
 
     The jobs must fill every place of the grid exactly once, checked before
     any image is read (#644).  Tiles are placed on the same whole-pixel
@@ -75,49 +70,38 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
         render_settings: parent render settings (output format).
 
     Returns:
-        ``(image_bytes, file_ext)``.
+        ``(file, file_ext)``: the joined picture as an open temporary file,
+        which is gone from the disk once the caller closes it.
     """
     jobs = list(jobs)
     positions = tile_positions([job.name for job in jobs], tile_counts)
-    pillow_format, file_ext, image_mode, save_kwargs = _get_format_config(render_settings)
+    pillow_format, file_ext, quality = _get_format_config(render_settings)
     edges = (tiling.tile_edges(size[0], tile_counts[0]), tiling.tile_edges(size[1], tile_counts[1]))
 
     placed = [(job.output_file.path, position) for job, position in zip(jobs, positions)]
 
     kinds = [probe_tile(path, position, edges, tile_kind) for path, position in placed]
     if any(kind.deep for kind in kinds):
-        return join_deep(placed, kinds, edges, size, pillow_format), file_ext
-
-    final_image = Image.new(image_mode, size)
-    for path, position in placed:
-        _paste_tile(final_image, path, position, edges, image_mode)
-    return _encode(final_image, pillow_format, save_kwargs, kinds[0]), file_ext
+        return _written(lambda out: join_deep(placed, kinds, edges, pillow_format, out)), file_ext
+    return _written(lambda out: join_plain(placed, kinds[0], edges, pillow_format, quality, out)), file_ext
 
 
-def _encode(final_image, pillow_format, save_kwargs, first):
-    """The 8-bit picture's file bytes, with the colour tags of the ``first`` tile."""
-    icc = icc_for(first, grey=False)
-    if icc and pillow_format in ('TIFF', 'JPEG'):
-        save_kwargs = {**save_kwargs, 'icc_profile': icc}
-    buffer = io.BytesIO()
-    final_image.save(buffer, format=pillow_format, **save_kwargs)
-    if pillow_format == 'PNG':
-        return add_png_tags(buffer.getvalue(), png_tags(first, {'RGB': 2, 'RGBA': 6}[final_image.mode]))
-    return buffer.getvalue()
+def _written(join):
+    """A temporary file, next to those of uploads, that ``join(file)`` wrote the picture to."""
+    out = tempfile.TemporaryFile(dir=settings.FILE_UPLOAD_TEMP_DIR)
+    try:
+        join(out)
+        out.seek(0)
+    except BaseException:
+        out.close()
+        raise
+    return out
 
 
-def _paste_tile(final_image, path, position, edges, image_mode):
-    """Check tile ``(x, y)`` (``read_tile``) and paste it at its edges.
-
-    Blender's border y grows upward, so tile row ``y`` sits
-    ``height - edge_y[y + 1]`` pixels from the top of the image.
-    """
-    tile_x, tile_y = position
-    edges_x, edges_y = edges
-    with read_tile(path, position, edges) as tile_image:
-        if image_mode == 'RGB':
-            tile_image = tile_image.convert('RGB')
-        final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
+def _store(obj, file_name, picture):
+    """Put the joined ``picture`` into the storage as the output of ``obj`` (not saved) and close it."""
+    with picture:
+        obj.output_file.save(file_name, File(picture, name=file_name), save=False)
 
 
 def _save_status(obj, update_fields=None):
@@ -202,12 +186,12 @@ def assemble_animation_frame_image(animation_frame_id):
     animation = frame.animation
 
     try:
-        image_bytes, file_ext = _stitch_tiles(
+        picture, file_ext = _stitch_tiles(
             completed_jobs, frame_resolution(completed_jobs),
             animation.get_tile_counts(), animation.render_settings,
         )
         file_name = f"anim_{animation.id}_frame_{frame.frame_number:04d}{file_ext}"
-        frame.output_file.save(file_name, ContentFile(image_bytes, name=file_name), save=False)
+        _store(frame, file_name, picture)
     except Exception as e:
         logger.critical(f"A critical error occurred during image assembly for {frame}: {e}", exc_info=True)
         frame.status = AnimationFrameStatus.ERROR
@@ -256,13 +240,13 @@ def assemble_tiled_job_image(tiled_job_id):
             )
         except ValueError as exc:  # our own text, about the job's settings
             raise AssemblyError(str(exc)) from exc
-        image_bytes, file_ext = _stitch_tiles(
+        picture, file_ext = _stitch_tiles(
             completed_jobs, size,
             (tiled_job.tile_count_x, tiled_job.tile_count_y),
             tiled_job.render_settings,
         )
         file_name = f"tiled_job_{str(tiled_job.id)[:8]}_final{file_ext}"
-        tiled_job.output_file.save(file_name, ContentFile(image_bytes, name=file_name), save=False)
+        _store(tiled_job, file_name, picture)
     except Exception as e:
         logger.critical(f"A critical error occurred during image assembly for TiledJob ID {tiled_job.id}: {e}",
                         exc_info=True)

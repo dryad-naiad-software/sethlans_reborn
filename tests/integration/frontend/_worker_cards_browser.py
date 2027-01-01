@@ -28,12 +28,14 @@ from sethlans_worker_agent import config_compute, config_unreal, unreal_switch
 from sethlans_worker_agent.cards import in_use, os_probe, screens, startup_log
 from sethlans_worker_agent.cards.os_probe import OsCard
 from sethlans_worker_agent.tool_manager import tool_manager_instance
-from sethlans_worker_agent.web_ui import auth, cards_cache, server
+from sethlans_worker_agent.web_ui import auth, cards_cache, proxy_secret, server
+from shared import proxy_trust
 
 from tests.integration.worker import _card_pages_harness as pages
 from tests.integration.worker._health_fixtures import _bring_up_wsgi, _wait_for_bind
 
 PASSWORD = pages.PASSWORD
+THIS_COMPUTER, ANOTHER_COMPUTER = '127.0.0.1', '192.0.2.7'
 BLENDER_VERSION = '4.5.1'
 XSS_NAME = '<img src=x onerror="window.__xss=1">'
 SETTINGS_HELP_TEXT = ("Unreal renders on a ticked card when it is switched on below. Blender uses the ticked "
@@ -137,10 +139,17 @@ def _end_page(page):
         page.context.close()
 
 
+def visit_from(page, address):
+    """Send what the worker's Caddy adds to a request from ``address``; there is no Caddy in these tests."""
+    page.context.set_extra_http_headers({
+        proxy_trust.SECRET_HEADER: proxy_secret.current(), 'X-Forwarded-For': address})
+
+
 @contextlib.contextmanager
-def served_worker_ui(page, monkeypatch, mocker, tmp_path, cards=CARDS):
+def served_worker_ui(page, monkeypatch, mocker, tmp_path, cards=CARDS, visitor=THIS_COMPUTER):
     """Serve the real worker web UI on a loopback port; yields ``(base_url, data_dir)``.
 
+    ``visitor`` is the address the page is opened from.
     ``page`` is the page that will open it, ended here before the server stops (issue #714): the
     worker page asks for its status every few seconds, and a route handler that passes a request on
     to a stopped server raises. Playwright reports that at the next call, which can be the one that
@@ -158,6 +167,7 @@ def served_worker_ui(page, monkeypatch, mocker, tmp_path, cards=CARDS):
         port, _password = _bring_up_wsgi(mocker, tmp_path, password=PASSWORD)
         try:
             _wait_for_bind(port, '/api/health/', expect_status_in={200})
+            visit_from(page, visitor)
             yield f'http://127.0.0.1:{port}', data_dir
         finally:
             try:

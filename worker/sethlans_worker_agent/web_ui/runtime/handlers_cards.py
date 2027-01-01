@@ -4,7 +4,7 @@
 """
 Settings page graphics card endpoints (FR-CW-4).
 
-GET  /api/cards/                -- anonymous, like ``/api/status``; display data only
+GET  /api/cards/                -- page password or this same computer (``web_ui.access``); display data only
 POST /api/control/cards         -- save the card choice
 POST /api/control/cards/dismiss -- dismiss one open alert: ``{"alert_id": "<32 hex>"}``
 POST /api/control/cards/unreal  -- the Unreal switch (O14): ``{"enabled": true | false}``; saved for

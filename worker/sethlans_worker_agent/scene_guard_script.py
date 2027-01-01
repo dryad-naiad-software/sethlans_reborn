@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The scene guard of a job whose owner is not an admin (UR-SC-4).
+The scene guard of a job, unless an admin uploaded its scene and an admin owns its project (UR-SC-4).
 
 It runs in two places, with the same helper text (``GUARD_HELPER``):
 

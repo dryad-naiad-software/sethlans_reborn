@@ -6,8 +6,9 @@ Serializers for the Asset model: scene uploads (Blender scenes SC-UP,
 SC-AS) and the slim asset of a job's payload (SC-UP-9).
 """
 
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 
 from ..constants import AssetSourceType
 from ..constants_scene import (
@@ -16,6 +17,7 @@ from ..constants_scene import (
 from ..models import Asset, Project
 from ..ownership import OwnedRelatedField
 from ..services import scene_limit
+from ..services.row_locks import lock_own_rows
 from ..services.scene_info import upload as scene_upload
 from .asset_scene_insert import insert_scene_asset
 from .name_checks import check_name_free, raise_if_name_taken
@@ -167,23 +169,49 @@ class AssetSerializer(serializers.ModelSerializer):
         return asset
 
     def update(self, instance, validated_data):
-        """Write only the sent fields, so a hold set meanwhile stays (#785).
+        """Write only the sent fields: the rest of the row may have changed since it was read,
+        such as a hold set meanwhile (#785).
 
-        A rename or move that loses a race on the name is the taken-name 400 (UR-OW-5).
+        A move locks the old and the new Project row first. A rename or move that loses a race on the name
+        is the taken-name 400 (UR-OW-5); an asset deleted meanwhile is 404.
         """
+        if 'project' not in validated_data:
+            return self._save_sent(instance, validated_data)
+        with transaction.atomic():
+            self._lock_projects(instance.project_id, validated_data['project'].pk)
+            return self._save_sent(instance, validated_data)
+
+    @staticmethod
+    def _lock_projects(old_pk, new_pk):
+        """Lock both Project rows in pk order, then check the move again: the new one is there, the owner the same."""
+        rows = lock_own_rows(Project.objects.filter(pk__in={old_pk, new_pk}).order_by('pk'))
+        owners = {project.pk: project.owner_id for project in rows}
+        if new_pk not in owners:
+            raise serializers.ValidationError({'project': [scene_limit.PROJECT_GONE]})
+        if len(set(owners.values())) > 1:
+            raise serializers.ValidationError({'project': [OTHER_OWNER]})
+
+    def _save_sent(self, instance, validated_data):
+        """Set and save the sent fields only; nothing is written when none was sent."""
         for field, value in validated_data.items():
             setattr(instance, field, value)
+        if not validated_data:
+            return instance
         try:
             if transaction.get_connection().in_atomic_block:  # a savepoint keeps the caller's transaction usable
                 with transaction.atomic():
                     instance.save(update_fields=sorted(validated_data))
             else:
                 instance.save(update_fields=sorted(validated_data))
-            return instance
         except IntegrityError as exc:
             raise_if_name_taken(exc, Asset, Asset.objects.filter(
                 project=validated_data.get('project', instance.project),
                 name=validated_data.get('name', instance.name)).exclude(pk=instance.pk))
+        except DatabaseError:  # ``update_fields`` found no row
+            if Asset.objects.filter(pk=instance.pk).exists():
+                raise
+            raise NotFound() from None
+        return instance
 
     def _insert(self, validated_data):
         """The row insert of an asset with no scene file (a shared project); a lost race on the name is 400 (UR-OW-5).

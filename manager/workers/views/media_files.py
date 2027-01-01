@@ -15,6 +15,9 @@ under its folder. The check runs before the file's ``Last-Modified`` is
 compared, so a 304 is never given to someone who may not read the file.
 Answers carry ``Cache-Control: private, no-cache``: a browser revalidates
 (#252) and no shared cache keeps the file.
+
+A browser shows the known kinds of picture, video and sound; every other file
+is a download (``media_types``).
 """
 import re
 from pathlib import Path
@@ -24,7 +27,7 @@ from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.views.static import serve as static_serve
 
-from .. import roles
+from .. import media_types, roles
 from ..models import Project
 from ..refusals import refusal_response
 
@@ -36,7 +39,7 @@ NOT_FOUND = {'detail': 'Not found.'}
 
 def _private(response):
     response['Cache-Control'] = 'private, no-cache'
-    return response
+    return media_types.restrict(response)
 
 
 def _not_found():
@@ -97,4 +100,5 @@ def media_file_view(request, path):
         response = static_serve(request, relative, document_root=str(root))
     except Http404:
         return _not_found()
+    media_types.set_type(response, segments[-1])
     return _private(response)

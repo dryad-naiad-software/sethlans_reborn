@@ -13,8 +13,6 @@ import zlib
 
 from .tile_kind import PNG_COLOUR_CHUNKS
 
-PNG_HEADER = 33  # signature and IHDR; the colour chunks go right behind
-
 
 def png_chunk(name, data):
     """One whole PNG chunk."""
@@ -44,8 +42,3 @@ def png_tags(kind, colour_type):
     elif kind.png_colour_type is None:  # not from a PNG tile
         chunks[b'iCCP'] = png_chunk(b'iCCP', b'ICC Profile\0\0' + zlib.compress(icc))
     return b''.join(chunks[name] for name in PNG_COLOUR_CHUNKS if name in chunks)
-
-
-def add_png_tags(data, tags):
-    """A PNG file's bytes with ``tags`` inserted before everything after ``IHDR``."""
-    return data[:PNG_HEADER] + tags + data[PNG_HEADER:]

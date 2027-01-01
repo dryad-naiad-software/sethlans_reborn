@@ -18,7 +18,6 @@ The OpenAPI schema pins ``SpillCauseEnum`` and answers with ``MachineStateEnum``
 import json
 
 import pytest
-from django.test import Client
 from rest_framework.test import APIClient
 
 from shared.unreal.vram_gate import MAX_PEAK_MB
@@ -28,6 +27,7 @@ from .memory_report_helpers import (
 )
 from .unreal_helpers import unreal_asset
 from .unreal_pilot_helpers import ready_worker
+from .openapi_helpers import openapi_schema
 
 
 @pytest.fixture
@@ -197,9 +197,7 @@ class TestSchema:
 
     @staticmethod
     def _schema():
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))
+        return openapi_schema()
 
     def test_the_enums_are_pinned(self):
         schemas = self._schema()['components']['schemas']

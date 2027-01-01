@@ -49,6 +49,7 @@ from .lock_retry import run_with_lock_retry  # noqa: F401  (re-exported: other w
 from .render_records import RESULT_OF, record_exits
 from .requeue_files import delete_on_commit
 from .row_locks import lock_own_rows
+from .worker_texts import for_persons
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +183,7 @@ def _set_and_save(job, changes):
 def apply_worker_patch(job_pk, worker, changes, failure_kind=None):
     """Apply a worker's validated PATCH ``changes`` to the locked job.
 
+    Persons read the ``error_message``, so it is stored masked (``worker_texts``).
     A status ERROR may be retried on another machine instead (RT-3, ``job_retry``).
 
     Args:
@@ -204,6 +206,8 @@ def apply_worker_patch(job_pk, worker, changes, failure_kind=None):
         raise ValueError(f"Workers cannot write {sorted(disallowed)}.")
     if changes.get('status') == JobStatus.ERROR:
         changes = {'last_output': '', **changes}  # #889: else the output of an earlier try passes for this one's
+    if changes.get('error_message'):
+        changes = {**changes, 'error_message': for_persons(changes['error_message'])[0]}
 
     def _apply(job):
         ensure_worker_can_write(job, worker)

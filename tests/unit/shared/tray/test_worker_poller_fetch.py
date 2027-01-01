@@ -23,7 +23,7 @@ from shared.tray import worker_state as ws  # noqa: E402
 from shared.tray.worker_poller import MAX_STATUS_BYTES, WorkerPoller  # noqa: E402
 from tests.unit.shared._cert_utils_helpers import _quick_cert, _write_pem  # noqa: E402
 
-GOOD = b'{"worker": {"paused": false, "manager_state": "accepted"}, "active_jobs": []}'
+GOOD = b'{"worker": {"paused": false, "manager_state": "accepted"}, "rendering": 0}'
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

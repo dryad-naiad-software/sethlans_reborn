@@ -29,6 +29,11 @@ SPECTACULAR_SETTINGS = {
     ),
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
+    # The docs page loads nothing from outside: Swagger UI comes from our own static files, and
+    # without 'validatorUrl' it would send the schema's address to a validator on the internet.
+    'SWAGGER_UI_DIST': 'SIDECAR',
+    'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
+    'SWAGGER_UI_SETTINGS': {'deepLinking': True, 'validatorUrl': None},
     'POSTPROCESSING_HOOKS': [
         'drf_spectacular.hooks.postprocess_schema_enums',
         'workers.schema_hooks.make_optional',

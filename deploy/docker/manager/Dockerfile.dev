@@ -41,6 +41,8 @@ COPY --chmod=0755 .tmp/caddy/linux-${TARGETARCH}/caddy /app/.venv-build/caddy/ca
 COPY deploy/docker/manager/Caddyfile /etc/caddy/Caddyfile
 COPY LICENSE /app/LICENSE
 COPY VERSION /app/VERSION
+# Swagger UI (drf-spectacular-sidecar) brings its licence text, but not its notice.
+COPY packaging/licenses/swagger-ui-NOTICE.txt /app/licenses/
 
 WORKDIR /app/manager
 

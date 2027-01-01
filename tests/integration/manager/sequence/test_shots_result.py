@@ -106,6 +106,16 @@ class TestResult:
         discovery.refresh_from_db()
         assert [s['name'] for s in discovery.shots] == ['Intro_shot', 'intro_shot-2', 'x_.._y']
 
+    def test_warnings_are_masked_for_persons(self, admin_client, asset, worker_with_token):
+        """Persons read them: no account name and no machine name."""
+        worker, client = worker_with_token
+        discovery, job = claimed_shots_job(admin_client, asset, worker, client)
+        type(worker).objects.filter(pk=worker.pk).update(hostname='DESKTOP-4F7K2')
+        body = shots_body(warnings=['DESKTOP-4F7K2 cannot read /home/ann/a.uasset'])
+        assert post_shots(client, job.pk, body).status_code == 200
+        discovery.refresh_from_db()
+        assert discovery.warnings == ['[redacted] cannot read /home/[redacted]/a.uasset']
+
     def test_repeat_is_409(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         _discovery, job = claimed_shots_job(admin_client, asset, worker, client)

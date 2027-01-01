@@ -34,7 +34,7 @@ NO_RECORD = {
     'parent_status.py:_claim_assembly': _A_PARENT,
     'parent_status.py:_settle': _A_PARENT,
     'parent_status.py:_write': _A_PARENT,
-    'serializers/assets.py:AssetSerializer.update': _OTHER_ROWS,
+    'serializers/assets.py:AssetSerializer._save_sent': _OTHER_ROWS,
     'serializers/fixed_after_creation.py:FixedAfterCreationMixin.update': _OTHER_ROWS,
     'serializers/projects.py:ProjectSerializer.update': _OTHER_ROWS,
     'services/account_admin.py:reject_user': "a pending account owns nothing",

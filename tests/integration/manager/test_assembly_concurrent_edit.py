@@ -27,17 +27,18 @@ from workers.models import (
 )
 
 
-def _png_bytes():
+def _png_file():
     buf = io.BytesIO()
     Image.new('RGBA', (8, 8), (255, 0, 0, 255)).save(buf, format='PNG')
-    return buf.getvalue()
+    buf.seek(0)
+    return buf
 
 
 def _stitch_after(mocker, concurrent_edit):
     """Patch ``_stitch_tiles`` to commit ``concurrent_edit`` and return a PNG."""
     def fake_stitch(*_args, **_kwargs):
         concurrent_edit()
-        return _png_bytes(), '.png'
+        return _png_file(), '.png'
     return mocker.patch.object(image_assembler, '_stitch_tiles', side_effect=fake_stitch)
 
 

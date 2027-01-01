@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from sethlans_worker_agent.web_ui import static_files
+from sethlans_worker_agent.web_ui import auth, static_files
 from sethlans_worker_agent.web_ui import wsgi_app as wsgi_app_module
 
 from tests.unit.worker._wsgi_helpers import (
@@ -95,6 +95,7 @@ class TestStaticRoutes:
 
 class TestStatusRoute:
     def test_status_returns_snapshot(self, mocker):
+        mocker.patch.object(wsgi_app_module.access, 'check', return_value=auth.OK)
         mocker.patch(
             'sethlans_worker_agent.web_ui.wsgi_app.get_status_snapshot',
             return_value={'state': 'idle', 'ok': True},

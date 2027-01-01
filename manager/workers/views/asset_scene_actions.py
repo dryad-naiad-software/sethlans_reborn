@@ -29,6 +29,7 @@ from rest_framework.response import Response
 
 from sethlans_manager.parsers import FiniteJSONParser
 
+from .. import upload_room
 from ..client_token_auth import bearer_keyword
 from ..constants import AssetSourceType
 from ..models import Job, JobStatus
@@ -65,7 +66,7 @@ class AssetSceneActionsMixin:
 
     def initialize_request(self, request, *args, **kwargs):
         if not hasattr(request, '_files'):
-            request.upload_handlers = [HashingTemporaryFileUploadHandler(request)]
+            request.upload_handlers = [upload_room.for_scenes(request), HashingTemporaryFileUploadHandler(request)]
         return super().initialize_request(request, *args, **kwargs)
 
     def perform_authentication(self, request):

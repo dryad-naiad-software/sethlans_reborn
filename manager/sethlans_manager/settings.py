@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',
     'django_filters',
     'drf_spectacular',
+    'drf_spectacular_sidecar',         # Swagger UI's files for /api/docs/
     # Your custom apps here
     'workers',
 ]

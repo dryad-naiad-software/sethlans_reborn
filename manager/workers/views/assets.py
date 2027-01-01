@@ -19,6 +19,7 @@ from ..serializers import AssetSerializer
 from ..unreal_gate import require_unreal
 from .asset_card_hold import AssetCardHoldMixin
 from .asset_scene_actions import AssetSceneActionsMixin
+from .asset_upload_check import AssetUploadCheckMixin
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,8 @@ logger = logging.getLogger(__name__)
                                          'of the caller would pass the limit (UR-DO-6; admins are exempt).'),
         403: OpenApiResponse(description='{"code": "account_inactive"}: the caller is no longer an active person '
                                          'when the scene is stored (UR-DO-6).'),
+        507: OpenApiResponse(description='{"code": "disk_full", "detail": ...}: the disk of the manager has no room '
+                                         'for the scene.'),
     }),
     update=extend_schema(tags=['Management UI']),
     partial_update=extend_schema(tags=['Management UI']),
@@ -42,7 +45,7 @@ logger = logging.getLogger(__name__)
     }),
 )
 class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, AssetCardHoldMixin,
-                   viewsets.ModelViewSet):
+                   AssetUploadCheckMixin, viewsets.ModelViewSet):
     """
     API endpoint for uploading and managing scene assets (a .blend or a .zip
     holding one, Blender scenes SC-UP) and shared-project assets.

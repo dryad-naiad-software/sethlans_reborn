@@ -5,8 +5,7 @@
 // The graphics card form of the worker page. Every text from the worker goes in with textContent.
 (function(S) {
   'use strict';
-  var setText = S.setText, createEl = S.createEl, clearChildren = S.clearChildren, byId = S.byId, show = S.show,
-    getPassword = S.getPassword, forgetPassword = S.forgetPassword;
+  var setText = S.setText, createEl = S.createEl, clearChildren = S.clearChildren, byId = S.byId, show = S.show;
   var T = S.cardText, STATE_TEXT = T.STATE_TEXT, STATE_CLASS = T.STATE_CLASS, NOTICE_TEXT = T.NOTICE_TEXT, cardName = T.cardName,
     hasGpu = T.hasGpu, cardLabel = T.cardLabel, jobText = T.jobText, screenMarks = T.screenMarks, localTime = T.localTime,
     brandBlock = T.brandBlock, oneFamily = T.oneFamily;
@@ -26,11 +25,12 @@
   // keep: a refresh (Blender still checking, the slow poll, after a dismissal); the person's form stays as it is.
   function loadCards(keep) {
     clearTimeout(cards.timer);
+    if (!S.isOpen()) return;  // asked again when the page opens
     if (keep && (cards.busy || cards.full)) { cards.timer = setTimeout(function() { loadCards(true); }, CARDS_POLL_MS); return; }
     show('gc-retry', false);
     var seq = ++cards.seq;
     if (!keep) cards.full = true;
-    fetch('/api/cards/')
+    S.get('/api/cards/')
       .then(function(r) { return r.json().catch(function() { return null; }).then(function(d) { return { ok: r.ok, data: d }; }); })
       .then(function(r) {
         if (seq !== cards.seq) return;
@@ -198,18 +198,17 @@
   }
 
   // POST to /api/control/<path>; done(ok, answer) after the result line (out, default gc-result) is set.
-  // A 401 forgets the stored password.
   function postCards(path, body, failText, done, out) {
-    out = out || setResult;
-    var password = getPassword();
-    if (!password) return;
+    S.withPassword(function(password) { sendCards(password, path, body, failText, done, out || setResult); });
+  }
+  function sendCards(password, path, body, failText, done, out) {
     out('');
     setBusy(true);
     S.control(path, password, body).then(function(r) {
       return r.json().catch(function() { return {}; }).then(function(data) {
         setBusy(false);
         if (r.ok) { out(data.message || 'Done.', 'status-ok'); done(true, data); return; }
-        if (r.status === 401) { forgetPassword(); out('Wrong password. Try again.', 'status-err'); return; }
+        if (r.status === 401) { S.passwordRefused(); out('Wrong password. Try again.', 'status-err'); return; }
         out(data.error || failText, 'status-err');
         done(false, data);
       });
@@ -238,11 +237,10 @@
   byId('gc-retry').addEventListener('click', function() { loadCards(false); });
   byId('gc-method').addEventListener('change', changed);
   byId('gc-combine').addEventListener('change', function() { cards.dirty = true; });
-  loadCards(false);
   setInterval(function() { if (cards.data) loadCards(true); }, CARDS_SLOW_MS);
 
   // What the "Now" rows of this machine's page take from the cards answer.
   S.cardsData = function() { return cards.data; };
-  // A worker that was restarted: ask again at once, keeping what the person has not saved.
+  // The page was opened, or the worker restarted: ask again at once, keeping what the person has not saved.
   S.reloadCards = function() { loadCards(!!cards.data); };
 })(window.Sethlans);

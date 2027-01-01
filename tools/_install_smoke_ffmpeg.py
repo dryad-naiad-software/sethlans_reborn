@@ -51,20 +51,24 @@ class AdminSession:
 
     def call(self, path: str, body: dict | None = None, headers: dict | None = None) -> object:
         """The JSON answer of one request (``None`` without one); any status but 2xx is a failure."""
+        raw = self.page(path, body, headers)
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError as exc:
+            raise FFmpegCheckFailed(f"{path} did not answer JSON") from exc
+
+    def page(self, path: str, body: dict | None = None, headers: dict | None = None) -> bytes:
+        """The body of one answer as it came; any status but 2xx is a failure."""
         data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(self.base_url + path, data=data,
                                          headers={"Content-Type": "application/json", **(headers or {})})
         try:
             with self.opener.open(request, timeout=HTTP_SECONDS) as answer:
-                raw = answer.read()
+                return answer.read()
         except urllib.error.HTTPError as exc:
             raise FFmpegCheckFailed(f"{path} answered {exc.code}") from exc
         except OSError as exc:
             raise FFmpegCheckFailed(f"{path} did not answer: {exc}") from exc
-        try:
-            return json.loads(raw) if raw else None
-        except ValueError as exc:
-            raise FFmpegCheckFailed(f"{path} did not answer JSON") from exc
 
 
 def ffmpeg_block(answer: object) -> dict:

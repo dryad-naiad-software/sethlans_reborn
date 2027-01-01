@@ -66,6 +66,8 @@ BLENDER_VERSION_MISSING = 'blender_version_missing'
 # The job's cached scene changed during the job (Blender scenes SC-WK-4): output deleted,
 # handed back with this yield reason, counted like a missing Blender version.
 SCENE_CHANGED = 'scene_changed'
+# A finished job whose result found no room on the manager's disk (``keep_sending.ManagerFull``; uncounted).
+MANAGER_DISK_FULL = 'manager_disk_full'
 CANCELED = 'canceled'
 STOP_WAIT_SECONDS = 10
 STOPPED_MESSAGE = "Stopped by the worker."

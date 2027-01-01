@@ -6,7 +6,8 @@ The insert of a new scene asset (UR-DO-6, FR-PM-10).
 
 The scene is read and its columns built before this runs. Here the file is moved into ``SCENE_ROOT``
 (slow, so outside any lock), then one short transaction locks the user rows, reads the project again,
-checks the scene limit and inserts (``services.scene_limit.locked_for_insert``). A refusal, a project that
+checks the scene limit and inserts (``services.scene_limit.locked_for_insert``). The row keeps whether an admin
+uploaded it, decided under that lock (UR-SC-4). A refusal, a project that
 is gone or moved, or an ``IntegrityError`` (at commit included) removes the stored file again.
 """
 from django.db import IntegrityError
@@ -42,7 +43,8 @@ def insert_scene_asset(user, validated_data, strategy) -> Asset:
     asset = Asset(**validated_data)
     _store_file(asset)
     try:
-        with scene_limit.locked_for_insert(user, project, asset.scene_size or 0):
+        with scene_limit.locked_for_insert(user, project, asset.scene_size or 0) as by_admin:
+            asset.uploaded_by_admin = by_admin
             with strategy.locked_write(project):
                 asset.save(force_insert=True)
                 strategy.after_asset_create(asset)

@@ -42,7 +42,7 @@ class TestCardSettingsGetIntegration:
 
     def test_get_is_anonymous(self, data_dir):
         pages.seed(data_dir, {'method': 'gpu', 'cards': [saved_record(KEY_C)], 'known': [KEY_C], 'revision': 3})
-        status, answer = pages.call('/api/cards/')
+        status, answer = pages.call('/api/cards/', headers=pages.bearer())
         assert status == '200 OK'
         assert (answer['method'], answer['ticked'], answer['revision']) == ('gpu', [KEY_C], 3)
         assert [card['address'] for card in answer['cards']] == [ADDRESS_A, ADDRESS_B, ADDRESS_C]
@@ -50,7 +50,7 @@ class TestCardSettingsGetIntegration:
 
     def test_get_writes_nothing(self, data_dir):
         for _ in range(3):
-            assert pages.call('/api/cards/')[0] == '200 OK'
+            assert pages.call('/api/cards/', headers=pages.bearer())[0] == '200 OK'
         assert pages.config_json(data_dir) is None
 
 
@@ -73,7 +73,7 @@ class TestCardSettingsPostIntegration:
         assert compute['method'] == 'gpu' and compute['gpu_mode'] == 'split' and compute['revision'] == 1
         assert compute['cards'] == [saved_record(KEY_A), saved_record(KEY_C)]
         assert compute['known'] == [KEY_A, KEY_C]
-        listed = pages.call('/api/cards/')[1]
+        listed = pages.call('/api/cards/', headers=pages.bearer())[1]
         assert listed['revision'] == 1 and listed['ticked'] == [KEY_A, KEY_C]
 
     def test_post_keeps_the_rest_of_config_json(self, data_dir):

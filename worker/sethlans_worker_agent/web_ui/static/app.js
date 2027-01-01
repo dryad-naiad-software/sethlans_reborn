@@ -10,17 +10,20 @@
 
   // --- Sections with their own address, so Back works ---
   function showSection(focus) {
+    var open = S.isOpen();
     var name = window.location.hash.slice(1);
     if (SECTIONS.indexOf(name) < 0) name = 'machine';
-    SECTIONS.forEach(function(s) { show('sec-' + s, s === name); });
+    SECTIONS.forEach(function(s) { show('sec-' + s, open && s === name); });
     Array.prototype.forEach.call(document.querySelectorAll('[data-section]'), function(a) {
       var on = a.getAttribute('data-section') === name;
+      a.hidden = !open;
       a.classList.toggle('on', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     closeMenus();
-    if (focus) byId('sec-' + name).querySelector('h1').focus();
+    if (focus && open) byId('sec-' + name).querySelector('h1').focus();
   }
+  S.showSection = showSection;
 
   // --- The menu of a narrow screen and the "..." menu ---
   function setOpen(button, open, apply) {
@@ -46,7 +49,7 @@
     if (!pressing && !more.contains(event.relatedTarget)) setMore(false);
   });
   document.addEventListener('keydown', function(event) {
-    if (event.key !== 'Escape' || byId('pw-modal').open) return;  // the dialog closes itself
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;  // the dialog closes itself
     if (!byId('rename-form').hidden) closeRename();
     if (isOpen('btn-more')) { setMore(false); byId('btn-more').focus(); }
     if (isOpen('btn-menu')) { setMenu(false); byId('btn-menu').focus(); }
@@ -75,11 +78,12 @@
   });
 
   // --- Password-gated actions ---
-  // onOk(answer) on 2xx, else the error text goes to errEl. A 401 forgets the stored password.
+  // onOk(answer) on 2xx, else the error text goes to errEl. A 401 forgets the password kept.
   function controlPost(path, body, errEl, failText, onOk, btn) {
     S.focusNext = null;
-    var password = S.getPassword();
-    if (!password) return;
+    S.withPassword(function(password) { send(password, path, body, errEl, failText, onOk, btn); });
+  }
+  function send(password, path, body, errEl, failText, onOk, btn) {
     errEl.textContent = '';
     if (btn) btn.disabled = true;
     // A disabled button has lost the focus: a refusal gives it back.
@@ -91,7 +95,7 @@
       return r.json().catch(function() { return {}; }).then(function(d) {
         if (btn) btn.disabled = false;
         if (r.ok) { onOk(d); S.pollStatus(); return; }
-        if (r.status === 401) { S.forgetPassword(); refused('Wrong password. Try again.'); return; }
+        if (r.status === 401) { S.passwordRefused(); refused('Wrong password. Try again.'); return; }
         refused(d.error || failText);
       });
     }).catch(function(err) { if (btn) btn.disabled = false; refused(err.message); });
@@ -157,8 +161,9 @@
 
   // --- The two intervals ---
   function updateConfig(el) {
-    var password = S.getPassword();
-    if (!password) return;
+    S.withPassword(function(password) { sendConfig(password, el); });
+  }
+  function sendConfig(password, el) {
     var statusEl = byId(el.id + '-status');
     function say(text, cls) { statusEl.textContent = text; statusEl.className = 'cfg-status ' + cls; }
     S.control('update', password, { key: el.getAttribute('data-key'), value: el.value }).then(function(r) {
@@ -167,7 +172,7 @@
         setTimeout(function() { statusEl.textContent = ''; }, 2000);
         return;
       }
-      if (r.status === 401) S.forgetPassword();
+      if (r.status === 401) S.passwordRefused();
       r.json().then(function(d) { say(d.error || 'Error', 'err'); });
     }).catch(function(err) { say(err.message, 'err'); });
   }
@@ -182,8 +187,9 @@
     setMore(false);
     byId('btn-more').focus();  // the menu item is gone: the focus stays beside it after the question
     if (!window.confirm(SHUT_DOWN_TEXT)) return;
-    var password = S.getPassword();
-    if (!password) return;
+    S.withPassword(shutDown);
+  });
+  function shutDown(password) {
     var errEl = byId('w-shutdown-error');
     errEl.textContent = '';
     S.control('shutdown', password, {}).then(function(r) {
@@ -191,11 +197,11 @@
         S.shutDownAsked();
         byId('btn-shutdown').disabled = true;
       } else {
-        S.forgetPassword();
+        if (r.status === 401) S.passwordRefused();
         errEl.textContent = 'Shutdown failed: ' + r.status + ' ' + r.statusText;
       }
     }).catch(function(err) { errEl.textContent = 'Shutdown failed: ' + err.message; });
-  });
+  }
 
   showSection(false);
   S.startStatus();

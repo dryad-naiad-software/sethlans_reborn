@@ -20,6 +20,7 @@ from ..constants import (
     OutputFormat,
     RenderSettings,
 )
+from ..tile_limits import check_tile_limits
 
 # The first Blender release whose Cycles settings have no ``feature_set``
 # (#244; measured: present on 4.1, 4.2 and 4.5, absent on 5.0 and 5.2).
@@ -49,14 +50,16 @@ def validate_tiled_render(res_x, res_y, render_settings, tile_counts):
 
     The tile edges need the resolution; the effective size (percentage
     honoured) must be within Blender's maximum and split into tiles of at
-    least one pixel.  Raised from ``validate()``, so the 400 body is
+    least one pixel, and the manager must be able to join them
+    (``tile_limits``).  Raised from ``validate()``, so the 400 body is
     ``{"non_field_errors": [...]}``.
     """
     check_job_cap(tile_counts[0] * tile_counts[1])  # UR-DO-5
     if res_x is None or res_y is None:
         raise serializers.ValidationError(tiling.MISSING_TILED_RESOLUTION)
     try:
-        tiling.check_tiled_render(res_x, res_y, render_settings, *tile_counts)
+        size = tiling.check_tiled_render(res_x, res_y, render_settings, *tile_counts)
+        check_tile_limits(size, tile_counts, (render_settings or {}).get(RenderSettings.IMAGE_FILE_FORMAT, 'PNG'))
     except ValueError as exc:
         raise serializers.ValidationError(str(exc))
 

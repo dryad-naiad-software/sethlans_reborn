@@ -24,12 +24,18 @@ from shared import settings_file
 
 SAVED_LOG = "Unattended setup from {path} saved (mode {mode})"
 SKIPPED_LOG = "Nothing applied: "
-# Answers of the running manager made from template files of its bundle (#724), and its API schema:
-# (method, path, status, a piece of the page). Nobody is signed in; the POST has no CSRF token.
+# Answers of the running manager made from files of its bundle (#724): (method, path, status, a piece
+# of the page). Nobody is signed in, so the API documentation is refused; the POST has no CSRF token.
 PAGES = (
-    ("GET", "/api/docs/", 200, b'id="swagger-ui"'),
-    ("GET", "/api/schema/", 200, b"openapi: "),
+    ("GET", "/api/docs/", 401, b'"detail"'),
+    ("GET", "/api/schema/", 401, b'"detail"'),
+    ("GET", "/static/drf_spectacular_sidecar/swagger-ui-dist/swagger-ui-bundle.js", 200, b"SwaggerUIBundle"),
     ("POST", "/", 403, b"CSRF verification failed"),
+)
+# The same for the signed-in admin: (path, a piece of the page), each with status 200.
+ADMIN_PAGES = (
+    ("/api/docs/", b'id="swagger-ui"'),
+    ("/api/schema/", b"openapi: "),
 )
 # Files no setup path may create any more (AC-7).
 OLD_SETUP_FILES = frozenset({"topology.json", ".setup_complete", "pending_setup.json", ".wizard_done"})

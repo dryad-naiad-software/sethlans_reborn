@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-AC-41 / FR-CW-4: the anonymous ``GET /api/cards/`` is read-only and cached.
+AC-41 / FR-CW-4: the ``GET /api/cards/`` is read-only and cached.
 
 - Read-only (S1): with a ticked card missing it raises no alert, stops no
   job, requests no rebuild and leaves ``config.json`` as it was (a real file

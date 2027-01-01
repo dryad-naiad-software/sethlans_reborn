@@ -6,10 +6,9 @@ Worker management: the OpenAPI shape of the admin actions
 (WM-ADM-1), the enrollment answer (WM-ENR-2) and the worker answer's new keys.
 """
 
-import json
-
 import pytest
-from django.test import Client
+
+from .openapi_helpers import openapi_schema
 
 DETAIL = '/api/heartbeat/{uuid}/'
 
@@ -17,9 +16,7 @@ DETAIL = '/api/heartbeat/{uuid}/'
 @pytest.fixture(scope='module')
 def schema(django_db_blocker):
     with django_db_blocker.unblock():
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-    assert resp.status_code == 200
-    return json.loads(resp.content.decode('utf-8'))
+        return openapi_schema()
 
 
 def _operation(schema, path, method):

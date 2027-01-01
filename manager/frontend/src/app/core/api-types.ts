@@ -444,6 +444,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/upload-check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether a scene file of ``size`` bytes would be taken now; the upload checks it again. */
+        get: operations["assets_upload_check_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/csrf/": {
         parameters: {
             query?: never;
@@ -1223,8 +1240,9 @@ export interface paths {
          *         400 if worker_id is missing or invalid.
          *         404 if job not found.
          *         409 if job is already claimed or not in QUEUED status, the job,
-         *             its project or the whole queue is paused, or the
-         *             renderer strategy rejects this worker.
+         *             its project or the whole queue is paused, the renderer
+         *             strategy rejects this worker, or it already holds as
+         *             many jobs as one worker may (``claim_limit``).
          */
         post: operations["jobs_claim_create"];
         delete?: never;
@@ -1411,8 +1429,9 @@ export interface paths {
         /**
          * @description Return the caller's RENDERING job to the queue.
          *
-         *     ``shutdown`` (a normal stop of the worker) and ``main_memory_low``
-         *     (the worker ran low on main memory with two Unreal jobs) do not
+         *     ``shutdown`` (a normal stop of the worker), ``main_memory_low``
+         *     (the worker ran low on main memory with two Unreal jobs) and
+         *     ``manager_disk_full`` (no room for the finished result) do not
          *     count as a failed try: the job is QUEUED again and
          *     ``auto_requeue_count`` stays.  Every other reason raises ``auto_requeue_count``.
          *
@@ -1420,8 +1439,8 @@ export interface paths {
          *         200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;
          *             ERROR means the auto-requeue limit was exceeded.
          *         400 for a ``reason`` other than shutdown, dispatch_failed,
-         *             share_unavailable, local_conflict, worker_hardware_changed
-         *             or main_memory_low.
+         *             share_unavailable, local_conflict, worker_hardware_changed,
+         *             main_memory_low or manager_disk_full.
          *         404 if the job does not exist.
          *         409 if the job is not RENDERING on this worker (checked first),
          *             or its renderer does not support release.  A repeated
@@ -2864,7 +2883,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). */
+        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). 409 for your own account: that password is changed through auth/password/. */
         post: operations["users_reset_password_create"];
         delete?: never;
         options?: never;
@@ -3735,9 +3754,10 @@ export interface components {
          *     * `local_conflict` - local_conflict
          *     * `worker_hardware_changed` - worker_hardware_changed
          *     * `main_memory_low` - main_memory_low
+         *     * `manager_disk_full` - manager_disk_full
          * @enum {string}
          */
-        JobReleaseReasonEnum: "shutdown" | "dispatch_failed" | "share_unavailable" | "local_conflict" | "worker_hardware_changed" | "main_memory_low";
+        JobReleaseReasonEnum: "shutdown" | "dispatch_failed" | "share_unavailable" | "local_conflict" | "worker_hardware_changed" | "main_memory_low" | "manager_disk_full";
         /** @description Body of ``POST /api/jobs/{id}/release/``. */
         JobReleaseRequest: {
             reason: components["schemas"]["JobReleaseReasonEnum"];
@@ -7116,6 +7136,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description {"code": "disk_full", "detail": ...}: the disk of the manager has no room for the scene. */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     assets_retrieve: {
@@ -7370,6 +7397,41 @@ export interface operations {
             };
             /** @description No RENDERING job of this worker on the asset, or no scene file. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assets_upload_check_retrieve: {
+        parameters: {
+            query: {
+                /** @description The file, in bytes. */
+                size: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A scene of this size may be sent now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A bad size, {"blend_file": [...]} for a file that is too large, or {"code": "scene_limit", "detail": ...}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"code": "disk_full", "detail": ...} */
+            507: {
                 headers: {
                     [name: string]: unknown;
                 };

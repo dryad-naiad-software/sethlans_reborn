@@ -89,6 +89,8 @@ COPY blender_addon/ /app/blender_addon/
 COPY unreal_plugin/ /app/unreal_plugin/
 COPY LICENSE /app/LICENSE
 COPY VERSION /app/VERSION
+# Swagger UI (drf-spectacular-sidecar) brings its licence text, but not its notice.
+COPY packaging/licenses/swagger-ui-NOTICE.txt /app/licenses/
 
 # Where the settings look for the dashboard from source
 # (manager/frontend/dist/browser/browser), and the whole dist folder, as

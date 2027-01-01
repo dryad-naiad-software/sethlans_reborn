@@ -119,6 +119,7 @@ ROUTES = _table([
     ('animation-videos/<pk>/download/', {'get': 'person'}),
     ('animation-videos/<pk>/retry/', {'post': 'person'}),
     ('assets/', {'get': 'person worker unreal', 'post': 'person blender unreal'}),
+    ('assets/upload-check/', {'get': 'person blender'}),
     ('assets/<pk>/', {'get': 'person worker', 'put': 'admin', 'patch': 'admin', 'delete': 'person'}),
     ('assets/<pk>/choose-blend/', {'post': 'person'}),
     ('assets/<pk>/read-scene/', {'post': 'person'}),

@@ -30,7 +30,9 @@ For every call:
   this worker's);
 * 5xx or a network error -> kept and sent again for some minutes
   (``Delivery.send``, #897); after that, or for an auth failure -> logged,
-  the job is left ``RENDERING`` and live reconciliation requeues it;
+  the job is left ``RENDERING`` and live reconciliation requeues it; while
+  the manager's disk is full they are kept longer, then the job is released
+  uncounted (``manager_disk_full``, ``Delivery._finished``);
 * another 4xx -> ``ERROR`` with ``"<what> rejected by the manager:
   <detail>"``.
 """

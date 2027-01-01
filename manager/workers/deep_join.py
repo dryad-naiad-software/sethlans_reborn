@@ -121,22 +121,34 @@ def check_layout(kinds, pillow_format):
         raise AssemblyError(UNSUPPORTED_OUTPUT)
 
 
-def _writer(pillow_format, size, kind):
+def _writer(pillow_format, size, kind, out):
     grey = kind.channels == 1
     if pillow_format == 'TIFF':
-        return TiffWriter(size, kind.channels, kind.alpha, kind.compressed, icc_for(kind, grey))
-    return PngWriter(size, kind.channels, png_tags(kind, {1: 0, 3: 2, 4: 6}[kind.channels]))
+        return TiffWriter(out, size, kind.channels, kind.alpha, kind.compressed, icc_for(kind, grey))
+    return PngWriter(out, size, kind.channels, png_tags(kind, {1: 0, 3: 2, 4: 6}[kind.channels]))
 
 
-def join_deep(placed, kinds, edges, size, pillow_format):
-    """The bytes of the joined 16-bit picture.
+def _row_of_tiles(placed, edges, row, channels, big_endian):
+    """The raw bytes of the tiles of ``row`` side by side, as a band for the writers."""
+    edges_x, edges_y = edges
+    pixel = channels * 2
+    band = Image.new('L', (edges_x[-1] * pixel, edges_y[row + 1] - edges_y[row]))
+    for path, position in placed:
+        if position[1] == row:
+            with closing(_Samples(path, position, edges, channels == 1)) as samples:
+                _paste(band, edges_x[position[0]] * pixel, samples, big_endian)
+    return band
+
+
+def join_deep(placed, kinds, edges, pillow_format, out):
+    """Write the joined 16-bit picture to the file ``out``.
 
     Args:
         placed: ``(tile path, (x, y))`` pairs; tile row 0 is the bottom one.
         kinds: the ``TileKind`` of each, in the same order; the first gives the colour tags.
         edges: ``(x edges, y edges)`` in pixels.
-        size: ``(width, height)`` of the picture.
         pillow_format: ``'PNG'`` or ``'TIFF'``; other formats are refused.
+        out: a binary file to write to.
     """
     try:
         check_layout(kinds, pillow_format)
@@ -146,13 +158,8 @@ def join_deep(placed, kinds, edges, size, pillow_format):
             read_tile(path, position, edges).close()
         raise
     channels = kinds[0].channels
-    writer = _writer(pillow_format, size, kinds[0])
-    edges_x, edges_y = edges
-    for row in reversed(range(len(edges_y) - 1)):  # the picture's top row first
-        band = Image.new('L', (size[0] * channels * 2, edges_y[row + 1] - edges_y[row]))
-        for path, position in placed:
-            if position[1] == row:
-                with closing(_Samples(path, position, edges, channels == 1)) as samples:
-                    _paste(band, edges_x[position[0]] * channels * 2, samples, writer.big_endian)
-        writer.add_rows(band)
-    return writer.finish()
+    writer = _writer(pillow_format, (edges[0][-1], edges[1][-1]), kinds[0], out)
+    for row in reversed(range(len(edges[1]) - 1)):  # the picture's top row first
+        # Not kept in a variable: the next row of tiles needs its room.
+        writer.add_rows(_row_of_tiles(placed, edges, row, channels, writer.big_endian))
+    writer.finish()

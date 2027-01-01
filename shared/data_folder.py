@@ -95,16 +95,20 @@ def check_data_root(path) -> List[str]:
 
 
 def free_bytes(path) -> Optional[int]:
-    """Free space on the volume of ``path`` (its nearest existing parent), or ``None``."""
+    """Free space on the volume of ``path`` (its nearest existing parent), or ``None``.
+
+    A file system that names no size at all (some network folders) is not read as a full one.
+    """
     probe = Path(os.path.normpath(os.fspath(path)))
     while not probe.exists():
         if probe.parent == probe:
             return None
         probe = probe.parent
     try:
-        return shutil.disk_usage(probe).free
+        usage = shutil.disk_usage(probe)
     except OSError:
         return None
+    return usage.free if usage.total else None
 
 
 def _make_parents(folder: Path) -> None:

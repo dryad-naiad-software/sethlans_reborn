@@ -68,7 +68,7 @@ class TestRunCollectstaticInprocess:
         run_collectstatic_inprocess()
         from django.core.management import call_command
         call_command.assert_called_once_with(
-            'collectstatic', '--noinput',
+            'collectstatic', '--noinput', '--clear', '--verbosity=0',
         )
 
     def test_does_not_exit_on_exception(self, mocker):
@@ -127,7 +127,7 @@ class TestRunCollectstaticSubprocess:
         mock_run.assert_called_once_with(
             [
                 sys.executable, "/path/to/manage.py",
-                "collectstatic", "--noinput",
+                "collectstatic", "--noinput", "--clear", "--verbosity=0",
             ],
             check=True,
             env=env.return_value,

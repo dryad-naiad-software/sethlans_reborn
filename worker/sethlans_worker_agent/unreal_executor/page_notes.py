@@ -12,7 +12,7 @@ whose ``system_table`` record says ``page_notes``, else ``[]``:
 * that this worker leaves some projects to other computers, and why;
 * cards whose driver has no ray tracing in Unreal.
 
-The page is readable without the password. So no text here names a local
+The page is also read from other computers. So no text here names a local
 folder or a project: the reason in the worker's log and in its report to the
 manager may, and it is never passed on, only recognised (``_OFF``, ``_CAUSES``).
 One that is not recognised gives ``_UNKNOWN``. A card that is left out, a share

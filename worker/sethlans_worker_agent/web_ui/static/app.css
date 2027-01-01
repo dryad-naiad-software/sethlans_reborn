@@ -89,6 +89,16 @@ section { max-width: 920px; }
 .banner.warn { color: var(--hold); }
 .banner.bad { color: var(--bad); }
 
+/* --- Without the page password --- */
+.unlock { max-width: 560px; margin-top: 18px; box-sizing: border-box; }
+.unlock p { margin: 0 0 12px; }
+.unlock p:last-child { margin-bottom: 0; }
+.unlock label { display: block; margin-bottom: 4px; font-weight: 600; }
+.unlock-line { display: flex; gap: 8px; }
+.unlock-line input { flex: 1; min-width: 0; }
+.unlock .msg:not(:empty) { margin-top: 10px; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 0.93em; overflow-wrap: anywhere; }
+
 /* --- This machine --- */
 .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
 .head-text { min-width: 0; }
@@ -172,7 +182,7 @@ p.gc-note { padding-left: 0; }
 .toggle input:focus-visible + .slider { outline: 2px solid var(--run); outline-offset: 2px; }
 .toggle input:disabled + .slider { opacity: 0.5; cursor: default; }
 
-/* --- Change password --- */
+/* --- Change password, and the question for it --- */
 dialog { box-sizing: border-box; width: min(360px, 92vw); padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / 60%); }
 dialog h2 { margin: 0 0 8px; }
@@ -191,7 +201,7 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top
   .entry { padding: 11px 12px; font-size: 17px; }
   fieldset.own { margin-top: 12px; }
   main { padding: 18px 16px; }
-  .btn, .more-menu button { min-height: 44px; }
+  .btn, .more-menu button, .unlock input, dialog input { min-height: 44px; }
   .when-days span { min-height: 30px; line-height: 30px; }
   .when-switch, .when-line label { min-height: 44px; display: flex; align-items: center; gap: 6px; }
   #when-minutes { min-height: 44px; }

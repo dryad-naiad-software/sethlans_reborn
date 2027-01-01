@@ -31,6 +31,7 @@ CLIENT_KIND_ACTIONS = {
         ('project', 'list'),
         ('project', 'create'),
         ('asset', 'create'),
+        ('asset', 'upload_check'),
         ('job', 'create'),
         ('animation', 'create'),
     }),

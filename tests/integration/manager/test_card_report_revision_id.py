@@ -13,10 +13,7 @@ listing and the OpenAPI schema; one test sends the worker's real report
 (``_card_contract_harness``: a real ``config.json``, faked probes).
 """
 
-import json
-
 import pytest
-from django.test import Client
 
 from sethlans_worker_agent.cards.os_probe import OsCard
 from tests.unit.manager.card_report_helpers import KEY_2, card, report
@@ -25,6 +22,7 @@ from workers.models import Worker
 from ._card_contract_harness import (
     KEY_LOST, KEY_OK, KEY_UNTICKED, NVIDIA, RTX, blender_record, record, stored_form, worker_machine,
 )
+from .openapi_helpers import openapi_schema
 
 HB = '/api/heartbeat/'
 MAX_PCI_ID = 0xFFFF
@@ -132,8 +130,6 @@ def test_the_workers_real_report_stores_each_cards_revision(machine, make_worker
 
 @pytest.mark.django_db
 def test_openapi_lists_revision_id_on_worker_card_as_optional_and_nullable():
-    resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-    assert resp.status_code == 200
-    schema = json.loads(resp.content.decode('utf-8'))['components']['schemas']['WorkerCard']
+    schema = openapi_schema()['components']['schemas']['WorkerCard']
     assert schema['properties']['revision_id'] == {'type': 'integer', 'nullable': True}
     assert 'revision_id' not in schema.get('required', [])

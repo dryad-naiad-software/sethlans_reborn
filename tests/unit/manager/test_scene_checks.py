@@ -30,19 +30,21 @@ def test_the_scene_checks_apply_to_everyone_but_admins(request_, expected):
     assert scene_checks_apply(request_) is expected
 
 
-def _job(owner):
-    return SimpleNamespace(asset=SimpleNamespace(project=SimpleNamespace(owner=owner)))
+def _job(owner, by_admin):
+    return SimpleNamespace(asset=SimpleNamespace(project=SimpleNamespace(owner=owner), uploaded_by_admin=by_admin))
 
 
-@pytest.mark.parametrize('owner, expected', [
-    (SimpleNamespace(**_ADMIN), False),
-    (SimpleNamespace(is_staff=False, is_active=True), True),
-    (SimpleNamespace(is_staff=True, is_active=False), True),
-    (None, True),
-], ids=['active admin', 'person', 'inactive admin', 'no owner (fail closed)'])
-def test_the_worker_guard_runs_unless_the_owner_is_an_admin(owner, expected):
-    """UR-SC-4: ``job_needs_scene_guard`` is false only for a project owned by an active admin."""
-    assert job_needs_scene_guard(_job(owner)) is expected
+@pytest.mark.parametrize('owner, by_admin, expected', [
+    (SimpleNamespace(**_ADMIN), True, False),
+    (SimpleNamespace(**_ADMIN), False, True),
+    (SimpleNamespace(is_staff=False, is_active=True), True, True),
+    (SimpleNamespace(is_staff=True, is_active=False), True, True),
+    (None, True, True),
+], ids=['active admin, own upload', "active admin, not an admin's upload", 'person', 'inactive admin',
+        'no owner (fail closed)'])
+def test_the_worker_guard_runs_unless_an_admin_uploaded_and_owns_the_scene(owner, by_admin, expected):
+    """UR-SC-4: false only for a scene an admin uploaded, in a project owned by an active admin."""
+    assert job_needs_scene_guard(_job(owner, by_admin)) is expected
 
 
 def _asset(status='ready', **info):

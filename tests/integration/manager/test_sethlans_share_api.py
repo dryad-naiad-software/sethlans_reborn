@@ -12,6 +12,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
+from shared import proxy_trust
 from workers.models import Job, ManagerSettings
 from workers.views import sethlans_share as share_view
 
@@ -167,3 +168,15 @@ class TestHeartbeatCarriesNoShare:
         for resp in (reg, beat):
             assert resp.status_code == 200, resp.data
             assert 'sethlans_share' not in resp.data
+
+
+@pytest.mark.django_db
+def test_the_log_of_a_change_names_the_proven_client_address(admin_client, monkeypatch, mocker):
+    """Behind Caddy every request comes from loopback; the address Caddy saw counts, and only with its secret."""
+    monkeypatch.setenv(proxy_trust.SECRET_ENV, 'secret-of-this-start')
+    log = mocker.patch('workers.views.sethlans_share.logger').warning
+    for secret in ('secret-of-this-start', 'wrong'):
+        resp = admin_client.put(URL, {'sethlans_share': ''}, format='json', HTTP_X_FORWARDED_FOR='203.0.113.8',
+                                **{proxy_trust.SECRET_META_KEY: secret})
+        assert resp.status_code == 200, resp.data
+    assert [call.args[2] for call in log.call_args_list] == ['203.0.113.8', '127.0.0.1']

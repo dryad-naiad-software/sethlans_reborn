@@ -15,6 +15,7 @@ venv/
 # The manager image builds the dashboard itself; a local build stays out.
 manager/frontend/dist/
 manager/frontend/.angular/
+manager/frontend/openapi.json
 *.md
 !LICENSE
 

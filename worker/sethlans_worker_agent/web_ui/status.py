@@ -47,29 +47,48 @@ def _gpu_allocation_labels(raw):
     }
 
 
+def _open_worker_fields():
+    """The ``worker`` keys anybody on the network may read: nothing that names the machine, its work or its owner."""
+    return {
+        'boot_id': runtime_state.worker_boot_id,  # as /api/health/: another one after a restart
+        'registration_status': 'registered' if system_monitor.WORKER_ID else 'pending',
+        'paused': job_processor.is_paused(),
+        'manager_answers': system_monitor.heartbeat_answered(),
+        'password_configured': is_password_configured(),
+        **worker_view.open_fields(),  # the manager state and its sentence
+    }
+
+
+def get_public_snapshot():
+    """What a visitor from another computer gets without the page password (``web_ui.access``).
+
+    A list of its own, so a key added to the full snapshot never gets here by itself.
+    """
+    return {
+        'locked': True,
+        'worker': _open_worker_fields(),
+        'rendering': len(job_processor.get_active_jobs_snapshot()),
+    }
+
+
 def get_status_snapshot():
     """
     Build a JSON-serializable snapshot of the worker's current state.
 
+    For a visitor with the page password or on this same computer only
+    (``web_ui.access``); everybody else gets ``get_public_snapshot``, whose
+    keys are all in here too.
+
     Acquires each lock independently to avoid deadlocks. No nested locking.
 
-    DEPRECATED: kept for the legacy dashboard at
-    ``web_ui/static/index.html`` (the in-page polling loop) and the
-    tray of the same computer (``shared.tray.worker_poller``, #708),
-    which needs what the worker is doing: ``active_jobs``, and ``paused``,
-    ``manager_state`` and ``boot_id`` of ``worker``.  Both ask every 5 s.
+    Asked every 5 s by the page (``static/status.js``) and by the tray of
+    the same computer (``shared.tray.worker_poller``, #708), which reads
+    only ``rendering``, and ``paused``, ``manager_state`` and ``boot_id``
+    of ``worker``: keys of the public part.
     Probes that only ask whether the worker is up (Docker HEALTHCHECK, the
     launcher's health probe, monitoring) MUST use ``GET /api/health/`` instead --
     that endpoint returns a tiny envelope (``boot_id``, ``worker_id``,
     ``version``) with the same shape as the manager's ``/api/health/``.
-    Full removal of this snapshot waits for the worker dashboard
-    rewrite, and the tray then needs another source.
-
-    Spec 4 should additionally consider auth-gating this response --
-    see the security review (SEC-MED-1) for the
-    disclosure surface (``manager_url``, ``password_configured``,
-    ``hostname``/``ip_address``/``os``, GPU inventory,
-    ``last_output_line``) that the dashboard rewrite needs to address.
 
     Returns:
         dict: Status data suitable for JSON serialization.
@@ -116,24 +135,18 @@ def get_status_snapshot():
     installed_blenders = tool_manager_instance.scan_for_local_blenders()
     tool_versions = [v['version'] for v in installed_blenders]
 
-    # --- Registration and pause status ---
-    registration_status = 'registered' if worker_id else 'pending'
-    paused = job_processor.is_paused()
     capacity = job_processor.get_worker_capacity()
     profile = capacity.profile if capacity is not None else None
 
     return {
+        'locked': False,
         'worker': {
+            **_open_worker_fields(),
             'hostname': HOSTNAME,
             'ip_address': current_ip_address(),
             'os': OS_INFO,
             'worker_id': worker_id,
-            'boot_id': runtime_state.worker_boot_id,  # as /api/health/: another one after a restart
-            'registration_status': registration_status,
             'manager_url': config.MANAGER_API_URL,
-            'paused': paused,
-            'manager_answers': system_monitor.heartbeat_answered(),
-            'password_configured': is_password_configured(),
             **worker_view.fields(),  # name, renaming_to, name_result, manager state, verify code
         },
         'hardware': {
@@ -149,6 +162,7 @@ def get_status_snapshot():
             'compute_method': profile.method if profile is not None else None,
             'gpu_mode': profile.gpu_mode if profile is not None else None,
         },
+        'rendering': len(active_jobs),
         'active_jobs': active_jobs,
         'gpu_allocation': gpu_allocation,
         'recent_jobs': recent_jobs,

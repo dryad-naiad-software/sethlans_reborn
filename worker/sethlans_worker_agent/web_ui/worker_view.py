@@ -7,11 +7,12 @@ The worker page's view of the worker's name, hold and manager state (worker mana
 ``fields()`` returns the keys ``GET /api/status`` adds under ``worker``: the
 name the manager answered, the pending name request ("renaming to"), the
 manager's last answer to a request, the manager state with its sentence and, only while the worker waits for approval,
-the verify code the admin compares (WM-ID-5). The status route is anonymous, as
-before; the verify code is a one-way HMAC of the token, useless without the
-manager's Accept click, and is shown only in that one state.
+the verify code the admin compares (WM-ID-5). The verify code is a one-way HMAC
+of the token, useless without the manager's Accept click, and is shown only in
+that one state. ``open_fields()`` is the part shown without the page password:
+the manager state alone.
 
-The hold is not shown (the status is anonymous; the manager gets it on the heartbeat).
+The hold is not shown (the manager gets it on the heartbeat).
 
 One lenient read of ``config.json`` per request, passed to every reader: an unreadable file shows no name and no
 request, it never fails the status.
@@ -27,6 +28,12 @@ def _saved() -> dict:
         return config_store.load()
     except (OSError, ValueError):
         return {}
+
+
+def open_fields() -> dict:
+    """The keys anybody may read."""
+    state = manager_state.current()
+    return {'manager_state': state, 'manager_state_text': manager_state.TEXTS.get(state)}
 
 
 def fields() -> dict:

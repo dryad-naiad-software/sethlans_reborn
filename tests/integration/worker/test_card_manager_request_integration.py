@@ -100,7 +100,7 @@ class TestManagerRequestOnTheRealStore:
 
         compute = pages.config_json(data_dir)['compute']
         assert compute['revision'] == 1 and compute['cards'] == [saved_record(KEY_C)]
-        shown = pages.call('/api/cards/')[1]['last_request']
+        shown = pages.call('/api/cards/', headers=pages.bearer())[1]['last_request']
         assert (shown['id'], shown['result'], shown['requested_by']) == (REQUEST_ID, 'applied', 'user id=4')
 
     def test_stale_base_is_refused_and_only_last_request_changes(self, data_dir):
@@ -139,4 +139,4 @@ class TestSwitchEndpointIntegration:
         remote.handle_response({'card_choice_request': _request(base_revision=2, id='1e' * 16)})
         compute = pages.config_json(data_dir)['compute']
         assert (compute['revision'], compute['last_request']['code']) == (3, 'applied')
-        assert pages.call('/api/cards/')[1]['manager_changes_allowed'] is True
+        assert pages.call('/api/cards/', headers=pages.bearer())[1]['manager_changes_allowed'] is True

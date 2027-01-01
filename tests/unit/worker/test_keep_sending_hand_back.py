@@ -103,3 +103,16 @@ def test_a_stop_of_the_worker_ends_the_wait(farm, when, rounds):
 
     assert len(farm.calls) == rounds * api_handler.MAX_RETRIES
     assert farm.clock.now - start < 7  # the quick tries only
+
+
+@pytest.mark.parametrize('full_before', [False, True], ids=['alone', 'after-a-full-disk'])
+def test_a_hand_back_never_waits_for_the_disk(full_before):
+    """It stores nothing: a 507, its own or the one of the result before, gives it no hour and is no error."""
+    clock, full = Clock(), keep_sending.TryAgain('its disk is full', 60, full=True)
+    window = keep_sending.Window(4, lambda: False, clock=clock, sleep=clock.sleep)
+    if full_before:
+        with pytest.raises(keep_sending.ManagerFull):
+            window.until_answered(lambda: full)
+    start = clock.now
+    assert window.hand_back(lambda: full) is full
+    assert clock.now - start == pytest.approx(keep_sending.KEEP_SECONDS, abs=1)

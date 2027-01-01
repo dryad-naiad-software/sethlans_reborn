@@ -21,10 +21,11 @@ output path and keep the earlier behaviour (DONE after a successful exit).
 
 While the manager is away, the upload and the report are kept and sent again
 (``keep_sending``, #897). A picture that arrived stays on the manager, so then only
-the report is sent again. When the worker stops before the result arrived, a
-finished job is handed back uncounted; a failed or cancelled one is left to
-the manager's reconciliation. A job that gave way to a person is given back in
-the same way, so a manager that is away does not make it a failed try.
+the report is sent again. When the worker stops before the result arrived, or
+the manager's disk stays full, a finished job is handed back uncounted; a
+failed or cancelled one is left to the manager's reconciliation. A job that gave
+way to a person, or whose result found no room, is given back in the same way,
+so a manager that is away does not make it a failed try.
 
 The status report's ``last_output`` and ``error_message`` are bounded by
 ``report_limits`` (#260): the manager rejects larger request bodies. A failed
@@ -39,7 +40,7 @@ from shared.log_masking import mask
 from sethlans_worker_agent import (
     api_extras, api_handler, blender_hand_back, config, executors, job_output, keep_sending, report_limits,
 )
-from sethlans_worker_agent.blender_stop import WORKER_SHUTDOWN
+from sethlans_worker_agent.blender_stop import MANAGER_DISK_FULL, WORKER_SHUTDOWN
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, JobNoLongerAssigned
 from sethlans_worker_agent.identity import snapshot as identity_snapshot
 from sethlans_worker_agent.utils.render_time_parser import parse_render_time
@@ -152,15 +153,14 @@ def _add_failure_kind(payload, result, output_error):
         payload["failure_kind"] = result.failure_kind
 
 
-def _hand_back_finished(job_data, result):
-    """The worker stops before the finished ``result`` arrived: back to the queue, not counted as a failed try."""
+def _hand_back_finished(job_data, result, release_reason, reason, window):
+    """The finished ``result`` did not reach the manager: back to the queue (``window``), not counted as a failed try."""
     job_id = job_data.get('id')
-    logger.warning("The worker stops before the result of job %s reached the manager.", job_id)
     if not result.success:
         return
     if executors.supports_release(job_data.get('renderer')):
-        api_extras.release_job(job_id, 'shutdown')
-    elif blender_hand_back.hand_back(job_id, WORKER_SHUTDOWN):
+        window.hand_back(lambda: api_extras.release_job(job_id, release_reason))
+    elif window.hand_back(lambda: blender_hand_back.hand_back(job_id, reason)):
         _remove_job_dir(job_id)
 
 
@@ -188,7 +188,11 @@ def report_result(job_data, result, job_processor, window=None):
     try:
         _send_result(job_data, result, job_processor, window)
     except keep_sending.SendingStopped:
-        _hand_back_finished(job_data, result)
+        logger.warning("The worker stops before the result of job %s reached the manager.", job_id)
+        _hand_back_finished(job_data, result, 'shutdown', WORKER_SHUTDOWN, keep_sending.once(job_id))
+    except keep_sending.ManagerFull:
+        logger.warning("The manager's disk had no room for the result of job %s; the job goes back to the queue.", job_id)
+        _hand_back_finished(job_data, result, MANAGER_DISK_FULL, MANAGER_DISK_FULL, window)
 
 
 def _send_result(job_data, result, job_processor, window):
