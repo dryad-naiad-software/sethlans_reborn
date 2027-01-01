@@ -14,6 +14,7 @@ non-staff user (403) and a worker token (403); nothing changes.
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework.test import APIClient
 
 from workers.models import SequenceDiscovery, SequenceSubmission
@@ -67,7 +68,7 @@ def test_refused(setup, worker_with_token, kind, subtests):
     client = _caller(kind, worker_with_token)
     allowed = (401, 403) if kind == 'anonymous' else (403,)
     for method, base, path in ROUTES:
-        with subtests.test(method=method, base=base, path=path or 'list'):
+        with subtests.test(method=method, base=base, path=path or 'list'), transaction.atomic():
             resp = _call(client, method, base, path, asset, submission)
             assert resp.status_code in allowed
             unchanged = SequenceSubmission.objects.filter(
