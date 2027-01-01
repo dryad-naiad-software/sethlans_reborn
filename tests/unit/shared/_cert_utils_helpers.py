@@ -12,6 +12,7 @@ exercise the helper directly with raw bytes.
 from datetime import datetime, timedelta, timezone
 from ipaddress import IPv4Address
 
+import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -21,6 +22,17 @@ from cryptography.x509.oid import NameOID
 def _quick_key(size=2048):
     """Generate a small RSA key for fast tests."""
     return rsa.generate_private_key(public_exponent=65537, key_size=size)
+
+
+@pytest.fixture(scope='session')
+def small_key():
+    return _quick_key()
+
+
+@pytest.fixture
+def small_generated_key(mocker, small_key):
+    """``generate_self_signed_cert`` takes a small ready key: for tests that do not look at the key."""
+    return mocker.patch('shared.cert_utils.rsa.generate_private_key', return_value=small_key)
 
 
 def _quick_cert(key, days_valid=3650, backdate_hours=1):

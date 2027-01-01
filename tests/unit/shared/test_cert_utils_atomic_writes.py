@@ -129,7 +129,7 @@ class TestGenerateSelfSignedCertAtomicity:
     routes both writes through the atomic helper."""
 
     @pytest.fixture(autouse=True)
-    def _mock_env(self, mocker):
+    def _mock_env(self, mocker, small_generated_key):
         mocker.patch(
             'shared.cert_utils._collect_nic_addresses',
             return_value={'10.0.0.1'},
