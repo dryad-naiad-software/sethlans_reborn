@@ -12,16 +12,21 @@ moved out of ``job_run`` for the 300-line limit).
 Unreal until restart and is an ``error``; ``SurvivorsLeft`` -> ``survivors``; an unconfined launch
 marks the summary's ``job_object`` failed; a refused command line or isolation -> ``error`` with
 ``"Unreal launch refused: "``; anything else listed in ``EXPECTED`` -> ``error`` with its text.
+
+``with_card_fault(outcome, runner)`` is the last word on a job that fails: its kind is ``card_fault`` when it made
+this worker refuse the project (#785).
 """
+from dataclasses import replace
 from typing import Callable
 
 from sethlans_worker_agent.project_archive.errors import (
     AbortedError, ArchiveError, CacheUnavailableError, ShareUnavailableError)
-from sethlans_worker_agent.unreal_executor import user_state
+from sethlans_worker_agent.unreal_executor import refused_projects, user_state
 from sethlans_worker_agent.unreal_executor.command import CommandError
 from sethlans_worker_agent.unreal_executor.delivery import Outcome
 from sethlans_worker_agent.unreal_executor.outcomes import (
-    CARD_FULL, MACHINE, Cancelled, CardStopped, IsolationFailure, JobFailure, LocalConflict, Refused, SurvivorsLeft)
+    CARD_FAULT, CARD_FULL, MACHINE, Cancelled, CardStopped, IsolationFailure, JobFailure, LocalConflict, Refused,
+    SurvivorsLeft)
 from sethlans_worker_agent.unreal_executor.runner_types import SURVIVORS_MESSAGE, UnconfinedLaunchError
 
 EXPECTED = (JobFailure, LocalConflict, Cancelled, AbortedError, ShareUnavailableError, ArchiveError,
@@ -42,6 +47,21 @@ def _kind(exc: JobFailure, card_full: bool) -> str:
     if card_full and exc.kind == MACHINE and not isinstance(exc, (CardStopped, IsolationFailure)):
         return CARD_FULL
     return exc.kind
+
+
+def with_card_fault(outcome: Outcome, runner) -> Outcome:
+    """#785: ``outcome``, with the kind ``card_fault`` when the job fails and a card that stopped answering in one of
+    its starts made this worker refuse the project (a hang, or the third fault in a row, ``not_offered``).
+
+    A single fault can be chance and stays ``machine``. Programs that did not exit after a hang count too: the card
+    is what holds them.
+    """
+    if outcome.kind not in ('error', 'survivors') or outcome.failure_kind != MACHINE:
+        return outcome
+    faulted = any(run.outcome.card_report for run in getattr(runner, 'runs', ()))
+    if faulted and refused_projects.refused_for_card(runner.project):
+        return replace(outcome, failure_kind=CARD_FAULT)
+    return outcome
 
 
 def outcome_for(exc: Exception, cause: Callable[[], str], summary, disable_until_restart: Callable[[str], None],

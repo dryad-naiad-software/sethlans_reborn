@@ -75,13 +75,13 @@ def _work_left(column, render_ids):
     """``{render id: work of the pieces that will render by themselves}``: the running and the waiting ones.
 
     A failed, canceled or paused piece needs somebody first, so it does not count until it waits again.
-    A render whose waiting pieces are held by its project's or the queue's pause is left out: nobody knows
-    when it ends.
+    A render whose waiting pieces are held by its project's or the queue's pause, or because its version stopped
+    graphics cards (#785), is left out: nobody knows when it ends.
     """
     waiting = Q(status=JobStatus.QUEUED, is_paused=False)
     held = waiting
     if not QueueSetting.objects.filter(queue_paused=True).exists():
-        held &= Q(asset__project__is_paused=True)
+        held &= Q(asset__project__is_paused=True) | Q(asset__card_hold_since__isnull=False)
     rows = _pieces().filter(
         waiting | Q(status=JobStatus.RENDERING), **{f'{column}__in': sorted(render_ids)},
     ).values(column).annotate(_left=Sum(_WORK), _held=Count('pk', filter=held))

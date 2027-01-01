@@ -21,7 +21,9 @@ submission first), then the keys with a current record (newest record
 first), at most ``MAX_KEYS``.  The name fields come from the key's newest
 current record, else from its oldest active job.  ``keys`` is built only
 for single-object responses (a project list shows null, NF-3) and is null
-for worker-token requests.  Cost: the job keys, the record keys, the
+for worker-token requests.  ``card_holds`` are the versions that stopped
+graphics cards and wait for an admin (#785), also for a person: they name no
+machine.  Null in a project list.  Cost of ``keys``: the job keys, the record keys, the
 records of the chosen keys (one query), the share and the active workers,
 and the jobs of keys without a record (one query, only when there are any).
 """
@@ -30,6 +32,7 @@ from django.db.models import Case, Count, IntegerField, Max, Min, OuterRef, Q, S
 from django.db.models.functions import Coalesce
 
 from .. import roles
+from ..card_hold_rules import HOLD_NOTE
 from ..constants import Renderer, UnrealKind
 from ..models import Job, JobStatus, Project, UnrealMeasurement
 from .unreal_machine import JOB_KEY_REFS
@@ -75,6 +78,10 @@ def _wants_keys(context):
     request = context.get('request')
     if request is not None and (is_worker_request(request) or not roles.sees_machines(request.user)):
         return False
+    return _is_single(context)
+
+
+def _is_single(context):
     return getattr(context.get('view'), 'action', None) != 'list'
 
 
@@ -133,6 +140,12 @@ def project_keys(project, context):
     return entries
 
 
+def _card_holds(project):
+    # Imported here: services import the renderer registry.
+    from ..services.card_hold import holds_of
+    return [{**hold, 'reason': HOLD_NOTE} for hold in holds_of(project.pk)]
+
+
 def project_summary(project, context=None):
     """The FR-PM-7 summary of an Unreal ``project`` (annotated or not)."""
     row = _annotated(project)
@@ -141,4 +154,5 @@ def project_summary(project, context=None):
     context = {} if context is None else context
     summary = {key: getattr(row, f'{_PREFIX}{key}') for key, _state in HELD_STATES}
     summary['keys'] = project_keys(row, context) if _wants_keys(context) else None
+    summary['card_holds'] = _card_holds(row) if _is_single(context) else None
     return summary

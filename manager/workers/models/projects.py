@@ -195,6 +195,14 @@ class Asset(models.Model):
         max_length=64, blank=True, default='',
         help_text="Overlay digest (mandatory whenever overlay_path is set).",
     )
+    # #785, Unreal: written only by ``services/card_hold.py``, each with one UPDATE of these columns.
+    card_hold_since = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Since when no more jobs of this version are given out, because it stopped graphics cards.",
+    )
+    card_hold_lifted_at = models.DateTimeField(
+        null=True, blank=True, help_text="When an admin last let this version go on; older card faults do not count.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

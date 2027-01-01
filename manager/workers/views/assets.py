@@ -21,6 +21,7 @@ from ..services.render_records import lock_and_record_deleted, record_exits
 from ..permissions import IsAdmin, IsPersonOrWorkerReadOnly
 from ..serializers import AssetSerializer
 from ..unreal_gate import require_unreal
+from .asset_card_hold import AssetCardHoldMixin
 from .asset_scene_actions import AssetSceneActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -51,7 +52,8 @@ def remove_deleted_scene(name):
     partial_update=extend_schema(tags=['Management UI']),
     destroy=extend_schema(tags=['Management UI']),
 )
-class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):
+class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, AssetCardHoldMixin,
+                   viewsets.ModelViewSet):
     """
     API endpoint for uploading and managing scene assets (a .blend or a .zip
     holding one, Blender scenes SC-UP) and shared-project assets.

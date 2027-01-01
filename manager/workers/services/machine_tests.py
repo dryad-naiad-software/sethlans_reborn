@@ -51,7 +51,7 @@ from ..models import Job, JobStatus, UnrealMeasurement, Worker
 from ..renderers.unreal_machine import eligible_kinds, live_pilot, pair_state_case, refuses_asset, serves_build
 from .machine_coverage import covering_records, derive, needed_ranges
 from .machine_pilots import create_pilot
-from .machine_plan import WAIT_STEP, key_rows, needing_pairs, plan_steps, tested_pairs
+from .machine_plan import WAIT_STEP, key_rows, needing_pairs, pause_of, plan_steps, tested_pairs
 from .machine_test_cancel import cancel_ineligible_pilots, release_records
 from .sethlans_share import configured_share
 from .streaming_retry import next_test_streams
@@ -217,7 +217,8 @@ def would_write(project, asset, target, worker_pk, all_pairs=None):
         return False
     if covering_records(asset, overrides, target, needed_ranges(target), needing):
         return True
-    return any(step.action != WAIT_STEP for step in plan_steps(project, rows, all_pairs, needing).values())
+    steps = plan_steps(pause_of(project, asset), rows, all_pairs, needing)
+    return any(step.action != WAIT_STEP for step in steps.values())
 
 
 def ensure_for_worker(worker_id, *, worker=None):

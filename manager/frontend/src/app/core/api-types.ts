@@ -415,6 +415,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/{id}/release-hold/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Give out the jobs of a version again that was stopped because it made graphics cards stop answering. */
+        post: operations["assets_release_hold_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{id}/scene/": {
         parameters: {
             query?: never;
@@ -1095,10 +1112,12 @@ export interface paths {
          * @description Worker checks before validation, in this order.
          *
          *     A worker's status ERROR report may carry ``failure_kind`` (``machine``, ``project``,
-         *     ``refused`` or ``card_full``; the last three for Unreal jobs only: a ``project`` failure is not
+         *     ``refused``, ``card_full`` or ``card_fault``; all but the first for Unreal jobs only: a ``project`` failure is not
          *     retried on another machine, RT-12; a ``refused`` job, one the machine cannot do at all, goes
          *     to another machine without a counted try; a render that filled the graphics card's memory,
-         *     ``card_full``, waits once per machine for that machine's next memory test, not counted).
+         *     ``card_full``, waits once per machine for that machine's next memory test, not counted; ``card_fault``, the
+         *     graphics card stopped answering and the machine now refuses the project, counts as ``machine``,
+         *     and from two machines on the version's other jobs wait until an admin lets it go on, #785).
          *     Any other value counts as ``machine``; the report is never rejected for it.
          *
          *     A job not assigned to the calling worker gets 409 (#247); keys
@@ -3095,6 +3114,17 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        /** @description Schema of one ``unreal_measurement.card_holds`` entry (#785). */
+        CardHold: {
+            /** @description For assets/{id}/release-hold/ (admins). */
+            asset_id: number;
+            /** @description The name of the uploaded version. */
+            name: string;
+            /** Format: date-time */
+            since: string;
+            /** @description What happened and what to do, for people; names no machine. */
+            reason: string;
+        };
         CascadeCancelRefused: {
             /** @description Why, as a plain sentence. */
             error: string;
@@ -3764,6 +3794,8 @@ export interface components {
             held_none: number;
             /** @description The measurement keys under the current CVars (active jobs' keys first, at most 20), each with its machine list. Null in the project list and for worker tokens. */
             keys: components["schemas"]["MeasurementKey"][] | null;
+            /** @description The uploaded versions whose jobs are not given out because they made the graphics cards of several machines stop answering, the newest first. Null in the project list. */
+            card_holds: components["schemas"]["CardHold"][] | null;
         };
         /**
          * @description * `fits` - fits
@@ -7083,6 +7115,54 @@ export interface operations {
                 };
             };
             /** @description {"scene_status": ["Only a scene whose read failed can be read again."]} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assets_release_hold_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this asset. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version goes on; what is left to do on the machines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description Only an admin lets a version go on. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description No such asset. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description {"error": "This version is not stopped."} */
             409: {
                 headers: {
                     [name: string]: unknown;
