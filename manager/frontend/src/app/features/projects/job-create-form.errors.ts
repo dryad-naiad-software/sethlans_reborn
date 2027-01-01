@@ -31,8 +31,8 @@ function firstMessage(value: unknown): string | undefined {
 }
 
 const VIDEO_ASSEMBLY_UNAVAILABLE_MSG =
-  'Video assembly is preparing — refresh in a moment, ' +
-  'or skip the video output for now.';
+  'The video part of Sethlans is still being fetched. Try again in a moment, ' +
+  'or make no video for now.';
 
 export function parseJobCreateError(
   errorBody: Record<string, unknown> | undefined,

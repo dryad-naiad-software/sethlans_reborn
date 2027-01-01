@@ -36,7 +36,7 @@ describe('The focus in the list of videos (#869)', () => {
       providers: [
         { provide: AnimationService, useValue: service },
         { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(true) }) } },
-        { provide: FFmpegStatusService, useValue: { videoAssemblyReady: () => ready(), loading: () => !ready(), load: () => of(null) } },
+        { provide: FFmpegStatusService, useValue: { videoAssemblyReady: () => ready(), loading: () => !ready(), untilReady: () => of(null) } },
       ],
     });
     fixture = TestBed.createComponent(AnimationVideosComponent);

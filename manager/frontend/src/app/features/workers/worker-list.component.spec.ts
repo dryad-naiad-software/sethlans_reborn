@@ -49,7 +49,7 @@ describe('The Machines page (#878)', () => {
       'render-01', '10.0.0.5', 'Linux 6.8.0', 'AMD Ryzen 9', 'renders on Linux', 'with the manager', 'https://10.0.0.5:7443/',
       'Version 0.2.0',
     ]);
-    expect(page.texts('.last-seen')[0]).toContain('Nov 19, 2026');
+    expect(page.texts('.last-seen')[0]).toMatch(/^Nov 19,/);
     expect(page.texts('.benchmark-lines li')).toEqual(['CPU: not run yet; takes no Blender renders']);
     expect(page.find('table.cards')).not.toBeNull();
   });

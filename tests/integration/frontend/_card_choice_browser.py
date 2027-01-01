@@ -39,8 +39,8 @@ WITHDRAWN_TEXT = 'Withdrawn. If the machine had already received it, its answer 
 PENDING_TEXT = 'Change sent less than a minute ago, waiting for the machine.'
 READ_ONLY_ENV = 'The card choice on this machine is set by environment variables.'
 READ_ONLY_NOT_ALLOWED = "This machine does not allow changes from the manager. Turn it on in the machine's own settings."
-# Angular's 'medium' date in en-US, e.g. "Nov 19, 2026, 4:20:48 PM" (the space before PM may be U+202F).
-TIME = r'\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}:\d{2}\s[AP]M'
+# A moment as the web app writes it: "today, 09:12", "yesterday, 22:02", "Nov 19, 16:20", "Nov 19, 2025, 16:20".
+TIME = r'(?:today|yesterday|\w{3} \d{1,2}(?:, \d{4})?), \d{2}:\d{2}'
 SEND_WAIT_MS = 3000
 
 
@@ -155,10 +155,10 @@ def expect_nothing_pending(panel):
 
 
 def outcome_text(result, reason=None):
-    """The outcome line as a full-match pattern: "Applied at <time>" or "Refused at <time>: <reason>"."""
+    """The outcome line as a full-match pattern: "Applied <time>" or "Refused <time>: <reason>"."""
     tail = '' if reason is None else ': ' + re.escape(reason)
-    return re.compile(rf'^{result} at {TIME}{tail}$')
+    return re.compile(rf'^{result} {TIME}{tail}$')
 
 
 def requested_text(requested_by):
-    return re.compile(rf'^Requested by {re.escape(requested_by)} at {TIME}\.$')
+    return re.compile(rf'^Requested by {re.escape(requested_by)}, {TIME}\.$')

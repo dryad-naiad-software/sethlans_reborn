@@ -92,6 +92,12 @@ export function prefilledFeatureSet(info: SceneInfo | null | undefined): CyclesF
   return info?.cycles_feature_set ?? 'SCENE';
 }
 
+/** The frame of one picture: the scene's current one. A frame below 0 is refused, so then its first one, or 0. */
+function pictureFrame(info: SceneInfo | null | undefined): number | null | undefined {
+  const current = info?.frame_current;
+  return current != null && current < 0 ? Math.max(0, info?.frame_start ?? 0) : current;
+}
+
 /** The form's first values: the earlier job's (re-render), else the scene's, else today's fixed ones. */
 export function scenePrefill(info: SceneInfo | null | undefined, prefill?: JobPrefillData): ScenePrefill {
   const p: Partial<JobPrefillData> = prefill ?? {};
@@ -104,7 +110,7 @@ export function scenePrefill(info: SceneInfo | null | undefined, prefill?: JobPr
     resolutionX: p.resolutionX ?? info?.resolution_x ?? f.resolutionX,
     resolutionY: p.resolutionY ?? info?.resolution_y ?? f.resolutionY,
     resolutionPercentage: p.resolutionPercentage ?? info?.resolution_percentage ?? f.resolutionPercentage,
-    frame: p.frame ?? info?.frame_current ?? f.frame,
+    frame: p.frame ?? pictureFrame(info) ?? f.frame,
     startFrame: p.startFrame ?? info?.frame_start ?? f.startFrame,
     endFrame: p.endFrame ?? info?.frame_end ?? f.endFrame,
     frameStep: p.frameStep ?? info?.frame_step ?? f.frameStep,

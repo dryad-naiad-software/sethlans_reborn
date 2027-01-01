@@ -48,8 +48,12 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
     return fixture.nativeElement;
   }
 
-  const rowTexts = (el: HTMLElement) => Array.from(el.querySelectorAll('tr.mat-mdc-row'))
-    .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent?.trim()));
+  const rowTexts = (el: HTMLElement) => Array.from(el.querySelectorAll('tr.computer'))
+    .map(tr => ['name', 'user', 'used', 'address'].map(name => {
+      const cell = tr.querySelector(`.${name}`)!.cloneNode(true) as HTMLElement;
+      cell.querySelector('.label')?.remove();
+      return cell.textContent?.trim();
+    }));
 
   /** BA-WEB-4, UP-WEB-2, BA-MGR-7: rows of the table's own kind only; "Never" for a computer not used yet. */
   for (const [kind, other] of [['blender', 'unreal'], ['unreal', 'blender']] as [ClientKind, ClientKind][]) {
@@ -63,8 +67,8 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
       const rows = rowTexts(el);
       expect(rows.map(r => r[0])).toEqual(['studio-pc', 'laptop']);
       expect(rows[0][1]).toBe('ana');
-      expect(rows[0][4]).toBe('192.0.2.10');
-      expect(rows[1][3]).toBe('Never');
+      expect(rows[0][3]).toBe('192.0.2.10');
+      expect(rows[1][2]).toBe('Never');
     });
   }
 
@@ -76,8 +80,8 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
     expect(el.querySelector('.empty')?.textContent).toContain('No computers are connected.');
   });
 
-  /** BA-WEB-4: a failed load ends the spinner and says so. */
-  it('reports a failed load', () => {
+  /** BA-WEB-4: a failed load ends the spinner, says so and is not taken for an empty list. */
+  it('#902: reports a failed load and reads the list again on request', () => {
     fixture = TestBed.createComponent(ConnectedComputersComponent);
     fixture.componentRef.setInput('clientKind', 'blender');
     fixture.detectChanges();
@@ -85,7 +89,13 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('mat-spinner')).toBeNull();
-    expect(snackBar.open).toHaveBeenCalledWith('Failed to load the connected computers', 'Dismiss', jasmine.any(Object));
+    expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.failed').textContent).toContain('could not be read');
+    fixture.nativeElement.querySelector('.try-again').click();
+    http.expectOne(TOKENS_URL).flush([clientTokenFixture({ name: 'studio-pc' })]);
+    fixture.detectChanges();
+    expect(rowTexts(fixture.nativeElement).map(row => row[0])).toEqual(['studio-pc']);
+    expect(fixture.nativeElement.querySelector('.failed')).toBeNull();
   });
 
   interface RevokeCase {

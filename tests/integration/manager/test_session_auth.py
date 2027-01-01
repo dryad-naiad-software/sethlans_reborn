@@ -68,7 +68,7 @@ class TestLogin:
             format='json',
         )
         assert resp.status_code == 401
-        assert 'Invalid' in resp.data['detail']
+        assert resp.data['detail'] == 'Wrong username or password.'
 
     def test_login_nonexistent_user(self):
         """Login with nonexistent user returns 401."""

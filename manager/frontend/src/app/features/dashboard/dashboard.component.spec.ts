@@ -111,6 +111,13 @@ describe('DashboardComponent (#863)', () => {
     expect(page.querySelector('.new-project')).toBeNull();
   });
 
+  it('#902: a failed project of somebody else names its owner', () => {
+    const failed = ['ana', ADMIN_USER.username].map(owner_username => projectRow('Harbour', { state: 'failed' }, { owner_username }));
+    data.pollProjects.and.returnValue(of({ ...NOTHING, failed }));
+    const owners = Array.from(render().querySelectorAll('app-needs-a-look li')).map(row => row.querySelector('.owner')?.textContent);
+    expect(owners).toEqual([', by ana', undefined]);
+  });
+
   it('#863: a section with nothing in it is not shown', () => {
     data.pollProjects.and.returnValue(of(NOTHING));
     workers.pollList.and.returnValue(of(farmOf(0)));

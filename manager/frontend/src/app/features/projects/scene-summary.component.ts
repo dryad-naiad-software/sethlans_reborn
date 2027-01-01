@@ -6,6 +6,7 @@ import { Component, computed, input } from '@angular/core';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 import { SceneInfo } from '../../core/services/scene-info.types';
+import { RENDER_ENGINES } from './render-payload.util';
 import { SCENE_DEFAULT_HINT, sceneVersionError } from './scene-prefill.util';
 
 export interface SceneSummaryRow {
@@ -37,7 +38,7 @@ export function sceneSummaryRows(info: SceneInfo): SceneSummaryRow[] {
     : `${text(info.resolution_x)} × ${text(info.resolution_y)} at ${text(info.resolution_percentage)} %`;
   return [
     { label: 'Scene', value: text(info.scene_name) },
-    { label: 'Engine', value: text(info.engine) },
+    { label: 'Engine', value: text(RENDER_ENGINES.find(e => e.value === info.engine_choice)?.label ?? info.engine) },
     { label: 'Frames', value: frames },
     { label: 'Resolution', value: resolution },
     { label: 'Samples', value: samplesText(info) },
@@ -102,6 +103,7 @@ export function sceneSummaryRows(info: SceneInfo): SceneSummaryRow[] {
     .summary dd { margin: 0; overflow-wrap: anywhere; }
     .warnings { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
     .warnings li, .scene-error { display: flex; gap: 6px; align-items: flex-start; }
+    .warnings mat-icon, .scene-error mat-icon { flex: none; }
     .scene-error { color: var(--bad); margin: 8px 0; }
     .missing ul, .outside ul { margin: 0; padding-left: 16px; font-size: 13px; overflow-wrap: anywhere; }
   `],

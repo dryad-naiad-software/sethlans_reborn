@@ -85,6 +85,8 @@ describe('New render, step by step (#871)', () => {
     await page.type('input[formControlName=name]', '');
     await page.type('input[formControlName=endFrame]', '');
     expect(page.text('.needs')).toBe('Still needed: a render name of 4 to 40 characters, the last frame.');
+    await page.type('input[formControlName=endFrame]', '-1');
+    expect(page.text('.needs')).withContext('#902: said once').toBe('Still needed: a render name of 4 to 40 characters, the last frame.');
     expect(page.find('.next-step')!.getAttribute('aria-describedby')).toBe('guided-needs');
     expect(page.find('#guided-needs')!.getAttribute('role')).toBe('status');
   });

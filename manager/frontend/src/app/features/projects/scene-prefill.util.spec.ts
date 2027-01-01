@@ -26,7 +26,7 @@ function unchanged(overrides: Partial<SceneDiffValues> = {}): SceneDiffValues {
 
 describe('scenePrefill (SC-FM-2)', () => {
   const sceneFrames = { resolutionX: 1280, resolutionY: 720, resolutionPercentage: 50,
-    frame: -3, startFrame: 0, endFrame: 48, frameStep: 2 };
+    frame: 0, startFrame: 0, endFrame: 48, frameStep: 2 };
   const cases: [string, SceneInfo, string | null, number | null][] = [
     ['Cycles with its cycles_samples', S45, 'CYCLES', 37],
     ['Eevee with its eevee_samples', EEVEE, 'BLENDER_EEVEE_NEXT', 64],
@@ -37,6 +37,12 @@ describe('scenePrefill (SC-FM-2)', () => {
   for (const [label, info, engine, samples] of cases) {
     it(`prefills ${label}, plus the scene's resolution and frames`, () => {
       expect(scenePrefill(info)).toEqual(jasmine.objectContaining({ renderEngine: engine, samples, ...sceneFrames }));
+    });
+  }
+
+  for (const [current, start, frame] of [[-3, 5, 5], [-3, -5, 0], [0, 5, 0], [7, 5, 7]]) {
+    it(`#902: one picture of a scene at frame ${current} that begins at ${start} starts at ${frame}`, () => {
+      expect(scenePrefill(s45SceneInfo({ frame_current: current, frame_start: start })).frame).toBe(frame);
     });
   }
 

@@ -64,7 +64,7 @@ describe('AnimationVideosComponent (VO-VID-11)', () => {
         { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(confirm) }) } },
         { provide: FFmpegStatusService, useValue: {
           videoAssemblyReady: ready, loading: signal(false),
-          load: () => of({ video_assembly_ready: true }),
+          untilReady: () => of({ video_assembly_ready: true }),
         } },
       ],
     });
@@ -78,9 +78,9 @@ describe('AnimationVideosComponent (VO-VID-11)', () => {
     const texts = lines(el).map(l => l.textContent ?? '');
     expect(texts.length).toBe(3);
     expect(texts[0]).toContain('mp4 (libx264) 24 fps');
-    expect(texts[0]).toContain('DONE');
+    expect(texts[0]).toContain('ready');
     expect(texts[1]).toContain('23.976 fps');
-    expect(texts[1]).toContain('ASSEMBLING');
+    expect(texts[1]).toContain('being made');
     expect(service.pollVideos).toHaveBeenCalledWith(7);
   });
 

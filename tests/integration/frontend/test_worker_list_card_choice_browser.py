@@ -132,7 +132,7 @@ def test_change_is_sent_applied_and_shown(manager, trip, ui_page):
 
 
 def test_refused_change_shows_the_reason(manager, trip, ui_page):
-    """The worker's switch went off before delivery -> ``not_allowed`` -> "Refused at ...: <reason>"."""
+    """The worker's switch went off before delivery -> ``not_allowed`` -> "Refused <time>: <reason>"."""
     trip.register()
     errors = lb.watch_page(ui_page)
     panel = cb.open_panel(ui_page, manager)

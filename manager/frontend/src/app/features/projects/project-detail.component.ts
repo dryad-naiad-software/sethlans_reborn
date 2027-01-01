@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild,
 } from '@angular/core';
@@ -67,6 +68,9 @@ export class ProjectDetailComponent {
     const project = this.store.project();
     return !!project && this.actions.mayResume(project);
   });
+  /** The project was left before its scene was there. An Unreal project gets its files from the editor. */
+  protected readonly sceneMissing = computed(() => !this.unreal() && this.assets()?.length === 0);
+  protected readonly sceneBroken = computed(() => this.asset()?.scene_status === 'failed');
   /** People without the right to send Unreal work are not offered it. */
   protected readonly offersRender = computed(() => !this.unreal() || this.auth.canSendUnreal);
   protected readonly canRender = computed(() => !!this.asset() && this.offersRender() && this.asset()!.scene_status !== 'choose');
@@ -84,6 +88,8 @@ export class ProjectDetailComponent {
     ].filter(Boolean).join(', ');
   });
   protected readonly emptyText = computed(() => {
+    if (this.sceneMissing()) return 'This project has no scene yet.';
+    if (this.sceneBroken()) return 'The scene could not be read. Read it again above, or make a new project with a good file.';
     if (this.canRender()) return this.unreal() ? 'Nothing was rendered yet. Send a sequence to start.' : 'Nothing was rendered yet. Make a new render to start.';
     return this.sceneAsks() ? 'Nothing was rendered yet. Choose the scene file above first.' : 'Nothing was rendered yet.';
   });
@@ -109,7 +115,9 @@ export class ProjectDetailComponent {
     });
     id$.pipe(
       switchMap(project => this.assetsAgain.pipe(startWith(undefined), switchMap(() => this.assetService.list({ project }).pipe(
-        catchError(() => {
+        catchError((error: HttpErrorResponse) => {
+          // A project that is gone is refused as a filter; the page itself says that it is gone.
+          if (error.status === 400 || error.status === 404) return EMPTY;
           this.snackBar.open('The scene of this project could not be read', 'Dismiss', { duration: 5000 });
           return EMPTY;
         }),

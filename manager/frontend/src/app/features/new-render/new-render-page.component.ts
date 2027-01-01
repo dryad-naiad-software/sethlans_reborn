@@ -44,7 +44,9 @@ import { SequencePageComponent } from '../new-sequence/sequence-page.component';
     .title { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
     h1 { margin: 0; }
     .subtitle { margin: 0; color: var(--dim); }
-    .back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+    .back { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); text-decoration: none; }
+    .back:hover { color: var(--ink); text-decoration: underline; }
+    .back mat-icon { width: 18px; height: 18px; font-size: 18px; }
   `],
 })
 export class NewRenderPageComponent {

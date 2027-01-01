@@ -30,7 +30,7 @@ const FIELDS = ['username', 'password', 'email'];
         @for (text of errors['username'] ?? []; track text) {
           <p class="error username-error">{{ text }}</p>
         }
-        <mat-form-field>
+        <mat-form-field class="password-field" subscriptSizing="dynamic">
           <mat-label>Password</mat-label>
           <input matInput type="password" formControlName="password" autocomplete="new-password" />
           <mat-hint>They must change it at their first sign-in.</mat-hint>
@@ -60,6 +60,7 @@ const FIELDS = ['username', 'password', 'email'];
   `,
   styles: [`
     .fields { display: flex; flex-direction: column; min-width: min(340px, 70vw); }
+    .password-field { margin-bottom: 12px; }
     .error { color: var(--bad); font-size: 14px; margin: 0 0 12px; }
   `],
 })

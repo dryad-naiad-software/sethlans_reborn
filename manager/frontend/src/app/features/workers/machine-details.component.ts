@@ -2,12 +2,12 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { DatePipe } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { Worker } from '../../core/services/worker.service';
+import { dayAndTime } from '../../shared/time-text.util';
 import { WorkerBenchmarksComponent } from './worker-benchmarks.component';
 import { WorkerCardsComponent } from './worker-cards.component';
-import { cardsOf, validTime } from './worker-cards.util';
+import { cardsOf } from './worker-cards.util';
 import { WorkerCardPatch, httpUrl, unrealText } from './worker-row.util';
 import { WorkerVersionComponent } from './worker-version.component';
 
@@ -15,7 +15,7 @@ import { WorkerVersionComponent } from './worker-version.component';
 @Component({
   selector: 'app-machine-details',
   standalone: true,
-  imports: [DatePipe, WorkerBenchmarksComponent, WorkerCardsComponent, WorkerVersionComponent],
+  imports: [WorkerBenchmarksComponent, WorkerCardsComponent, WorkerVersionComponent],
   template: `
     <dl class="about">
       <div><dt>Host name</dt><dd class="hostname">{{ worker().hostname || 'not known' }}</dd></div>
@@ -27,7 +27,7 @@ import { WorkerVersionComponent } from './worker-version.component';
       }
       <div><dt>Sethlans</dt><dd><app-worker-version [worker]="worker()" /></dd></div>
       @if (unreal()) { <div><dt>Unreal</dt><dd class="unreal-system">{{ unreal() }}</dd></div> }
-      <div><dt>Last sign of life</dt><dd class="last-seen">{{ (seen() | date:'medium') ?? 'none yet' }}</dd></div>
+      <div><dt>Last sign of life</dt><dd class="last-seen">{{ seen() || 'none yet' }}</dd></div>
       <div>
         <dt>Its own page</dt>
         <dd class="own-page">
@@ -57,7 +57,7 @@ export class MachineDetailsComponent {
 
   protected readonly page = computed(() => httpUrl(this.worker().ui_url));
   protected readonly unreal = computed(() => unrealText(this.worker().unreal_capabilities));
-  protected readonly seen = computed(() => validTime(this.worker().last_heartbeat));
+  protected readonly seen = computed(() => dayAndTime(this.worker().last_heartbeat));
   /** The card the machine named without a report of its cards. */
   protected readonly otherCard = computed(() => cardsOf(this.worker().card_status).length ? '' : this.worker().gpu_name);
 }

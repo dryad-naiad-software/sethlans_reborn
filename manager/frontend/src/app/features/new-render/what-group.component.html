@@ -23,7 +23,7 @@
   </fieldset>
   <div class="field-row" [class.frames]="model().renderType === 'animation'">
     @if (model().renderType === 'single') {
-      <mat-form-field><mat-label>Frame</mat-label>
+      <mat-form-field subscriptSizing="dynamic"><mat-label>Frame</mat-label>
         <input matInput type="number" formControlName="frame" />
         @if (model().form.controls.frame.hasError('min')) { <mat-error>{{ negativeFrameError }}</mat-error> }
         @if (model().form.controls.frame.hasError('max')) { <mat-error>{{ frameTooHighError }}</mat-error> }
@@ -36,12 +36,12 @@
         </mat-select></mat-form-field>
     }
     @if (model().renderType === 'animation') {
-      <mat-form-field><mat-label>First frame</mat-label>
+      <mat-form-field subscriptSizing="dynamic"><mat-label>First frame</mat-label>
         <input matInput type="number" formControlName="startFrame" />
         @if (model().form.controls.startFrame.hasError('min')) { <mat-error>{{ negativeFrameError }}</mat-error> }
         @if (model().form.controls.startFrame.hasError('max')) { <mat-error>{{ frameTooHighError }}</mat-error> }
       </mat-form-field>
-      <mat-form-field><mat-label>Last frame</mat-label>
+      <mat-form-field subscriptSizing="dynamic"><mat-label>Last frame</mat-label>
         <input matInput type="number" formControlName="endFrame" [errorStateMatcher]="endFrameMatcher" />
         @if (model().form.controls.endFrame.hasError('min')) {
           <mat-error>{{ negativeFrameError }}</mat-error>
@@ -51,7 +51,7 @@
           <mat-error>The last frame must not be before the first</mat-error>
         }
       </mat-form-field>
-      <mat-form-field><mat-label>Every</mat-label>
+      <mat-form-field subscriptSizing="dynamic"><mat-label>Every</mat-label>
         <input matInput type="number" formControlName="frameStep" />
         <span matTextSuffix>{{ model().form.controls.frameStep.value === 1 ? 'frame' : 'frames' }}</span>
         @if (model().form.controls.frameStep.invalid) { <mat-error>At least 1</mat-error> }

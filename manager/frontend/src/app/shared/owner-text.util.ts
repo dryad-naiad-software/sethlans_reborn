@@ -21,7 +21,7 @@ export function deleteProjectDialog(
 ): ConfirmDialogData {
   const who = isAdmin && project.owner_username ? ` (owner: ${project.owner_username})` : '';
   return {
-    title: 'Delete Project', confirmText: 'Delete',
+    title: 'Delete project', confirmText: 'Delete',
     message: `Are you sure you want to delete "${project.name}"${who}? `
       + 'This will permanently remove the project, its scenes and all its renders.',
   };

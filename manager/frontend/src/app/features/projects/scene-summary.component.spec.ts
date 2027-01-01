@@ -15,7 +15,7 @@ describe('sceneSummaryRows (SC-FM-1)', () => {
   it('gives scene, engine, frames, resolution × scale, samples, camera and saved with (s45)', () => {
     expect(sceneSummaryRows(s45SceneInfo())).toEqual([
       { label: 'Scene', value: 'Shot' },
-      { label: 'Engine', value: 'CYCLES' },
+      { label: 'Engine', value: 'Cycles' },
       { label: 'Frames', value: '0 to 48, step 2, current -3' },
       { label: 'Resolution', value: '1280 × 720 at 50 %' },
       { label: 'Samples', value: '37' },
@@ -29,7 +29,7 @@ describe('sceneSummaryRows (SC-FM-1)', () => {
       scene_name: null, frame_start: null, frame_end: null, resolution_x: null, resolution_y: null,
       cycles_samples: null, camera_name: null, saved_with: null,
     }))).toEqual({
-      Scene: '—', Engine: 'CYCLES', Frames: '—', Resolution: '—', Samples: 'Scene default',
+      Scene: '—', Engine: 'Cycles', Frames: '—', Resolution: '—', Samples: 'Scene default',
       Camera: 'none', 'Saved with': '—',
     });
   });

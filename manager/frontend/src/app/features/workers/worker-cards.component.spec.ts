@@ -4,7 +4,7 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WorkerCardsComponent } from './worker-cards.component';
-import { WorkerService, Worker } from '../../core/services/worker.service';
+import { WorkerRunningJob, WorkerService, Worker } from '../../core/services/worker.service';
 import { CardEntry, CardStatus } from '../../core/services/worker-cards.model';
 import {
   HOSTILE_TEXT, HOSTILE_URL, makeAlert, makeCard, makeStatus, makeWorker,
@@ -66,6 +66,14 @@ describe('WorkerCardsComponent', () => {
     const jobs = Array.from(el.querySelectorAll('tr.card .card-job')).map(td => td.textContent!.trim());
     expect(jobs).toEqual(['Render 12 (Blender)', 'Render 345 (Unreal)', '', '']);
     expect(el.querySelector('table.cards thead')!.textContent).toContain('Renders');
+  });
+
+  it('#902: says what a card renders in the words of its machine when they are known', () => {
+    const el = render(makeWorker({
+      running_jobs: [{ id: 12, project_name: 'Lighthouse', piece: 'Frame 8', is_render: true } as WorkerRunningJob],
+      card_status: makeStatus({ cards: [makeCard({ job_id: 12, renderer: 'BLENDER' })] }),
+    }));
+    expect(el.querySelector('tr.card .card-job')!.textContent!.trim()).toBe('Lighthouse, frame 8');
   });
 
   it('shows the screen marks of each card (FR-CS-4)', () => {

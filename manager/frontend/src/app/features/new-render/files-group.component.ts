@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { Component, inject, input } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -20,19 +21,19 @@ import { RenderForm } from './render-form';
     <form [formGroup]="model().form" (submit)="$event.preventDefault()">
       @if (advanced()) {
         <div class="field-row">
-          <mat-form-field><mat-label>Output Format</mat-label>
+          <mat-form-field><mat-label>Output format</mat-label>
             <mat-select formControlName="outputFormat" (selectionChange)="model().resetFormatIfNeeded()">
               @for (f of model().availableFormats; track f.value) { <mat-option [value]="f.value">{{ f.label }}</mat-option> }
             </mat-select></mat-form-field>
           @if (model().form.controls.outputFormat.value === 'JPEG') {
-            <mat-form-field><mat-label>JPEG Quality (1-100)</mat-label>
+            <mat-form-field><mat-label>JPEG quality (1-100)</mat-label>
               <input matInput type="number" formControlName="jpegQuality" /></mat-form-field>
           }
           @if (model().form.controls.outputFormat.value?.startsWith('OPEN_EXR')) {
-            <mat-form-field><mat-label>Color Depth</mat-label>
+            <mat-form-field><mat-label>Color depth</mat-label>
               <mat-select formControlName="colorDepth">
-                <mat-option value="16">Half Float (16-bit)</mat-option>
-                <mat-option value="32">Full Float (32-bit)</mat-option>
+                <mat-option value="16">Half float (16-bit)</mat-option>
+                <mat-option value="32">Full float (32-bit)</mat-option>
               </mat-select></mat-form-field>
           }
         </div>
@@ -54,6 +55,6 @@ export class FilesGroupComponent {
   readonly videoAssemblyReady = this.ffmpegStatus.videoAssemblyReady;
 
   constructor() {
-    this.ffmpegStatus.load().subscribe();
+    this.ffmpegStatus.untilReady().pipe(takeUntilDestroyed()).subscribe({ error: () => undefined });
   }
 }

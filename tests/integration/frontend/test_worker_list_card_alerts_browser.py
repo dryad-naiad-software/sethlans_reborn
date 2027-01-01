@@ -139,7 +139,7 @@ def test_expanded_panel_lists_cards_states_warning_and_alert(manager, machine, u
     expect(item.locator('.alert-kind')).to_have_text('Card missing')
     expect(item.locator('.alert-card')).to_have_text(RX)
     expect(item.locator('.alert-detail')).to_have_text('(missing from the card list)')
-    expect(item.locator('.alert-time')).to_have_text(re.compile(r'^\s*since \w{3} \d{1,2}, 2026, '))
+    expect(item.locator('.alert-time')).to_have_text(re.compile(r'^\s*since Nov \d{1,2}(, 2026)?, \d{2}:\d{2}\s*$'))
     expect(item.locator('button.dismiss')).to_be_enabled()
     assert errors == []
 

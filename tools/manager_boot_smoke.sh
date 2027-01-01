@@ -436,7 +436,7 @@ check_admin_login() {
     echo "OK: admin '${ADMIN_USER}' logs in (200) and the session works"
     login_attempt bad
     [ "${LOGIN_CODE}" = "401" ] || fail "login with a wrong password answered HTTP ${LOGIN_CODE}, expected 401: ${LOGIN_BODY}"
-    grep -q "Invalid credentials" <<< "${LOGIN_BODY}" || fail "unexpected wrong-password body: ${LOGIN_BODY}"
+    grep -q "Wrong username or password" <<< "${LOGIN_BODY}" || fail "unexpected wrong-password body: ${LOGIN_BODY}"
     echo "OK: wrong password -> 401"
     rm -f "${COOKIE_JAR}" "${LOGIN_BODY_FILE}"
 }

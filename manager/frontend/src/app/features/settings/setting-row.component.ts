@@ -17,7 +17,7 @@ import { SaveState } from './save-state';
   imports: [MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="row" [class.wide]="wide()">
+    <div class="row" [class.wide]="wide()" [class.typed]="typed()">
       <div class="about">
         <h3 #name class="title" tabindex="-1" [id]="key() + '-title'">{{ title() }}</h3>
         <p class="text" [id]="key() + '-text'">{{ text() }}</p>
@@ -45,6 +45,11 @@ import { SaveState } from './save-state';
     .wide { grid-template-columns: minmax(0, 1fr); }
     .wide .control { justify-content: flex-start; }
     .wide .saved { order: 1; }
+    @media (max-width: 599.98px) {
+      .typed { grid-template-columns: minmax(0, 1fr); }
+      .typed .control { justify-content: flex-start; }
+      .typed .saved { order: 1; }
+    }
   `],
 })
 export class SettingRowComponent {
@@ -55,6 +60,8 @@ export class SettingRowComponent {
   readonly state = input<SaveState>();
   /** The control needs the whole width: it stands under the text. */
   readonly wide = input(false);
+  /** The control is a field: it grows while somebody types, so a phone shows it under the text. */
+  readonly typed = input(false);
   /** The setting could not be read, so there is nothing to change yet. */
   readonly unread = input(false);
   readonly again = output<void>();

@@ -75,6 +75,15 @@ describe('BlenderAddonSectionComponent (BA-WEB-2)', () => {
     });
   }
 
+  it('#902: another failure is not "not available"; it can be asked again', () => {
+    const el = answerHead('', { status: 500, statusText: 'Server Error' });
+    expect(el.querySelector('.version')?.textContent?.trim()).toBe('The add-on could not be read.');
+    el.querySelector<HTMLButtonElement>('.try-again')!.click();
+    answerHead('', { headers: { 'Content-Disposition': 'attachment; filename="sethlans-1.4.0.zip"' } });
+    expect(el.querySelector('.version')?.textContent?.trim()).toBe('Version: 1.4.0');
+    expect(el.querySelector('.try-again')).toBeNull();
+  });
+
   /** BA-WEB-1, BA-WEB-2: the section links to the Connect Blender page and makes no code itself. */
   it('links to /connect-blender and has no Get a code button', () => {
     const el = answerHead('', { headers: { 'Content-Disposition': 'attachment; filename="sethlans-1.4.0.zip"' } });
