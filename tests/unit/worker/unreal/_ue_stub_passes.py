@@ -23,5 +23,19 @@ class MovieGraphPathTracerRenderPassNode(MovieGraphImagePassBaseNode):
     DEFAULTS = {**MovieGraphImagePassBaseNode.DEFAULTS, 'override_frame_count': False, 'frame_count': 2}
 
 
+class MovieGraphWidgetRendererBaseNode(_Strict, MovieGraphRenderPassNode):
+    """``MovieGraphWidgetRendererBaseNode.h:28-33``: what it draws goes into the other renderers' pictures by default."""
+    DEFAULTS = {'override_composite_onto_final_image': False, 'composite_onto_final_image': True}
+
+
+class MovieGraphUIRendererNode(MovieGraphWidgetRendererBaseNode):
+    pass
+
+
+class MovieGraphBurnInNode(MovieGraphWidgetRendererBaseNode):
+    """The old Burn In node (``MovieGraphBurnInNode.h:22``)."""
+
+
 PASS_CLASSES = (MovieGraphRenderPassNode, MovieGraphImagePassBaseNode, MovieGraphDeferredRenderPassNode,
-                MovieGraphPathTracerRenderPassNode)
+                MovieGraphPathTracerRenderPassNode, MovieGraphWidgetRendererBaseNode, MovieGraphUIRendererNode,
+                MovieGraphBurnInNode)

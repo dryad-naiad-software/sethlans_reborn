@@ -24,8 +24,8 @@ from tests.unit.worker.unreal._ue_stub_mrq import (  # noqa: F401 - re-exported 
 from tests.unit.worker.unreal._ue_stub_graph import (  # noqa: F401 - re-exported for the tests
     GRAPH_CLASSES, UNCONNECTED, MovieGraphBranchNode, MovieGraphConfig, MovieGraphSelectNode)
 from tests.unit.worker.unreal._ue_stub_passes import (  # noqa: F401 - re-exported for the tests
-    PASS_CLASSES, MovieGraphDeferredRenderPassNode, MovieGraphImagePassBaseNode, MovieGraphPathTracerRenderPassNode,
-    MovieGraphRenderPassNode)
+    PASS_CLASSES, MovieGraphBurnInNode, MovieGraphDeferredRenderPassNode, MovieGraphImagePassBaseNode,
+    MovieGraphPathTracerRenderPassNode, MovieGraphRenderPassNode, MovieGraphUIRendererNode)
 from tests.unit.worker.unreal._ue_stub_audio import (  # noqa: F401 - re-exported for the tests
     AudioSection, Binding, MoviePipelineWaveOutput, MovieSceneAudioTrack, Sound)
 from tests.unit.worker.unreal._ue_stub_seq import (  # noqa: F401 - re-exported for the tests
