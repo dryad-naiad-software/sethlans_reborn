@@ -76,7 +76,6 @@ DATA_FAILED=0
 NOT_REMOVED="Nothing was removed."
 # How long to wait for stopped Sethlans processes to exit.
 STOP_WAIT_SECONDS=10
-PROC_DIR="/proc"
 SYMLINK_PATH="/usr/local/bin/sethlans"
 DESKTOP_DIR="/usr/share/applications"
 DESKTOP_FILE="${DESKTOP_DIR}/sethlans.desktop"
@@ -139,21 +138,6 @@ check_install_dir() {
     if [ ! -f "${INSTALL_DIR}/${INSTALL_MARKER}" ] || [ ! -f "${INSTALL_DIR}/bin/launcher/run_launcher" ]; then
         fail 1 "Refusing to uninstall from ${INSTALL_DIR}: it has no ${INSTALL_MARKER} or bin/launcher/run_launcher, so it is not a Sethlans install folder. ${NOT_REMOVED}"
     fi
-}
-
-pids_running_from() {
-    # pids_running_from <folder>: the PIDs whose executable is under <folder>/.
-    local entry pid exe
-    for entry in "${PROC_DIR}"/[0-9]*; do
-        pid="${entry##*/}"
-        case "${pid}" in
-            *[!0-9]*) continue ;;
-        esac
-        exe="$(readlink -- "${entry}/exe" 2>/dev/null)" || continue
-        case "${exe}" in
-            "$1"/*) printf '%s\n' "${pid}" ;;
-        esac
-    done
 }
 
 stop_running_from() {
