@@ -21,9 +21,10 @@
 #       <install dir>/bin/launcher/run_launcher --remove-data
 #       --remove-data-result <new file>'
 #
-# It removes only Sethlans's own files and folders and prints what it left
-# and why. A partial or refused removal is reported but does not fail the
-# uninstall.
+# It removes Sethlans's files and folders, the folders with everything in
+# them (a person's own files too), keeps what lies beside them, and prints
+# what it left and why. A partial or refused removal is reported but does
+# not fail the uninstall.
 #
 # The start-at-login entry of the account (--user, else the account that ran
 # sudo) is removed too, best effort and always: the check and the removal run
@@ -87,7 +88,9 @@ usage() {
     echo ""
     echo "Options:"
     echo "  --remove-data    Also remove one account's Sethlans data (settings, manager"
-    echo "                   and worker data); other files in those folders are kept"
+    echo "                   and worker data). Its folders (manager, worker, setup,"
+    echo "                   logs) go with everything in them, your own files too;"
+    echo "                   only your files beside them are kept"
     echo "  --user=<name>    The account whose start-at-login entry (and, with"
     echo "                   --remove-data, data) to remove (default: the account"
     echo "                   that ran sudo; root only as --user=root)"
