@@ -20,13 +20,12 @@ The machine id is never logged.
 import json
 import os
 import re
-import tempfile
 import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
 from shared.config_lock import CrossProcessLock, lock_path_for
-from shared.settings_file_io import read_limited, replace_with_retry
+from shared.settings_file_io import create_temp_for, read_limited, replace_with_retry
 from shared.worker_names import is_clean_name
 
 MAX_CONFIG_BYTES = 16 * 1024 * 1024
@@ -72,15 +71,13 @@ def read_strict(config_path) -> dict:
 
 
 def write_atomic(config_path, data: dict) -> None:
-    """Write ``data`` to ``config_path``: temp file, ``fsync``, replace; owner-only (``0600``) on POSIX.
+    """Write ``data`` to ``config_path``: owner-only temp file, ``fsync``, replace.
 
-    The caller holds the config lock. On Windows the folder's ACL restricts the file, as for the worker's
-    own writes.
+    The caller holds the config lock. The rights are those of the worker's own writes (``create_temp_for``).
     """
     path = Path(config_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".config_", suffix=".tmp")
-    tmp = Path(tmp_name)
+    fd, tmp = create_temp_for(path)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2, sort_keys=True)
@@ -90,11 +87,6 @@ def write_atomic(config_path, data: dict) -> None:
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    if os.name != "nt":
-        try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
 
 
 def locked(config_path) -> CrossProcessLock:

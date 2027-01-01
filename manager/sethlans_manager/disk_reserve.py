@@ -25,6 +25,9 @@ its own (it can be a small one in memory) keeps the smaller of
 ``TEMP_RESERVE`` and ``TEMP_RESERVE_SHARE`` of that disk's size.
 
 A disk whose free space cannot be read refuses nothing.
+
+Admins are told before that: an alert below ``ALERT_BELOW``, cleared above
+``ALERT_CLEARED_ABOVE`` (``workers.services.disk_alert``, #932).
 """
 
 from __future__ import annotations
@@ -42,6 +45,8 @@ logger = logging.getLogger(__name__)
 
 RESERVE_FOR_UPLOADS = 5 * GIB
 RESERVE_FOR_RESULTS = 1 * GIB
+ALERT_BELOW = 2 * RESERVE_FOR_UPLOADS
+ALERT_CLEARED_ABOVE = 3 * RESERVE_FOR_UPLOADS
 TEMP_RESERVE = 1 * GIB
 TEMP_RESERVE_SHARE = 0.05
 CHECK_STEP = 16 * MIB

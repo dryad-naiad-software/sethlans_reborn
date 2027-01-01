@@ -192,6 +192,25 @@ class TestLocalWorkerTrustIntegration:
         assert Token.objects.filter(key=again["api_token"]).exists()
         assert not Token.objects.filter(key=first["api_token"]).exists()
 
+    def test_another_certificate_gives_the_local_worker_only_the_new_fingerprint(self, ini, ready_runtime_state):
+        """#932: the token and everything else in config.json stay; the next start writes nothing."""
+        finish_setup(ini, mode="manager_worker")
+        superuser(USERNAME)
+        config_path = filesystem_trust.get_worker_config_path()
+        assert first_start(ini) is None
+        before = json.loads(config_path.read_text(encoding="utf-8"))
+
+        ready_runtime_state.cert_fingerprint = "cd" * 32
+        assert first_start(ini) is None
+
+        after = config_path.read_bytes()
+        before["manager"]["cert_fingerprint"] = "cd" * 32
+        assert json.loads(after) == before
+        assert Token.objects.filter(key=before["manager"]["api_token"]).exists()
+        written = config_path.stat().st_mtime_ns
+        assert first_start(ini) is None
+        assert (config_path.read_bytes(), config_path.stat().st_mtime_ns) == (after, written)
+
     def test_no_trust_in_manager_mode(self, ini, ready_runtime_state):
         """FR-FS-3: a manager-only machine has no local worker; no token and no config.json are made."""
         finish_setup(ini, mode="manager")

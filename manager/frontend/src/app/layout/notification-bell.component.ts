@@ -35,6 +35,8 @@ import { AdminNotification, NotificationService } from '../core/services/notific
                 @case ('worker_online') { <strong class="alert-name">{{ n.worker_name }}</strong> is back online }
                 @case ('worker_pending') { <strong class="alert-name">{{ n.worker_name }}</strong> is waiting for approval }
                 @case ('user_pending') { <strong class="alert-name">{{ n.user_name }}</strong> asks for an account }
+                @case ('disk_low') { {{ n.message }} }
+                @case ('certificate_changed') { {{ n.message }} }
                 @case ('worker_renamed') {
                   @if (n.previous_name) { <strong class="alert-old-name">{{ n.previous_name }}</strong> is now }
                   <strong class="alert-name">{{ n.worker_name }}</strong>
@@ -64,7 +66,7 @@ import { AdminNotification, NotificationService } from '../core/services/notific
     }
     /* As wide as Material lets a menu be. */
     .alert-item { min-width: min(280px, calc(100vw - 32px)); }
-    .alert-line { display: block; }
+    .alert-line { display: block; white-space: normal; }
     .alert-time { display: block; color: var(--dim); }
     .unread .alert-line { font-weight: 600; }
     .no-alerts { display: block; padding: 8px 16px; }

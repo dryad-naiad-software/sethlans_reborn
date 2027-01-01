@@ -8,7 +8,7 @@ Issue #295: the reset of interrupted animation videos, without a database
 The gate (management commands never reset; Waitress ``launch()`` and
 runserver's serving process do) runs against the test database in
 ``tests/integration/manager/test_animation_video_startup.py``; the order
-inside ``launch()`` is in ``test_run_manager_waitress_launch.py``.  Here:
+inside ``launch()`` is in ``test_waitress_launch_start_steps.py``.  Here:
 once per process, the runserver gate, and the database errors of a
 database that has not been migrated yet.
 """

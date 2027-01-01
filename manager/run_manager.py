@@ -159,6 +159,15 @@ def _prepare_runtime(cert, host, port):
     initialize_runtime_state(cert, enrollment_cfg, host, port)
 
 
+def _restore_file_rights():
+    """Files copied back from a backup have only their folder's rights: owner-only again."""
+    from shared.frozen_paths import get_identity_dir
+    from shared.owner_only_restore import restore_owner_only, restore_settings_file
+    from workers.services.secret_key import SECRET_KEY_FILENAME
+    restore_settings_file()
+    restore_owner_only(get_identity_dir('manager') / SECRET_KEY_FILENAME)
+
+
 def _run_first_start():
     """FR-FS: first admin, admin check, local worker trust; exit 11 or 12 on failure."""
     from sethlans_manager.first_start import require_first_start
@@ -262,6 +271,7 @@ def main():
         run_collectstatic_subprocess(MANAGE_PY)
 
     _prepare_runtime(cert, host, port)
+    _restore_file_rights()
     _run_first_start()  # after the runtime state, before Waitress (FR-FS-0)
 
     ini_path = get_config_file_path()

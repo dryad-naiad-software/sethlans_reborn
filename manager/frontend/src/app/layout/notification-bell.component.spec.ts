@@ -97,6 +97,18 @@ describe('NotificationBellComponent', () => {
     expect(item.getAttribute('href')).toBe('/users');
   });
 
+  it('#932: a full disk and a replaced certificate show the sentence of the manager and their link', async () => {
+    await render([
+      alert({ kind: 'disk_low', worker_name: '', message: 'The disk with the scenes is nearly full.', link: '/projects' }),
+      alert({ id: 2, kind: 'certificate_changed', worker_name: '', message: 'Another certificate.', link: '/workers' }),
+    ]);
+    open();
+    const items = Array.from(overlay().querySelectorAll('a.alert-item'));
+    expect(items[0].textContent).toContain('The disk with the scenes is nearly full.');
+    expect(items[1].textContent).toContain('Another certificate.');
+    expect(items.map(item => item.getAttribute('href'))).toEqual(['/projects', '/workers']);
+  });
+
   it('WM-AL-5: Mark all read and Clear all call the API', async () => {
     await render([alert()]);
     open();

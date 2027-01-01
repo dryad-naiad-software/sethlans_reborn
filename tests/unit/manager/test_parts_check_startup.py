@@ -9,7 +9,7 @@ that loaded Django, so a management command (``spectacular``,
 ``migrate``, ``check``, ...) on a machine without FFmpeg downloaded it.
 ``ready()`` now starts it for ``runserver``'s serving process alone; the
 Waitress serving process starts it from ``waitress_launcher.launch``
-(covered in ``test_run_manager_waitress_launch.py``) without waiting for
+(covered in ``test_waitress_launch_start_steps.py``) without waiting for
 it: builds stay PENDING while it runs and are queued again when it ends
 (an end-to-end case is in ``tests/integration/manager/sequence/
 test_video_parts_check_wait.py``).  No test here

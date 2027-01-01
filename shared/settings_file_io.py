@@ -26,9 +26,11 @@ import logging
 import os
 import secrets
 import stat
+import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Tuple
 
 from shared import owner_only_acl
 
@@ -37,7 +39,9 @@ logger = logging.getLogger(__name__)
 # Folders already warned about as not owner-only, so the warning is logged
 # once per folder per process rather than on every write.
 _warned_loose_dirs: set = set()
-_warned_lock = threading.Lock()  # leaf lock; guards _warned_loose_dirs
+# Target files already warned about by create_temp_for, likewise once each.
+_warned_targets: set = set()
+_warned_lock = threading.Lock()  # leaf lock; guards both sets
 
 _IS_WINDOWS = os.name == 'nt'
 _REPLACE_ATTEMPTS = 20
@@ -88,6 +92,35 @@ def make_owner_only(path) -> None:
     owner_only_acl.apply_owner_only(path)
     if not owner_only_acl.verify_owner_only(path):
         raise SettingsPermissionError(f"Could not make {path} owner-only")
+
+
+def create_temp_for(target) -> Tuple[int, Path]:
+    """``(fd, path)`` of a new temp file beside ``target``, owner-only from birth, to replace it.
+
+    For the worker's ``config.json`` (the worker's and the manager's writes).
+    The rights are there before the first byte and stay through ``os.replace``;
+    no other program is started for them. Where they cannot be set the write
+    goes on with a plain temp file (on POSIX 0600 all the same) and one
+    warning per target and process.
+    """
+    target = Path(target)
+    temp = target.with_name(f".config_{secrets.token_hex(8)}.tmp")
+    try:
+        return owner_only_acl.create_owner_only_file(temp), temp
+    except OSError as exc:
+        fd, name = tempfile.mkstemp(dir=str(target.parent), prefix=".config_", suffix=".tmp")
+        _warn_loose_target_once(target, exc)  # only now: a folder that takes no file at all raises above
+        return fd, Path(name)
+
+
+def _warn_loose_target_once(target: Path, exc: OSError) -> None:
+    key = os.path.normcase(os.path.abspath(target))
+    with _warned_lock:
+        if key in _warned_targets:
+            return
+        _warned_targets.add(key)
+    logger.warning("Could not limit %s to its owner; other accounts may be able to read it (%s).",
+                   target, type(exc).__name__)
 
 
 def _write_all(fd: int, data: bytes) -> None:

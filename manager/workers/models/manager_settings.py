@@ -100,6 +100,19 @@ class ManagerSettings(models.Model):
         help_text="The total size of scenes a user may have uploaded, in GB; blank for no limit (UR-MG-6).",
     )
 
+    low_disk_areas = models.CharField(
+        max_length=100, blank=True, default='', db_default='', editable=False,
+        help_text="What lies on the disks that are nearly full, comma-separated; '' when none (#932).",
+    )
+    known_certificate = models.CharField(
+        max_length=64, blank=True, default='', db_default='', editable=False,
+        help_text="Fingerprint of the manager's certificate the farm trusts, '' before the first start (#932).",
+    )
+    alerted_certificate = models.CharField(
+        max_length=64, blank=True, default='', db_default='', editable=False,
+        help_text="Fingerprint the last certificate alert was about, '' when none (#932).",
+    )
+
     class Meta:
         verbose_name = "Manager settings"
         verbose_name_plural = "Manager settings"

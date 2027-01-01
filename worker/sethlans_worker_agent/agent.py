@@ -15,10 +15,11 @@ import sys
 
 from sethlans_worker_agent import runtime_state  # noqa: F401  # bind boot_id at agent-module import time (FR-RT-5)
 from sethlans_worker_agent.agent_logging import configure_logging
-from sethlans_worker_agent import agent_caddy, config, start_failure
+from sethlans_worker_agent import agent_caddy, config, config_store, start_failure
 from sethlans_worker_agent import stop_watch
 from sethlans_worker_agent.web_ui import port_check, start_server
 from shared import launcher_watch
+from shared.owner_only_restore import restore_owner_only
 from shared.stop_limits import ORPHAN_WORKER_LIMIT_SECONDS
 
 # Logger creation is import-safe; configure_logging runs inside main().
@@ -70,6 +71,9 @@ def _run_setup_phase():
     # Before anything of the page: a port another program holds is a start failure (#610).
     if not port_check.check_or_exit(_shutdown_event):
         return False
+
+    # Copied back from a backup, config.json has only its folder's rights: owner-only again.
+    restore_owner_only(config_store.user_config_path())
 
     # TLS setup — once, before the web server.
     from sethlans_worker_agent import tls_setup
