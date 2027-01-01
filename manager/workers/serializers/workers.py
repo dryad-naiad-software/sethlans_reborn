@@ -115,7 +115,8 @@ class WorkerSerializer(serializers.ModelSerializer):
     benchmark_display = serializers.SerializerMethodField()
     version_status = serializers.SerializerMethodField()
     running_jobs = serializers.SerializerMethodField(help_text=(
-        "What the machine renders now, by job id, whatever its cards report; [] when nothing runs. "
+        "What the machine renders now, in the order the jobs were claimed, whatever its cards report; [] when nothing "
+        "runs. "
         "Worker list only; null in every other answer."))
 
     class Meta:

@@ -59,41 +59,61 @@ function idleCard(worker: Worker, card: CardEntry, name: string): DeviceRow {
   return row(IDLE_TEXTS[worker.status] ?? '');
 }
 
-/** Where a job runs that no card reports: on the processor, unless a free card may have it since the last report. */
-function unreportedPlace(worker: Worker): [string, boolean | null] {
+/**
+ * Where a job runs that is on no card of the list: where its claim says, else on the processor, unless a free card may
+ * have it since the last report.
+ */
+function otherPlace(worker: Worker, job: WorkerRunningJob, free: CardEntry[]): [string, boolean | null] {
+  // A claimed card that is not in the list is gone from the machine.
+  if (job.card_keys) return job.card_keys.length ? ['Graphics card', true] : ['Processor', false];
   const method = worker.card_status?.method;
   if (method === 'gpu') return ['Graphics card', true];
   // Unreal renders on the ticked cards, whatever Blender uses.
   const onlyProcessor = method === 'cpu' && worker.unreal_capabilities?.enabled !== true;
-  const free = cardsOf(worker.card_status).some(card => card.ticked === true && card.state === 'ok' && !card.job_id);
-  return onlyProcessor || !free ? ['Processor', false] : ['Not reported yet', null];
+  return onlyProcessor || !free.some(card => !card.job_id) ? ['Processor', false] : ['Not reported yet', null];
 }
 
-/** The rows of the jobs no card reports. */
-function otherRows(worker: Worker, jobs: WorkerRunningJob[]): DeviceRow[] {
-  if (jobs.length) return jobs.map(job => busy(`job-${job.id}`, ...unreportedPlace(worker), job));
+/** The rows of the jobs that are on no card of the list. */
+function otherRows(worker: Worker, jobs: WorkerRunningJob[], free: CardEntry[]): DeviceRow[] {
+  if (jobs.length) return jobs.map(job => busy(`job-${job.id}`, ...otherPlace(worker, job, free), job));
   // With this method Blender uses no card, so without this row nothing would say where the machine renders.
   return worker.card_status?.method === 'cpu' ? [idle('processor', 'Processor', false, IDLE_TEXTS[worker.status] ?? '')] : [];
 }
 
+/** Whether a job is on a card: by its claim (#916), else by what the card reports, which may be behind. */
+function isOn(card: CardEntry, job: WorkerRunningJob): boolean {
+  return job.card_keys ? job.card_keys.includes(card.key) : job.id === card.job_id;
+}
+
+/** The job a card works on: the one claimed last, because an older one only sends its result (#916). */
+export function jobOn(card: CardEntry, jobs: readonly WorkerRunningJob[]): WorkerRunningJob | undefined {
+  return jobs.filter(job => isOn(card, job)).at(-1);
+}
+
+/** Without the jobs that only send their result from the processor, which takes one job at a time (#916). */
+function withoutSentFromProcessor(jobs: WorkerRunningJob[]): WorkerRunningJob[] {
+  const newest = jobs.filter(job => job.card_keys?.length === 0).at(-1);
+  return jobs.filter(job => job.card_keys?.length !== 0 || job === newest);
+}
+
 function cardRows(worker: Worker, cards: CardEntry[], jobs: WorkerRunningJob[]): DeviceRow[] {
   const rows = cards.map(card => {
-    const job = jobs.find(one => one.id === card.job_id);
+    const job = jobOn(card, jobs);
     const name = cardLabel(card, cards);
     return job ? busy(card.key, name, true, job) : idleCard(worker, card, name);
   });
-  const left = jobs.filter(job => !cards.some(card => card.job_id === job.id));
+  const left = jobs.filter(job => !cards.some(card => isOn(card, job)));
   const free = cards.filter((card, i) => !rows[i].job && card.ticked === true && card.state === 'ok');
   // The card says which job it holds at the next sign of life; until then there may be only one it can be.
-  if (left.length === 1 && free.length === 1 && worker.card_status?.method === 'gpu') {
+  if (left.length === 1 && !left[0].card_keys && free.length === 1 && worker.card_status?.method === 'gpu') {
     return rows.map(row => row.key === free[0].key ? busy(row.key, row.name, true, left[0]) : row);
   }
-  return [...rows, ...otherRows(worker, left)];
+  return [...rows, ...otherRows(worker, left, free)];
 }
 
 export function deviceRows(worker: Worker): DeviceRow[] {
   // An offline machine keeps its jobs until they are given back; nobody knows whether it still works on them.
-  const jobs = worker.status === 'OFFLINE' ? [] : worker.running_jobs ?? [];
+  const jobs = worker.status === 'OFFLINE' ? [] : withoutSentFromProcessor(worker.running_jobs ?? []);
   const cards = cardsOf(worker.card_status);
   if (cards.length) return cardRows(worker, cards, jobs);
   // A machine that sent no report of its cards may still have named one.

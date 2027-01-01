@@ -59,6 +59,40 @@ describe('The rows of a machine (#878)', () => {
       .toEqual([['One', 'nothing to do'], ['Two', 'nothing to do'], ['Graphics card', 'Harbour, frame 7']]);
   });
 
+  it('#916: two jobs on two equal cards are each on the card of their claim, before the cards report them', () => {
+    const cards = two({ name: 'RTX 5080' }, { name: 'RTX 5080' });
+    const running_jobs = [job(5, { card_keys: [B] }), job(6, { card_keys: [A], piece: 'Frame 8' })];
+    const expected = [['RTX 5080 (PCI 01:00.0)', 'Harbour, frame 8'], ['RTX 5080 (PCI 02:00.0)', 'Harbour, frame 7']];
+    expect(shown({ status: 'RENDERING', running_jobs, card_status: makeStatus({ cards }) })).toEqual(expected);
+    // A report that is behind: the first card still names the job that is now on the second one.
+    cards[0].job_id = 5;
+    expect(shown({ status: 'RENDERING', running_jobs, card_status: makeStatus({ cards }) })).toEqual(expected);
+  });
+
+  it('#916: the next job of a card takes its row while the last one is still sent, whatever the card reports', () => {
+    const rows = (first: string[] | null, second: string[] | null, reported: number): string[][] => shown({
+      // In the order of the claims: a picture that is tried again keeps its lower id.
+      status: 'RENDERING', running_jobs: [job(6, { card_keys: first }), job(5, { card_keys: second, piece: 'Frame 8' })],
+      card_status: makeStatus({ method: 'cpu_gpu', cards: two({ job_id: reported }) }),
+    });
+    const next = [['One', 'Harbour, frame 8'], ['Two', 'nothing to do']];
+    expect(rows([A], [A], 6)).toEqual(next);
+    expect(rows(null, [A], 6)).toEqual(next);
+    expect(rows([A], null, 5)).toEqual(next);
+    expect(rows([], [], 0)).toEqual([['One', 'nothing to do'], ['Two', 'nothing to do'], ['Processor', 'Harbour, frame 8']]);
+  });
+
+  it('#916: a job whose card is not known, or gone, keeps its own row; one on several cards is on each', () => {
+    const rows = (card_keys: string[] | null, method: 'gpu' | 'cpu_gpu' = 'gpu'): string[][] => shown({
+      status: 'RENDERING', running_jobs: [job(5, { card_keys })], card_status: makeStatus({ method, cards: two() }),
+    });
+    const free = [['One', 'nothing to do'], ['Two', 'nothing to do']];
+    expect(rows(null)).toEqual([...free, ['Graphics card', 'Harbour, frame 7']]);
+    expect(rows(['pci:0000:09:00.0'], 'cpu_gpu')).toEqual([...free, ['Graphics card', 'Harbour, frame 7']]);
+    expect(rows([], 'cpu_gpu')).toEqual([...free, ['Processor', 'Harbour, frame 7']]);
+    expect(rows([A, B])).toEqual([['One', 'Harbour, frame 7'], ['Two', 'Harbour, frame 7']]);
+  });
+
   it('#878: a new job that may be on a card or on the processor is on neither until the machine reports it', () => {
     const where = (method: 'cpu' | 'cpu_gpu', unreal: boolean, card: object = {}): string[] => shown({
       status: 'RENDERING', running_jobs: [job(5)], unreal_capabilities: { enabled: unreal },

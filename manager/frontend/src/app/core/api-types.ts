@@ -5841,7 +5841,7 @@ export interface components {
             /** @description Sethlans version the worker reported in its heartbeat, '' when unknown. Self-reported. */
             readonly software_version: string;
             readonly version_status: components["schemas"]["VersionStatusEnum"];
-            /** @description What the machine renders now, by job id, whatever its cards report; [] when nothing runs. Worker list only; null in every other answer. */
+            /** @description What the machine renders now, in the order the jobs were claimed, whatever its cards report; [] when nothing runs. Worker list only; null in every other answer. */
             readonly running_jobs: components["schemas"]["WorkerRunningJob"][] | null;
         };
         /** @description Body of ``accept/``: the verify code the admin saw next to the worker (WM-ADM-1, WM-ID-5). */
@@ -6200,6 +6200,8 @@ export interface components {
              * @description Address of the newest finished picture of the same render; null when it has none.
              */
             thumbnail: string | null;
+            /** @description The graphics cards the job was claimed for, by their keys in the machine's card_status; a card may be gone from there since. [] for the processor; null when it is not known (the worker did not say, or Eevee and Workbench, which do not follow the chosen card). */
+            card_keys: string[] | null;
         };
         /**
          * @description * `PENDING` - Waiting for approval

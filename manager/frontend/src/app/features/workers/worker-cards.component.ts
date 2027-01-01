@@ -8,7 +8,7 @@ import { Worker } from '../../core/services/worker.service';
 import { CardAlert, CardEntry, CardNotice, CardStatus } from '../../core/services/worker-cards.model';
 import { WorkerCardAlertsComponent } from './worker-card-alerts.component';
 import { WorkerCardChoiceStatusComponent } from './worker-card-choice-status.component';
-import { jobText } from './machine-devices.util';
+import { jobOn, jobText } from './machine-devices.util';
 import { WorkerCardPatch } from './worker-row.util';
 import {
   addressLabel, alertsOf, cardName, cardsOf, hasCardStatus, heldText, noticeText, screenLabels,
@@ -136,9 +136,11 @@ export class WorkerCardsComponent {
 
   /** FR-PC-MGR-4: what the card renders, in the words of the machine's own rows; empty when free. */
   held(card: CardEntry): string {
-    const held = heldText(card);
-    const job = this.worker.running_jobs?.find(one => one.id === card.job_id);
-    return held && job ? jobText(job) : held ?? '';
+    const jobs = this.worker.running_jobs ?? [];
+    const job = jobOn(card, jobs);
+    if (job) return jobText(job);
+    // A report that is behind: the job it names is somewhere else by now (#916).
+    return jobs.some(one => one.id === card.job_id) ? '' : heldText(card) ?? '';
   }
 
   noticeLine(notice: CardNotice): string { return noticeText(notice, this.cards); }
