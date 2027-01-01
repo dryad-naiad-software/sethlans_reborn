@@ -19,12 +19,14 @@ other keys kept). The worker's ``machine_id`` and name request are read
 or created first under the shared config lock (``shared.worker_identity``,
 WM-ID-1, WM-ENR-3) and given to ``auto_enroll``. It needs
 ``runtime_state.manager_id`` and the certificate fingerprint, which ``run_manager._prepare_runtime`` has set.
-A failure is exit 11. The token is never logged.
+A failure of trust is exit 11. The token is never logged.
 
 A worker that is trusted keeps its token. When only the manager's certificate
 changed (#932), :func:`repin` writes the fingerprint this process has loaded
-into its ``config.json``: same computer, same account, this manager's id and a
-token this manager knows. The worker reads it when it starts.
+into its ``config.json``: same computer, same account, this manager's id, a
+token this manager knows and a loopback address (or none). The worker reads it
+when it starts. A failure there is only a warning: the manager starts, and the
+next start tries again.
 """
 import logging
 from pathlib import Path
@@ -39,6 +41,7 @@ from shared.manager_exit_codes import EXIT_FIRST_START_FAILED
 logger = logging.getLogger(__name__)
 
 TRUSTED_MODE = "manager_worker"
+OWN_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
 def _not_trusted(exc: Exception) -> FirstStartError:
@@ -82,11 +85,29 @@ def repin(config_path: Path, manager_id: str, fingerprint: Optional[str]) -> boo
         manager = data.get("manager")  # read again under the lock: it may have been enrolled elsewhere meanwhile
         if not fingerprint or not isinstance(manager, dict) or str(manager.get("manager_id") or "") != manager_id:
             return False
+        if manager.get("host") and manager["host"] not in OWN_HOSTS:
+            return False  # it still points to another computer
         if manager.get("cert_fingerprint") == fingerprint:
             return False
         manager["cert_fingerprint"] = fingerprint
         worker_identity.write_atomic(config_path, data)
     return True
+
+
+def _keep_trusted(config_path: Path, manager_id: str, fingerprint: Optional[str]) -> bool:
+    """Give a trusted worker the manager's fingerprint when it changed; a failure never stops the start."""
+    try:
+        repinned = repin(config_path, manager_id, fingerprint)
+    except (OSError, ConfigLockTimeoutError) as exc:  # the worker keeps its old pin; the next start tries again
+        logger.warning("The local worker could not be given the manager's new certificate fingerprint; "
+                       "it cannot connect until a later start succeeds: %s", short_error(exc))
+        return False
+    if repinned:
+        logger.info("Gave the local worker the manager's new certificate fingerprint (%s); "
+                    "a worker that is already running takes it when it restarts", config_path)
+    else:
+        logger.info("The local worker is trusted already (%s)", config_path)
+    return repinned
 
 
 def ensure_local_worker_trust(mode: Optional[str]) -> bool:
@@ -100,18 +121,13 @@ def ensure_local_worker_trust(mode: Optional[str]) -> bool:
         config_path = filesystem_trust.get_worker_config_path()  # creates the folder; may fail
     except Exception as exc:  # noqa: BLE001 - any failure stops the start with exit 11
         raise _not_trusted(exc) from None
+    manager_id = str(runtime_state.manager_id)
     try:
-        reason = trust_reason(config_path, str(runtime_state.manager_id))
-        repinned = reason is None and repin(
-            config_path, str(runtime_state.manager_id), runtime_state.cert_fingerprint)
+        reason = trust_reason(config_path, manager_id)
     except (OSError, ConfigLockTimeoutError) as exc:  # an unreadable config.json or a busy lock stops the start
         raise _not_trusted(exc) from None
-    if repinned:
-        logger.info("Gave the local worker the manager's new certificate fingerprint (%s)", config_path)
-        return True
     if reason is None:
-        logger.info("The local worker is trusted already (%s)", config_path)
-        return False
+        return _keep_trusted(config_path, manager_id, runtime_state.cert_fingerprint)
     logger.info("Trusting the local worker again: %s", reason)
     try:
         machine_id = worker_identity.get_or_create_machine_id(config_path)
