@@ -14,8 +14,10 @@ pictures.
   parts of the picture, and a transfer curve of 3 x 65536.
 * **Parts** (strips or tiles): at most one for each row of the picture, or a tile of 64 x 64.  Together they may not
   cover the picture, or when they are packed read the file, again and again either.
-* **The entries that say where the parts are and how they are packed** must be there once, in a type Pillow reads:
-  it skips others, and the TIFF library, which unpacks the parts, could then go by another entry than Pillow.
+* **The entries that say where the parts are and how they are packed** must be clear: Pillow leaves out an entry it
+  cannot read, and sometimes those behind it, where the TIFF library, which unpacks the parts, goes on.  So each
+  is there once, as whole numbers, for strips or for tiles, and no entry up to the last of them names data that the
+  file does not hold.  One behind them may: some cameras and programs write a wrong length for their own notes.
 * **JPEG data** has scans in every part (see ``jpeg``).  Blender does not write it.
 """
 
@@ -31,15 +33,15 @@ MAX_PARTS = 100_000
 MAX_DIRECTORIES = 8  # the usual ones are the picture's own, EXIF, GPS and one more
 MAX_COVERS = 2  # how often the parts may cover the whole picture, or the whole file when they are packed
 
-_PARTS = {273, 324}  # places of the strips, of the tiles
-_LENGTHS = {279, 325}  # lengths of the strips, of the tiles
-_ONCE = {259, *_PARTS, *_LENGTHS}  # 259: how the parts are packed
+_STRIPS, _TILES = {273, 279}, {324, 325}  # of each the places and the lengths
+_PARTS, _LENGTHS = {273, 324}, {279, 325}
+_ONCE = {259, *_STRIPS, *_TILES}  # 259: how the parts are packed
 _DIRECTORIES = {34665, 34853, 40965}  # EXIF, GPS, interoperability
 _PLAIN_BYTES = {1, 2, 7}  # bytes, text, anything else
 # The types of number Pillow reads (it leaves out entries of any other type): the whole ones with their format, then
-# fractions and decimal numbers.
+# the bytes of each, with fractions and decimal numbers.
 _WHOLE = {3: 'H', 4: 'L', 6: 'b', 8: 'h', 9: 'l', 13: 'L', 16: 'Q'}
-_NUMBERS = {*_WHOLE, 5, 10, 11, 12}
+_NUMBERS = {3: 2, 4: 4, 6: 1, 8: 2, 9: 4, 13: 4, 16: 8, 5: 8, 10: 8, 11: 4, 12: 8}
 
 TOO_MUCH = "the TIFF has far too much beside its picture"
 UNCLEAR = "the TIFF does not say clearly where its picture is"
@@ -57,6 +59,7 @@ class _Reader:
         self.count = struct.Struct(self.order + ('Q' if self.big else 'H'))
         self.entry = struct.Struct(self.order + ('HHQ8s' if self.big else 'HHL4s'))
         self.waiting = [*struct.unpack_from(self.order + ('8xQ' if self.big else '4xL'), head)]
+        self.size = file.seek(0, os.SEEK_END)
         self.numbers = self.bytes = 0
 
     def refusal(self):
@@ -81,18 +84,31 @@ class _Reader:
         data = self.file.read(entries * self.entry.size)
         whole = len(data) // self.entry.size * self.entry.size
         rows = list(self.entry.iter_unpack(data[:whole]))
-        once = [tag for tag, *_ in rows if tag in _ONCE]
-        if len(once) > len(set(once)):
+        if not self._clear(rows):
             return UNCLEAR
         return next(filter(None, (self._entry(*row) for row in rows)), None)
+
+    def _clear(self, rows):
+        """Whether Pillow and the TIFF library find the same entries about the parts of the picture."""
+        once = [row[0] for row in rows if row[0] in _ONCE]
+        if len(once) > len(set(once)) or _STRIPS & set(once) and _TILES & set(once):
+            return False
+        total, broken = 0, False
+        for tag, kind, count, value in rows:
+            size = count * (1 if kind in _PLAIN_BYTES else _NUMBERS.get(kind, 0))
+            if size > len(value):
+                total += size  # Pillow stops when all lists together are longer than the file
+                place, = struct.unpack(self.order + ('Q' if self.big else 'L'), value)
+                broken = broken or max(total, place + size) > self.size
+            if tag in _ONCE and (broken or not count or kind not in _WHOLE):
+                return False
+        return True
 
     def _entry(self, tag, kind, count, value):
         if kind in _PLAIN_BYTES:
             self.bytes += count
         elif kind in _NUMBERS:
             self.numbers += count
-        elif tag in _ONCE:
-            return UNCLEAR
         if tag in _PARTS and count > MAX_PARTS:
             return "the TIFF is cut into far too many pieces"
         if self.numbers > MAX_NUMBERS or self.bytes > METADATA_BYTES:
@@ -127,8 +143,9 @@ def _numbers(image, tags):
 
 def _packed_refusal(image):
     """The TIFF library unpacks each part from its own place in the file."""
-    lengths, parts = _numbers(image, _LENGTHS), len(_numbers(image, _PARTS))
-    if not all(isinstance(length, int) and length >= 0 for length in lengths) or len(lengths) < parts > 1:
+    places, lengths = _numbers(image, _PARTS), _numbers(image, _LENGTHS)
+    whole = all(isinstance(number, int) and number >= 0 for number in places + lengths)
+    if not places or not whole or len(lengths) < len(places) > 1:
         return UNCLEAR
     if sum(lengths) > MAX_COVERS * image.fp.seek(0, os.SEEK_END):
         return "the parts of the TIFF read its file again and again"
