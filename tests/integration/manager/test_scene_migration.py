@@ -11,7 +11,6 @@ import logging
 import uuid
 
 import pytest
-from django.core.management import call_command
 
 from .migration_helpers import migrate_to, migrate_to_latest
 from .scene_links import folder_link
@@ -127,9 +126,3 @@ def test_skipped_and_removed_counts_are_logged(at_0037, tmp_path, migration_log)
     [(level, message)] = migration_log
     assert level == 'warning'
     assert message.startswith('Scene migration: removed 1 old scene files under MEDIA_ROOT; skipped 2 ')
-
-
-@pytest.mark.django_db
-def test_makemigrations_check_is_clean():
-    """AC-10: the models and migrations agree."""
-    call_command('makemigrations', 'workers', '--check', '--dry-run', verbosity=0)

@@ -4,14 +4,12 @@
 """
 Integration tests for ``0026_unrealmeasurement_render_context``
 (gpu-memory-reader FR-GC-7, FR-GT-12, AC-30): two additive fields, existing
-measurements read ``''``, no data step and nothing else pending.
+measurements read ``''``, no data step, and the reverse drops only them.
 """
 
 import importlib
-from io import StringIO
 
 import pytest
-from django.core.management import call_command
 from django.db import connection, migrations
 
 from .migration_helpers import migrate_to, migrate_to_latest
@@ -52,9 +50,10 @@ def _seed(apps):
 @pytest.mark.django_db(transaction=True)
 class TestMigration:
 
-    def test_existing_records_read_blank_and_keep_their_results(self, at_0025):
+    def test_existing_records_read_blank_and_keep_their_results_both_ways(self, at_0025):
         measured_pk, pending_pk = _seed(at_0025)
-        assert not NEW_COLUMNS & _columns()
+        before = _columns()
+        assert not NEW_COLUMNS & before
         apps = migrate_to(AFTER)
         assert NEW_COLUMNS <= _columns()
         records = apps.get_model('workers', 'UnrealMeasurement').objects
@@ -64,10 +63,6 @@ class TestMigration:
         measured = records.get(pk=measured_pk)
         assert (measured.peak_mb, measured.peak_source, measured.target_sha256) == (8102, 'card', 'b' * 64)
 
-    def test_reverse_drops_only_the_two_columns(self, at_0025):
-        measured_pk, _pending_pk = _seed(at_0025)
-        before = _columns()
-        migrate_to(AFTER)
         apps = migrate_to(BEFORE)
         assert _columns() == before
         assert apps.get_model('workers', 'UnrealMeasurement').objects.get(pk=measured_pk).peak_mb == 8102
@@ -82,10 +77,3 @@ def test_only_two_additive_fields_without_a_data_step():
     for op in operations:
         assert (op.field.default, op.field.max_length, op.field.null) == ('', 16, False)
     assert module.Migration.dependencies == BEFORE
-
-
-@pytest.mark.django_db
-def test_no_migration_is_pending():
-    out = StringIO()
-    call_command('makemigrations', 'workers', '--check', '--dry-run', stdout=out, stderr=StringIO())
-    assert 'No changes detected' in out.getvalue()

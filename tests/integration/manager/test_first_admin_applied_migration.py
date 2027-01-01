@@ -42,22 +42,18 @@ def at_0034(transactional_db):
 @pytest.mark.django_db(transaction=True)
 class TestFirstAdminAppliedMigration:
 
-    def test_forward_adds_the_field_and_the_row_reads_empty(self, at_0034):
-        """FR-FS-1: after 0035 the existing row reads first_admin_applied '' and keeps its identity and key."""
-        assert COLUMN not in _columns()
+    def test_the_row_reads_empty_and_reverse_drops_only_the_field(self, at_0034):
+        """FR-FS-1: the existing row reads first_admin_applied '' and keeps its identity and key; 0035 reverses:
+        the column goes and the row keeps its other values."""
+        before_columns, before_row = _columns(), _row(at_0034)
+        assert COLUMN not in before_columns
 
-        row = _row(migrate_to(AFTER))
-
+        apps = migrate_to(AFTER)
+        row = _row(apps)
         assert row[COLUMN] == ''
         assert {name: row[name] for name in ROW} == ROW
 
-    def test_reverse_drops_only_the_field(self, at_0034):
-        """FR-FS-1: 0035 reverses; the column goes and the row keeps its other values."""
-        before_columns, before_row = _columns(), _row(at_0034)
-        apps = migrate_to(AFTER)
         apps.get_model('workers', 'ManagerSettings').objects.filter(pk=1).update(**{COLUMN: 'ab' * 32})
-
         after_row = _row(migrate_to(BEFORE))
-
         assert _columns() == before_columns
         assert after_row == before_row
