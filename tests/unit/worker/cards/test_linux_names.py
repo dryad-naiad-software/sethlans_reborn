@@ -8,7 +8,7 @@ import posixpath
 import pytest
 
 from sethlans_worker_agent.cards import inventory, linux_names, os_probe_linux
-from sethlans_worker_agent.cards.linux_names import AMD, NVIDIA, driver_name
+from sethlans_worker_agent.cards.linux_names import AMD, NVIDIA, driver_name, listed_name
 from sethlans_worker_agent.cards.os_probe import OsCard
 
 INFORMATION = '/proc/driver/nvidia/gpus/0000:01:00.0/information'
@@ -108,6 +108,59 @@ def test_the_probe_takes_the_name_of_the_card_then_of_the_driver(files, monkeypa
     monkeypatch.setattr(os_probe_linux.os.path, 'realpath', lambda path: path)
     card = os_probe_linux._card('/sys/devices/0000:03:00.0', '/sys/devices/', '/')
     assert (card.name, card.stand_in_name) == (name, stand_in)
+
+
+PCI_LIST = '/usr/share/misc/pci.ids'
+PCI = ('# Version: 2026.01.01\n\n'
+       '0e11  Compaq Computer Corporation\n\t13c0  Another thing with this number\n'
+       '1002  Advanced Micro Devices, Inc. [AMD/ATI]\n'
+       '\t13c0  Granite Ridge [Radeon Graphics]\n'
+       '\t164e  Raphael\n'
+       '\t744c  Navi 31 [Radeon RX 7900 XT/7900 XTX]\n\t\t1da2 e471  A board\n'
+       '# a comment in the block\n'
+       '10de  NVIDIA Corporation\n\t2c02  GB203 [GeForce RTX 5080]\n\t7777  Only below NVIDIA\n'
+       '8086  Intel Corporation\n\t13c0  Not this either\n\t56a0  DG2 [Arc A770]\n'
+       'C 03  Display controller\n\t00  VGA compatible controller\n')
+
+
+@pytest.mark.parametrize('maker, vendor, device, name', [
+    ('AMD', AMD, 0x13C0, 'AMD Radeon Graphics (Granite Ridge)'),
+    ('AMD', AMD, 0x164E, 'AMD Raphael'),
+    ('AMD', AMD, 0x7777, ''),
+    ('NVIDIA', NVIDIA, 0x2C02, 'NVIDIA GeForce RTX 5080 (GB203)'),
+    ('Intel', 0x8086, 0x56A0, 'Intel Arc A770 (DG2)'),
+], ids=['built-in', 'no-brackets', 'only-below-another-vendor', 'nvidia', 'intel'])
+def test_the_pci_list_by_vendor_and_device(files, maker, vendor, device, name):
+    """#904: only the vendor's own block counts, and the file is read once."""
+    files[PCI_LIST] = PCI
+    assert [listed_name(maker, vendor, device) for _ in range(2)] == [name] * 2
+    assert files.opened.count(PCI_LIST) == 1
+
+
+@pytest.mark.parametrize('text', [None, '', '\x00\n\t\n1002\n\t13c0\n', '#' * linux_names.PCI_CAP + '\n' + PCI],
+                         ids=['missing', 'empty', 'odd', 'too-large'])
+def test_an_unusable_pci_list_leaves_it_to_the_other_place(files, text):
+    """#904: no name and no error."""
+    if text is not None:
+        files[PCI_LIST] = text
+    assert listed_name('AMD', AMD, 0x13C0) == ''
+    files['/usr/share/hwdata/pci.ids'] = PCI
+    assert listed_name('AMD', AMD, 0x13C0) == 'AMD Radeon Graphics (Granite Ridge)'
+
+
+@pytest.mark.parametrize('device, revision, name, stand_in, asked', [
+    (0x13C0, 0xE5, 'AMD Radeon Graphics (Granite Ridge)', True, True),
+    (0x744C, 0xCC, 'AMD Radeon RX 7900 XT', False, False),
+    (0x9999, 0x01, 'AMD GPU 1002:9999', True, True),
+], ids=['built-in', 'driver-knows', 'nobody-knows'])
+def test_the_probe_asks_the_pci_list_last(files, monkeypatch, device, revision, name, stand_in, asked):
+    """#904: and the name stays a stand-in, so Blender's is taken where it has one."""
+    files.update({AMD_IDS: IDS, PCI_LIST: PCI})
+    sysfs = {'class': '0x030000', 'vendor': '0x1002', 'device': hex(device), 'revision': hex(revision)}
+    monkeypatch.setattr(os_probe_linux, 'read_text', lambda path: sysfs.get(posixpath.basename(path.replace('\\', '/'))))
+    monkeypatch.setattr(os_probe_linux.os.path, 'realpath', lambda path: path)
+    card = os_probe_linux._card('/sys/devices/0000:0f:00.0', '/sys/devices/', '/')
+    assert (card.name, card.stand_in_name, PCI_LIST in files.opened) == (name, stand_in, asked)
 
 
 @pytest.mark.parametrize('stand_in, blenders, shown', [

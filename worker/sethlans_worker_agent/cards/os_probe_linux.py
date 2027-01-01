@@ -12,8 +12,8 @@ must resolve under ``/sys/devices/`` to a directory named by a PCI address;
 one card per address; ``revision`` gives the PCI revision id (the driver's
 name of an AMD card needs it).
 The name is ``product_name`` when present and not empty, else the driver's
-(``linux_names``), else ``"<vendor> GPU <vendor_id>:<device_id>"``, which is
-marked as a stand-in. Linux cards have no adapter index.
+(``linux_names``). Without one it is a stand-in, marked as such: the entry of
+the system's PCI list, else ``"<vendor> GPU <vendor_id>:<device_id>"``. Linux cards have no adapter index.
 
 ``probe(sys_root)`` takes the sysfs root so tests can point it at a fake tree.
 """
@@ -61,6 +61,12 @@ def _real_name(device_dir: str, vendor_id: int, device_id: int, revision_id: Opt
     return linux_names.driver_name(os.path.basename(device_dir), vendor_id, device_id, revision_id, board, root)
 
 
+def _stand_in(vendor_id: int, device_id: int, root: str) -> str:
+    maker = VENDOR_NAMES.get(vendor_id)
+    listed = linux_names.listed_name(maker, vendor_id, device_id, root) if maker else ''
+    return listed or f'{maker or "PCI"} GPU {vendor_id:04x}:{device_id:04x}'
+
+
 def _card(entry_path: str, devices_root: str, root: str) -> Optional[OsCard]:
     device_dir = os.path.realpath(entry_path)
     if not device_dir.startswith(devices_root):
@@ -79,9 +85,8 @@ def _card(entry_path: str, devices_root: str, root: str) -> Optional[OsCard]:
     revision_id = _read_hex(os.path.join(device_dir, 'revision'))
     revision_id = revision_id if revision_id is not None and revision_id <= 0xFF else None
     name = _real_name(device_dir, vendor_id, device_id, revision_id, root)
-    stand_in = f'{VENDOR_NAMES.get(vendor_id, "PCI")} GPU {vendor_id:04x}:{device_id:04x}'
-    return OsCard(key=key, name=name or stand_in, vendor_id=vendor_id, device_id=device_id, by_vulkan=True,
-                  revision_id=revision_id, stand_in_name=not name)
+    return OsCard(key=key, name=name or _stand_in(vendor_id, device_id, root), vendor_id=vendor_id,
+                  device_id=device_id, by_vulkan=True, revision_id=revision_id, stand_in_name=not name)
 
 
 def probe(sys_root: str = '/sys') -> Optional[Tuple[OsCard, ...]]:
