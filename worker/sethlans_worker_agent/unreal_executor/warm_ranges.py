@@ -13,10 +13,15 @@ of its own. With more shots, or when the prep found no camera cut, it visits the
 counts for those frames only. Shots beyond ``MAX_VISITS`` are left out, and the mark then ends before the first of
 them.
 
-``steps`` is for a memory test or a one-frame job: the job's own frames, every shot start and a stride over the whole
-sequence. The stride widens until all of it is ``MAX_STEPS`` visits at most, so that a long sequence ends inside the
+``steps`` is for a memory test or a one-frame job: the job's own frames and every shot start of the whole sequence,
+and in a shot of more than ``LONG_SHOT_FRAMES`` one more visit each time that many frames have passed (#912). Only
+when the prep found no camera cut behind the first frame is it a stride over the sequence: nobody knows then where
+shots begin. Both are thinned until all of it is ``MAX_STEPS`` visits at most, so that a long sequence ends inside the
 warm-up's time limit. When not even the shot starts fit, some are chosen evenly over the sequence, and the warm-up
 counts only for the shots it visited. A second memory test can need less (``warmup_second_test``).
+
+A mark means that every shot start of its frames was visited (without a known cut: the stride), never every frame.
+What exists only in the middle of a shot is prepared by the render that first shows it.
 """
 from typing import List, NamedTuple, Optional, Sequence, Tuple
 
@@ -29,6 +34,7 @@ WHOLE_VISITS = 64          # plan, the whole sequence: about 5 minutes
 MAX_VISITS = 256           # plan, the job's own frames: about 18 minutes; sethlans_warm_up.py visits no more
 MAX_STEPS = 512            # steps: about 35 minutes, which leaves 25 for the start and all that; the
 #                            script leaves out calls for all shaders when the time gets short
+LONG_SHOT_FRAMES = 240     # steps: 10 s at 24 frames a second; the longest shots of the projects known are 147 and 212
 WHOLE: Frames = (-2 ** 31, 2 ** 31 - 1)  # every frame a sequence can have (Unreal's frame numbers are 32 bit)
 MERGE_SECONDS = 24 * 3600  # neighbours this close in age become one range, with the older time
 MAX_RANGES = 512           # per sequence; the oldest go first and warm up again
@@ -39,6 +45,7 @@ class Plan(NamedTuple):
     frames: Optional[List[int]] = None  # the only frames to visit; None: the job's own, the cuts and the stride
     step: int = 1                       # the stride and the cuts for that
     cuts: Tuple[int, ...] = ()
+    said: str = ''                      # how many visits and by which rule, for the summary
 
 
 def rendered(piece) -> Frames:
@@ -84,17 +91,34 @@ def _visited_shots(starts: Sequence[int], visits: set, end: int) -> Tuple[Frames
     return tuple(found)
 
 
+def _inside_long_shots(starts: Sequence[int], end: int) -> List[int]:
+    return [frame for start, following in zip(starts, [*starts[1:], end])
+            for frame in range(start + LONG_SHOT_FRAMES, following, LONG_SHOT_FRAMES)]
+
+
+def _at_the_cuts(kept: set, starts: Sequence[int], playback: Frames) -> Plan:
+    """The shot starts and what lies inside long shots, which is thinned to fit beside them (#912)."""
+    first, end = playback
+    inside, room = [frame for frame in _inside_long_shots(starts, end) if frame not in kept], MAX_STEPS - len(kept)
+    inside = _evenly(inside, room) if room > 1 else inside[:room]
+    return Plan((WHOLE,), step=end - first, cuts=tuple(sorted({*starts, *inside})), said=f'{len(kept) + len(inside)} (cuts)')
+
+
 def steps(own: Sequence[int], cut_starts: Sequence[int], playback: Frames, step: int) -> Plan:
     (first, end), starts = playback, _starts(playback, cut_starts)
     kept = set(own) | set(starts)
     if len(kept) > MAX_STEPS:  # a stride as long as the sequence visits its first frame only
         chosen = _evenly([start for start in starts if start not in own], MAX_STEPS - len(own) - 1)
-        shots = _visited_shots(starts, {first, *own, *chosen}, end)
-        return Plan(shots, step=max(1, end - first), cuts=tuple(chosen))
+        visits = {first, *own, *chosen}
+        return Plan(_visited_shots(starts, visits, end), step=max(1, end - first), cuts=tuple(chosen),
+                    said=f'{len(visits)} (cuts)')
+    if len(starts) > 1:
+        return _at_the_cuts(kept, starts, playback)
     if len(kept | set(range(first, end, step))) > MAX_STEPS:
         room = MAX_STEPS - len(kept)
         step = -(-(end - first) // room) if room else end - first
-    return Plan((WHOLE,), step=step, cuts=tuple(cut_starts))
+    return Plan((WHOLE,), step=step, cuts=tuple(cut_starts),
+                said=f'{len(kept | set(range(first, end, step)))} (every {step} frames)')
 
 
 def _is_number(value, kinds) -> bool:

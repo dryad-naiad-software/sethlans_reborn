@@ -52,9 +52,9 @@ def test_a_long_sequence_stays_within_the_time_limit(length, cuts, own):
     assert len(visits) <= warm_ranges.MAX_STEPS and 0 in visits and set(own) <= set(visits)
     everything = {*cuts, *own, 0}
     assert (plan.counts_for == (warm_ranges.WHOLE,)) == (everything <= set(visits)) == (len(everything) <= 512)
-    today = _visit_list({'frames': own, 'camera_cut_starts': list(cuts), 'step_frames': 24})(0, length)
-    if len(today) <= warm_ranges.MAX_STEPS:
-        assert visits == today
+    stepped = _visit_list({'frames': own, 'step_frames': 24})(0, length)
+    if not cuts and len(stepped) <= warm_ranges.MAX_STEPS:
+        assert visits == stepped
 
 
 def test_other_jobs_keep_the_stride_and_every_cut():

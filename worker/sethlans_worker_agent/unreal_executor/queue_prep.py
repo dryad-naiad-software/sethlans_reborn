@@ -264,7 +264,7 @@ def warmup_params(params, prep: PrepResult, result_path: str, step_frames: int, 
                   max_fps: Optional[int] = None, cuts: Optional[Sequence[int]] = None, *, time_limit_s: int) -> Dict[str, Any]:
     """``frames``: a piece's visits, then the only ones (``only_frames``, FR-SW-6, no stride, no other cut);
     default the pilot's frames or the job's one frame, visited with the stride and ``cuts`` (default every cut
-    start; ``warm_ranges.steps`` gives fewer for a sequence with very many, #806).
+    start; ``warm_ranges.steps`` gives more inside long shots, #912, and fewer for very many shots, #806).
     ``max_fps``: the frame rate limit (``warmup_frame_limit``), named only on a system that has one.
     ``time_limit_s``: when the worker ends the warm-up; the script leaves out work that would not fit (#820)."""
     only = frames is not None

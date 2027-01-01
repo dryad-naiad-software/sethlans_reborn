@@ -185,6 +185,7 @@ class UeFlow:
     def warm_up(self, prep, attempt: int):
         params, job, cfg = self.params, self.job, self.config
         plan = warmup_second_test.plan(self, prep, self._warm_plan(prep), attempt)
+        self.summary.set('warmup_visits', plan.said or str(len(plan.frames or ())))
         data = queue_prep.warmup_params(params, prep, job.warmup_result, plan.step, cfg.step_seconds, cfg.hold_seconds,
                                         frames=plan.frames, max_fps=warmup_frame_limit.limit(), cuts=plan.cuts,
                                         time_limit_s=cfg.warmup_limit_s)
