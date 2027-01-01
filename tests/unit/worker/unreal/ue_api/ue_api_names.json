@@ -1295,7 +1295,7 @@
      "stubs"
     ]
    },
-   "override_composite_onto_final_image": {
+   "override_b_composite_onto_final_image": {
     "source": "property on MovieGraphWidgetRendererBaseNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphWidgetRendererBaseNode.h:29",
     "unreal": "",
     "used_by": [

@@ -13,7 +13,7 @@ from tests.unit.worker.unreal._executor_fakes import params
 from tests.unit.worker.unreal.ue_scripts._discovery import run_list
 from tests.unit.worker.unreal.ue_scripts.test_range_prep import CUTS, run as run_prep
 
-OFF = {'override_composite_onto_final_image': True, 'composite_onto_final_image': False}
+OFF = {'override_b_composite_onto_final_image': True, 'composite_onto_final_image': False}
 UI, BURN_IN = ue.MovieGraphUIRendererNode, ue.MovieGraphBurnInNode
 
 
@@ -59,13 +59,32 @@ def test_what_may_write_another_picture_stays_refused(tmp_path, monkeypatch, gra
     assert result['error'] == f'Preset renders {layers} layers; phase 1 supports one.'
 
 
-def test_a_missing_property_is_named(tmp_path, monkeypatch):
-    """#759: an Unreal without the property fails the prep with its name; the node is not guessed to be drawn."""
+@pytest.fixture(params=['override_b_composite_onto_final_image', 'composite_onto_final_image', 'class'])
+def nameless(request, monkeypatch):
+    """A preset with a UI Renderer, in an Unreal that lacks one of the names the count reads."""
     node = UI()
-    del node.props['override_composite_onto_final_image']
-    result, error, _world = run_prep(tmp_path, monkeypatch, preset(node), params(frame=50))
-    assert error is not None and 'queue_asset' not in result
-    assert 'composite_onto_final_image' in result['error'] and 'MovieGraphUIRendererNode' in result['error']
+    if request.param == 'class':
+        monkeypatch.delattr(ue, 'MovieGraphWidgetRendererBaseNode', raising=False)
+        monkeypatch.setattr(ue, 'PASS_CLASSES', tuple(
+            c for c in ue.PASS_CLASSES if c.__name__ != 'MovieGraphWidgetRendererBaseNode'))
+        return preset(node), 'MovieGraphWidgetRendererBaseNode'
+    del node.props[request.param]
+    return preset(node), request.param
+
+
+def test_a_missing_name_is_the_usual_refusal_and_is_logged(tmp_path, monkeypatch, nameless):
+    """#759: the project is refused as one with two layers, no fault of the machine, and the log has the name."""
+    graph, name = nameless
+    result, error, world = run_prep(tmp_path, monkeypatch, graph, params(frame=50))
+    assert error is not None and result['kind'] == 'project' and 'queue_asset' not in result
+    assert result['error'] == 'Preset renders 2 layers; phase 1 supports one.'
+    assert any(name in line for line in world['logs'])
+
+
+def test_a_missing_name_does_not_break_discovery(tmp_path, monkeypatch, nameless):
+    """#759: the shot list still comes, and says that the layers do not fit."""
+    result, error, _world = run_list(tmp_path, monkeypatch, nameless[0], ue.Sequence(0, 1000, [CUTS]))
+    assert error is None and result['preset_facts']['layers_ok'] is False, result
 
 
 def test_discovery_reports_one_layer(tmp_path, monkeypatch):

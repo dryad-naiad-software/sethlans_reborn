@@ -117,15 +117,13 @@ def _writes_own_picture(node):
     """Whether a UI Renderer or Burn In node may write a picture of its own ("Composite Onto Final Image" off).
 
     Unreal uses the value only with its override switched on, else the class default, which is on
-    (``MovieGraphWidgetRendererBaseNode.h:29-33``). A value that comes in through a pin is not known here."""
+    (``MovieGraphWidgetRendererBaseNode.h:28-33``). A value that comes in through a pin is not known here. The override's
+    name keeps its second "b": Unreal takes only the leading one off ``bOverride_bComposite...``."""
     if _exposes(node, "composite_onto_final_image"):
         return True
-    try:
-        return bool(node.get_editor_property("override_composite_onto_final_image")
-                    and not node.get_editor_property("composite_onto_final_image"))
-    except Exception as exc:
-        raise CopiesError("Unreal has no property composite_onto_final_image (or its override) on "
-                          f"{type(node).__name__}; Sethlans needs UE 5.8.4's property names.") from exc
+    used = node.get_editor_property("override_b_composite_onto_final_image")
+    value = node.get_editor_property("composite_onto_final_image")  # read in any case: a missing name must show
+    return bool(used and not value)
 
 
 def _pictures(passes, shared):
@@ -135,15 +133,19 @@ def _pictures(passes, shared):
     file for it, unless the node says otherwise (``MovieGraphImageSequenceOutputNode.cpp:272-279, 395-407``). It merges
     the nodes on Globals into the output, so a value there counts too (``MovieGraphConfig.cpp:2337-2365``). Counted as
     pictures all the same: without another renderer in the chain to draw onto; and nodes of both kinds together, because
-    each takes the value of whichever comes first (``MovieGraphWidgetRendererBaseNode.cpp:128-138``)."""
+    each takes the value of whichever comes first (``MovieGraphWidgetRendererBaseNode.cpp:128-138``); and where this Unreal
+    lacks one of the names read here, which the log then says."""
     if len(passes) < 2:  # one renderer is one picture, whatever it is
         return passes
-    widget = unreal.MovieGraphWidgetRendererBaseNode
-    others = [n for n in passes if not isinstance(n, widget)]
-    drawn = [n for n in passes + shared if isinstance(n, widget)]
-    if not others or len({type(n) for n in drawn}) > 1 or any(_writes_own_picture(n) for n in drawn):
+    try:
+        widget = unreal.MovieGraphWidgetRendererBaseNode
+        others = [n for n in passes if not isinstance(n, widget)]
+        drawn = [n for n in passes + shared if isinstance(n, widget)]
+        apart = len({type(n) for n in drawn}) > 1 or any(_writes_own_picture(n) for n in drawn)
+    except Exception as exc:  # the preset is refused as one with several layers; the shot list still comes
+        unreal.log(f"[SethlansPrep] every renderer counts as a picture, UI nodes could not be read: {exc}")
         return passes
-    return others
+    return passes if apart or not others else others
 
 
 def graph_layers(graph):
@@ -155,7 +157,9 @@ def graph_layers(graph):
     open end, so the earlier chain is cut there. (b) Unreal merges the nodes on Globals into every other output
     (``MovieGraphConfig.cpp:2298``); a layer or renderer there is counted for Globals only. The job then fails after the
     render: Unreal adds the layer, output or renderer name to the files, and the farm accepts exact names only (a single
-    frame that one output alone writes is accepted, and right)."""
+    frame that one output alone writes is accepted, and right).
+    Where Unreal renders less (#759): a layer whose only renderer is a UI Renderer or Burn In node, also when another node
+    removes the real renderer beside it, is accepted and writes no picture; the job fails after the render."""
     layers = 0
     chains = [[n for n in chain if not n.is_disabled()] for chain in output_chains(graph)]
     shared = [n for name, chain in zip(graph.get_branch_names(), chains) if str(name) == "Globals" for n in chain]

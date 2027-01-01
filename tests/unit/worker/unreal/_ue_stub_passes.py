@@ -25,7 +25,7 @@ class MovieGraphPathTracerRenderPassNode(MovieGraphImagePassBaseNode):
 
 class MovieGraphWidgetRendererBaseNode(_Strict, MovieGraphRenderPassNode):
     """``MovieGraphWidgetRendererBaseNode.h:28-33``: what it draws goes into the other renderers' pictures by default."""
-    DEFAULTS = {'override_composite_onto_final_image': False, 'composite_onto_final_image': True}
+    DEFAULTS = {'override_b_composite_onto_final_image': False, 'composite_onto_final_image': True}
 
 
 class MovieGraphUIRendererNode(MovieGraphWidgetRendererBaseNode):
