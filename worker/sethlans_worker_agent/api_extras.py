@@ -11,7 +11,8 @@ reuses its base URL, auth headers, pinned session and retry helper by import.
 * ``get_job_assignment(job_id)`` -> ``(status, assigned_worker_id)`` or None
   (the cancel watcher; any failure is None and ignored by the caller).
 * ``release_job(job_id, reason)``: ``POST jobs/{id}/release/``, **one attempt,
-  5 s timeout, no retry** (FR-UE-17); True on 200. Never raises.
+  5 s timeout, no retry** (FR-UE-17); True on 200, ``keep_sending.TryAgain``
+  (false) while the manager is away, else False. Never raises.
 * ``upload_output_handle(job_id, handle, filename)``: uploads from the handle
   ``fs_safe.open_output_file`` returned (FR-UE-16): the checked bytes are read
   once and every retry sends them, so the bytes uploaded are the bytes
@@ -79,7 +80,7 @@ def get_job_assignment(job_id: int) -> Optional[Tuple[str, Optional[int]]]:
         return None
 
 
-def release_job(job_id: int, reason: str) -> bool:
+def release_job(job_id: int, reason: str):
     """FR-RT-11 ``release/``: one attempt, 5 s, no retry. Never raises."""
     try:
         response = get_session().request('post', _url(f"jobs/{int(job_id)}/release/"), json={'reason': reason},
@@ -87,12 +88,15 @@ def release_job(job_id: int, reason: str) -> bool:
                                          timeout=RELEASE_TIMEOUT_SECONDS)
     except requests.exceptions.RequestException as exc:
         logger.warning("Could not release job %s (%s): %s", job_id, reason, exc)
-        return False
+        return keep_sending.after_error(exc, final=False)
     if response.status_code == 200:
         logger.info("Released job %s to the manager (%s).", job_id, reason)
         return True
+    if response.status_code == 409:  # not ours any more, or only the answer to an earlier call was lost
+        logger.info("Job %s is already gone from this worker; nothing to release.", job_id)
+        return False
     logger.warning("The manager refused to release job %s (%s): HTTP %s", job_id, reason, response.status_code)
-    return False
+    return keep_sending.after_answer(response, final=False)
 
 
 def upload_output_handle(job_id: int, handle, filename: str) -> bool:

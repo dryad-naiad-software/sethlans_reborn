@@ -66,12 +66,12 @@ class TestApiExtras:
 
     def test_release_is_one_attempt_with_a_5_s_timeout(self, session):
         s = session(Response(503))
-        assert api_extras.release_job(7, 'shutdown') is False
+        assert api_extras.release_job(7, 'shutdown').reason == 'HTTP 503'
         (method, url, kwargs), = s.calls
         expected = ('post', 'https://m/api/jobs/7/release/', {'reason': 'shutdown'}, 5)
         assert (method, url, kwargs['json'], kwargs['timeout']) == expected
         session(requests.exceptions.ConnectionError('down'))
-        assert api_extras.release_job(7, 'local_conflict') is False
+        assert api_extras.release_job(7, 'local_conflict').reason == 'ConnectionError'
         session(Response(200))
         assert api_extras.release_job(7, 'share_unavailable') is True
 
