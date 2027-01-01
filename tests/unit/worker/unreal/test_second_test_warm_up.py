@@ -47,7 +47,7 @@ def _visits(flow):
 
 
 SHORT = (True, [0, 99], [], 1)
-FULL = (False, [0, 99], [0, 99], 24)
+FULL = (False, [0, 99], [0, *range(99, 1928, 240)], 1928)  # the second shot is a long one (#912)
 
 
 def _said(flow):
@@ -105,7 +105,7 @@ def test_every_other_job_is_unchanged(tmp_path, kind, forced):
     _mark(flow)
     flow.warm_up(flow.prep(), 1)
     only, _frames, cuts, step = _visits(flow)
-    assert (only, cuts, step) == (False, [0, 99], 24) and _said(flow) == ('ran', '')
+    assert (only, cuts, step) == (FULL[0], *FULL[2:]) and _said(flow) == ('ran', '')
 
 
 @pytest.mark.parametrize('removed', [True, False], ids=['mark-removed', 'mark-kept'])
