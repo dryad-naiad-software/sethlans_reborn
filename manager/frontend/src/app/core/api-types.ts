@@ -1148,14 +1148,18 @@ export interface paths {
          *     Uses SELECT FOR UPDATE to lock the job row, preventing race
          *     conditions where multiple workers claim the same job.
          *
-         *     Expects a JSON body with `worker_id` (the Worker primary key) and
+         *     Expects a JSON body with `worker_id` (the Worker primary key),
          *     `device`, what the worker reserved for the job (#881): `kind`
-         *     (`gpu` or `cpu`) and `card_keys`. An unusable device is not kept
-         *     and never refuses the claim.
+         *     (`gpu` or `cpu`) and `card_keys`, and `claim_key`, a value the
+         *     worker makes for this claim and sends again with each repeat of
+         *     it (#898). An unusable device or key is not kept and never
+         *     refuses the claim.
          *
          *     The renderer strategy decides whether this worker may render the
-         *     job (``claim_rejection``) and whether a repeated claim by the
-         *     assignee is acknowledged (``idempotent_reclaim``; Blender: no).
+         *     job (``claim_rejection``). A repeat of the claim that got the job
+         *     is answered like the first one and changes nothing; any other
+         *     claim of a job that is taken is refused, also one by the same
+         *     worker (a second process with its identity).
          *
          *     Returns:
          *         200 on success with updated job data.

@@ -1,0 +1,151 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+A finished result is kept and sent again while the manager is away (issue #897).
+
+The calls that carry a result try three times within seconds. When that was
+not enough they return a :class:`TryAgain` (as their answer, or in the
+``try_again`` of a ``PilotReport``), and :class:`Window` repeats the call.
+
+**Sent again:** no connection, a timeout, an answer that broke off, a 5xx
+(Caddy answers 502 while the manager behind it restarts) and a 429.
+**Final:** every other answer. A 409 says that the job is no longer ours
+(cancelled, queued again, or the report had arrived and only its answer was
+lost); the claim generation keeps a late result from counting for a newer try.
+
+**How long:** ``KEEP_SECONDS`` from the first failure, with the pauses of
+``PAUSES_SECONDS``, or what the manager asks for (``Retry-After``). Each answer
+starts the time anew for the job's next call; once it is used up, the
+next call is made only once. A stop of the worker ends a pause at once
+(:class:`SendingStopped`): the caller hands the job back.
+
+**The manager leaves the job alone meanwhile:** its id stays in the
+heartbeat's ``active_job_ids`` until the job thread ends, so the live
+reconciliation skips it, and after a restart the manager waits for the
+workers' heartbeats before it calls one offline. Only a worker that the
+running manager has not heard for its staleness limit loses the job; the
+result is then refused with 409.
+
+**What it holds:** nothing in memory, the file is read again for every call.
+Files cannot pile up: no job can be claimed while the manager is away, and
+with ``MAX_WAITING`` results waiting (a manager that answers, but takes no
+results) ``agent_loop`` asks for no more jobs.
+"""
+import logging
+import threading
+import time
+from typing import Callable, Optional
+
+import requests
+
+logger = logging.getLogger(__name__)
+
+KEEP_SECONDS = 600
+PAUSES_SECONDS = (5, 10, 20, 30)  # the last one is repeated
+MAX_ASKED_SECONDS = 60  # the longest pause a ``Retry-After`` can ask for
+MAX_WAITING = 4
+TOO_MANY_REQUESTS = 429
+_STEP_SECONDS = 0.25  # how soon a pause sees a stop
+
+_BROKEN = (requests.exceptions.ConnectionError, requests.exceptions.Timeout, requests.exceptions.ChunkedEncodingError)
+
+_waiting = set()  # the windows with a result that waits
+_waiting_lock = threading.Lock()  # leaf lock
+
+
+class SendingStopped(Exception):
+    """The worker stops, or the job was taken away, while its result waited for the manager."""
+
+
+class TryAgain:
+    """Instead of an answer: the manager could not be reached or could not take it now. False, like a failed call."""
+
+    def __init__(self, reason: str, asked: Optional[int] = None):
+        self.reason, self.asked = reason, asked
+
+    def __bool__(self):
+        return False
+
+
+def after_answer(response, final=None):
+    """``TryAgain`` (false, so compare it with ``final``) for an answer that may be another one later, else ``final``."""
+    code = response.status_code
+    if code < 500 and code != TOO_MANY_REQUESTS:
+        return final
+    asked = getattr(response, 'headers', {}).get('Retry-After')
+    usable = isinstance(asked, str) and asked.isascii() and asked.isdigit() and len(asked) < 9
+    return TryAgain(f"HTTP {code}", min(max(int(asked), 1), MAX_ASKED_SECONDS) if usable else None)
+
+
+def after_error(exc: BaseException, final=None):
+    """``TryAgain`` when the request did not get through or its answer was lost, else ``final``."""
+    return TryAgain(type(exc).__name__) if isinstance(exc, _BROKEN) else final
+
+
+def claims_must_wait() -> bool:
+    """True while so many results wait for the manager that another job would only add one more."""
+    with _waiting_lock:
+        return len(_waiting) >= MAX_WAITING
+
+
+class Window:
+    """The time in which one job's result is sent again; used by the job's own thread only."""
+
+    def __init__(self, job_id, stopped: Callable[[], bool], keep_seconds: float = KEEP_SECONDS,
+                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
+        self._job_id, self._stopped, self._keep = job_id, stopped, keep_seconds
+        self._clock, self._sleep = clock, sleep
+        self._since: Optional[float] = None  # the first failure since the last answer
+        self._pauses = 0
+
+    def until_answered(self, send: Callable):
+        """What ``send()`` returns once the manager answered, or its last ``TryAgain`` when the time is used up.
+
+        Raises ``SendingStopped`` when a stop comes during the wait.
+        """
+        try:
+            while True:
+                result = send()
+                again = result if isinstance(result, TryAgain) else getattr(result, 'try_again', None)
+                if not isinstance(again, TryAgain):
+                    self._answered()
+                    return result
+                if not self._pause(again):
+                    return result
+        finally:
+            with _waiting_lock:
+                _waiting.discard(self)
+
+    def _answered(self) -> None:
+        if self._since is not None:
+            logger.info("The manager answered again for job %s after %d s.", self._job_id, self._clock() - self._since)
+        self._since, self._pauses = None, 0
+
+    def _pause(self, again: TryAgain) -> bool:
+        """Wait before the next call; ``False`` when the time is used up."""
+        now = self._clock()
+        if self._since is None:
+            self._since = now
+            if self._keep:
+                logger.warning("The manager does not take the result of job %s (%s). It is kept and sent again for up "
+                               "to %d minutes.", self._job_id, again.reason, self._keep // 60)
+        end = self._since + self._keep
+        if now >= end:
+            return False
+        with _waiting_lock:
+            _waiting.add(self)
+        pause = again.asked or PAUSES_SECONDS[min(self._pauses, len(PAUSES_SECONDS) - 1)]
+        self._pauses += 1
+        until = min(now + pause, end)
+        while not self._stopped():
+            left = until - self._clock()
+            if left <= 0:
+                return True
+            self._sleep(min(left, _STEP_SECONDS))
+        raise SendingStopped()
+
+
+def once(job_id) -> Window:
+    """A window that waits for nothing: one call."""
+    return Window(job_id, lambda: False, keep_seconds=0)

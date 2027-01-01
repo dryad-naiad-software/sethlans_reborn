@@ -6,7 +6,8 @@ Manager calls of sequence rendering's worker results (FR-SD-8, FR-SW-10,
 FR-SA-6). Every call has the pilot result's response
 handling (``api_extras``): 200 -> ``done``; 409/404 -> ``terminal`` (the
 job is no longer this worker's); 401/403 -> ``failed`` at once; 5xx or a
-network error -> retried, 3 attempts with backoff, then ``failed``; any
+network error -> retried, 3 attempts with backoff, then ``failed`` with
+``try_again`` (#897); any
 other 4xx -> ``rejected`` with the response's error text. None raises.
 
 * ``report_shots_result(job_id, body)``: ``POST jobs/{id}/shots-result/``.
@@ -86,9 +87,9 @@ def upload_frame(job_id: int, frame: int, handle, filename: str,
             report = api_extras._classify(response)
             if report is not None:
                 return report
-            last = api_extras.PilotReport('failed', response.status_code, api_extras._detail(response))
+            last = api_extras.failed_answer(response)
         except requests.exceptions.RequestException as exc:
-            last = api_extras.PilotReport('failed', None, f"{type(exc).__name__}: {exc}"[:api_extras.MAX_DETAIL])
+            last = api_extras.failed_request(exc)
         if attempt + 1 < api_extras.PILOT_ATTEMPTS:
             logger.warning("frames/ %s of job %s failed (%s); retrying.", frame, job_id, last.detail or last.status_code)
             sleep(api_extras.PILOT_BACKOFF_SECONDS[min(attempt, len(api_extras.PILOT_BACKOFF_SECONDS) - 1)])
@@ -157,13 +158,13 @@ def _send(job_id: int, body: _Multipart):
     except requests.exceptions.ReadTimeout as exc:  # sent, but no answer: the manager may still store it
         return api_extras.PilotReport('failed', None, f"{type(exc).__name__}: not sent again"), False
     except requests.exceptions.RequestException as exc:
-        return api_extras.PilotReport('failed', None, f"{type(exc).__name__}: {exc}"[:api_extras.MAX_DETAIL]), True
+        return api_extras.failed_request(exc), True
     except OSError as exc:
         return api_extras.PilotReport('rejected', None, f"the sound file could not be sent ({type(exc).__name__})"), False
     report = api_extras._classify(response)
     if report is not None:
         return report, False
-    return api_extras.PilotReport('failed', response.status_code, api_extras._detail(response)), True
+    return api_extras.failed_answer(response), True
 
 
 def upload_sound(job_id: int, handle, offset: dict, skipped: bool, render_s, summary: str,

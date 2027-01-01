@@ -23,55 +23,55 @@ CONFIG_MODULE = 'sethlans_worker_agent.config_idle'
 
 
 class TestYieldMonitorAppNameValidation:
-    """FR-4b: _validated_creative_apps in yield_monitor.py."""
+    """FR-4b: validated_names in started_programs.py."""
 
     def test_valid_names_accepted(self):
         """Normal app names pass validation."""
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            _validated_creative_apps,
+        from sethlans_worker_agent.idle_detection.started_programs import (
+            validated_names,
         )
-        result = _validated_creative_apps(
+        result = validated_names(
             ["blender", "maya", "cinema4d", "after-fx", "app.name"],
         )
         assert result == ["blender", "maya", "cinema4d", "after-fx", "app.name"]
 
     def test_special_chars_rejected(self):
         """Entries with chars outside [a-zA-Z0-9._-] are rejected."""
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            _validated_creative_apps,
+        from sethlans_worker_agent.idle_detection.started_programs import (
+            validated_names,
         )
-        result = _validated_creative_apps(
+        result = validated_names(
             ["<script>", "app;rm", "app rm", "app/path", "good-app"],
         )
         assert result == ["good-app"]
 
     def test_empty_string_rejected(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            _validated_creative_apps,
+        from sethlans_worker_agent.idle_detection.started_programs import (
+            validated_names,
         )
-        result = _validated_creative_apps(["", "  ", "blender"])
+        result = validated_names(["", "  ", "blender"])
         assert result == ["blender"]
 
     def test_none_input_returns_empty(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            _validated_creative_apps,
+        from sethlans_worker_agent.idle_detection.started_programs import (
+            validated_names,
         )
-        result = _validated_creative_apps(None)
+        result = validated_names(None)
         assert result == []
 
     def test_empty_list_returns_empty(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            _validated_creative_apps,
+        from sethlans_worker_agent.idle_detection.started_programs import (
+            validated_names,
         )
-        result = _validated_creative_apps([])
+        result = validated_names([])
         assert result == []
 
     def test_normalized_to_lowercase(self):
         """Names are normalized to lowercase for substring matching."""
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            _validated_creative_apps,
+        from sethlans_worker_agent.idle_detection.started_programs import (
+            validated_names,
         )
-        result = _validated_creative_apps(["Blender", "MAYA", "Cinema4D"])
+        result = validated_names(["Blender", "MAYA", "Cinema4D"])
         assert result == ["blender", "maya", "cinema4d"]
 
 
@@ -126,14 +126,14 @@ class TestAppNameRegexPattern:
     """Verify the regex pattern itself."""
 
     def test_pattern_allows_alphanumeric(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
+        from sethlans_worker_agent.idle_detection.started_programs import (
             _APP_NAME_RE,
         )
         assert _APP_NAME_RE.match("blender123")
         assert _APP_NAME_RE.match("cinema4d")
 
     def test_pattern_allows_dots_dashes_underscores(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
+        from sethlans_worker_agent.idle_detection.started_programs import (
             _APP_NAME_RE,
         )
         assert _APP_NAME_RE.match("after-fx")
@@ -141,25 +141,25 @@ class TestAppNameRegexPattern:
         assert _APP_NAME_RE.match("app_name")
 
     def test_pattern_rejects_spaces(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
+        from sethlans_worker_agent.idle_detection.started_programs import (
             _APP_NAME_RE,
         )
         assert not _APP_NAME_RE.match("app name")
 
     def test_pattern_rejects_semicolons(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
+        from sethlans_worker_agent.idle_detection.started_programs import (
             _APP_NAME_RE,
         )
         assert not _APP_NAME_RE.match("app;rm")
 
     def test_pattern_rejects_angle_brackets(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
+        from sethlans_worker_agent.idle_detection.started_programs import (
             _APP_NAME_RE,
         )
         assert not _APP_NAME_RE.match("<script>")
 
     def test_pattern_rejects_slashes(self):
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
+        from sethlans_worker_agent.idle_detection.started_programs import (
             _APP_NAME_RE,
         )
         assert not _APP_NAME_RE.match("app/path")

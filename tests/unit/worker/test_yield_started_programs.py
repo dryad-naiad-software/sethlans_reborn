@@ -140,3 +140,14 @@ def test_where_nobody_is_waited_for_only_the_end_of_the_hours_stops_a_render(com
     mocker.patch.object(yield_monitor, 'is_inside_claim_window', return_value=False)
     monitor._render_start_time -= 60  # past the pause for a job taken in the last minute
     assert reason_of(monitor) == 'schedule_window_closed'
+
+
+def test_an_error_in_one_look_does_not_end_the_monitor(computer, render, mocker, caplog):
+    """#897: its thread ended without a word, and nothing stopped that render any more."""
+    monitor = render()
+    input_time = mocker.patch.object(yield_monitor, 'get_seconds_since_last_input', side_effect=RuntimeError('boom'))
+    computer.let_look()
+    input_time.side_effect = lambda: computer.last_input
+    computer.start(PROGRAM, 'maya.bin')
+    assert reason_of(monitor) == 'artist_return_app_launch'
+    assert [record.levelname for record in caplog.records if 'boom' in record.getMessage()].count('ERROR') == 1

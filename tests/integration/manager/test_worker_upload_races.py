@@ -238,3 +238,27 @@ class TestUploadLockRetry:
         assert job.status == JobStatus.RENDERING
         assert not job.output_file
         assert stored_render_files(media_root) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_upload_sent_again_replaces_the_first_one(media_root, admin_client, worker_with_token, asset):
+    """#897: the first one arrived but its answer was lost; each repeat left a file that no job named."""
+    worker, worker_client = worker_with_token
+    job_id = create_claimed_job(admin_client, worker, worker_client, asset, 'UploadAgain')
+    for _again in range(2):
+        assert _upload(worker_client, job_id, thumbnail=True).status_code == 200
+
+    job = Job.objects.get(pk=job_id)
+    assert sorted(media_root / name for name in (job.output_file.name, job.thumbnail.name)) \
+        == sorted(path for path in media_root.rglob('*.png'))
+
+
+@pytest.mark.django_db
+def test_the_worker_knows_the_answer_for_a_deleted_job(worker_with_token):
+    """#897: a job deleted while its result waited; the worker then drops the files."""
+    from sethlans_worker_agent import api_conflict
+    _worker, worker_client = worker_with_token
+    answers = [_upload(worker_client, 999_999),
+               worker_client.patch(f'{JOBS_URL}999999/', {'status': 'DONE'}, format='json')]
+    for answer in answers:
+        assert api_conflict.is_job_conflict(answer, 999_999, 'report'), answer.content

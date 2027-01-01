@@ -20,7 +20,9 @@ reuses its base URL, auth headers, pinned session and retry helper by import.
   409/404 -> ``terminal``; 401/403 -> ``failed`` at once (an auth problem, not
   a rejected body); 5xx or a network error -> retried, 3 attempts with
   backoff, then ``failed``; any other 4xx -> ``rejected`` with the response's
-  error text (at most 500 characters).
+  error text (at most 500 characters). A report that failed because the
+  manager was away (no answer, 5xx or 429) carries ``try_again``, and the
+  upload returns it: the delivery keeps the result and sends it again (#897).
 * ``report_memory(job_id, body, attempts)`` (per-machine memory test
   FR-MT-S-4): ``POST jobs/{id}/memory-report/`` with the same handling.
 """
@@ -31,7 +33,7 @@ from typing import Callable, Optional, Tuple
 
 import requests
 
-from sethlans_worker_agent import claim_generation, config
+from sethlans_worker_agent import claim_generation, config, keep_sending
 from sethlans_worker_agent.api_auth import get_auth_headers, handle_auth_response, is_auth_failed
 from sethlans_worker_agent.api_conflict import JobNoLongerAssigned, is_job_conflict
 from sethlans_worker_agent.tls_adapter import get_session
@@ -110,17 +112,17 @@ def upload_output_handle(job_id: int, handle, filename: str) -> bool:
     try:
         response = _retry_request('post', _url(f"jobs/{int(job_id)}/upload_output/"),
                                   files={'output_file': (filename, data, 'application/octet-stream')},
-                                  headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=60)
+                                  headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=(5, 60))
     except requests.exceptions.RequestException as exc:
         logger.error("Failed to upload the output of job %s: %s", job_id, exc)
-        return False
+        return keep_sending.after_error(exc, final=False)
     if handle_auth_response(response):
         return False
     if is_job_conflict(response, job_id, "output upload"):
         raise JobNoLongerAssigned(job_id)
     if response.status_code >= 400:
         logger.error("Upload of job %s's output failed: HTTP %s", job_id, response.status_code)
-        return False
+        return keep_sending.after_answer(response, final=False)
     logger.info("Uploaded the output of job %s.", job_id)
     return True
 
@@ -130,6 +132,15 @@ class PilotReport:
     outcome: str        # 'done' | 'terminal' | 'failed' | 'rejected'
     status_code: Optional[int] = None
     detail: str = ''
+    try_again: Optional[keep_sending.TryAgain] = None  # only with 'failed': it may be taken later (#897)
+
+
+def failed_answer(response) -> PilotReport:
+    return PilotReport('failed', response.status_code, _detail(response), keep_sending.after_answer(response))
+
+
+def failed_request(exc) -> PilotReport:
+    return PilotReport('failed', None, f"{type(exc).__name__}: {exc}"[:MAX_DETAIL], keep_sending.after_error(exc))
 
 
 def _detail(response) -> str:
@@ -155,9 +166,9 @@ def _classify(response) -> Optional[PilotReport]:
         return PilotReport('failed', code, 'authentication failed')
     if code in (404, 409):
         return PilotReport('terminal', code, _detail(response))
-    if 400 <= code < 500:
+    if 400 <= code < 500 and code != keep_sending.TOO_MANY_REQUESTS:
         return PilotReport('rejected', code, _detail(response))
-    return None  # 5xx: retried
+    return None  # 5xx, 429: retried
 
 
 def post_result(job_id: int, endpoint: str, body: dict, sleep: Callable[[float], None] = time.sleep,
@@ -172,9 +183,9 @@ def post_result(job_id: int, endpoint: str, body: dict, sleep: Callable[[float],
             result = _classify(response)
             if result is not None:
                 return result
-            last = PilotReport('failed', response.status_code, _detail(response))
+            last = failed_answer(response)
         except requests.exceptions.RequestException as exc:
-            last = PilotReport('failed', None, f"{type(exc).__name__}: {exc}"[:MAX_DETAIL])
+            last = failed_request(exc)
         if attempt + 1 < attempts:
             logger.warning("%s/ for job %s failed (%s); retrying.", endpoint, job_id, last.detail or last.status_code)
             sleep(PILOT_BACKOFF_SECONDS[min(attempt, len(PILOT_BACKOFF_SECONDS) - 1)])

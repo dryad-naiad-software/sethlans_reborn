@@ -19,6 +19,12 @@ the rendered file is kept on the worker for ``job_output.KEEP_DAYS`` days (the
 start-up sweep removes older ones, #552). Multi-frame jobs have no single
 output path and keep the earlier behaviour (DONE after a successful exit).
 
+While the manager is away, the upload and the report are kept and sent again
+(``keep_sending``, #897). A picture that arrived stays on the manager, so then only
+the report is sent again. When the worker stops before the result arrived, a
+finished job is handed back uncounted; a failed or cancelled one is left to
+the manager's reconciliation.
+
 The status report's ``last_output`` and ``error_message`` are bounded by
 ``report_limits`` (#260): the manager rejects larger request bodies. A failed
 Blender job sends the end of its error output as well (#889).
@@ -29,7 +35,10 @@ import os
 
 from shared.log_masking import mask
 
-from sethlans_worker_agent import api_handler, blender_hand_back, config, job_output, report_limits
+from sethlans_worker_agent import (
+    api_extras, api_handler, blender_hand_back, config, executors, job_output, keep_sending, report_limits,
+)
+from sethlans_worker_agent.blender_stop import WORKER_SHUTDOWN
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, JobNoLongerAssigned
 from sethlans_worker_agent.identity import snapshot as identity_snapshot
 from sethlans_worker_agent.utils.render_time_parser import parse_render_time
@@ -61,8 +70,8 @@ def _relative_to_output(path):
     return os.path.relpath(path, config.WORKER_OUTPUT_DIR).replace(os.sep, '/')
 
 
-def _finalize(success, was_canceled, job_id, path, thumbnail_path=None):
-    """Decide the final status, upload the output and clean up.
+def _finalize(success, was_canceled, job_id, path, thumbnail_path=None, window=None):
+    """Decide the final status, upload the output (again during ``window``) and clean up.
 
     Returns:
         ``(status, error_message)``: ``error_message`` replaces the render's
@@ -80,7 +89,8 @@ def _finalize(success, was_canceled, job_id, path, thumbnail_path=None):
         _remove_job_dir(job_id)
         return "ERROR", f"Blender finished but produced no output file ({os.path.basename(path)})."
     try:
-        uploaded = api_handler.upload_render_output(job_id, path, thumbnail_path=thumbnail_path)
+        uploaded = (window or keep_sending.once(job_id)).until_answered(
+            lambda: api_handler.upload_render_output(job_id, path, thumbnail_path=thumbnail_path))
     except JobNoLongerAssigned:
         _remove_local_output(path, thumbnail_path)
         _remove_job_dir(job_id)
@@ -140,10 +150,21 @@ def _add_failure_kind(payload, result, output_error):
         payload["failure_kind"] = result.failure_kind
 
 
-def report_result(job_data, result, job_processor):
-    """Upload and report one result."""
+def _hand_back_finished(job_data, result):
+    """The worker stops before the finished ``result`` arrived: back to the queue, not counted as a failed try."""
     job_id = job_data.get('id')
-    job_name = job_data.get('name', 'Unnamed Job')
+    logger.warning("The worker stops before the result of job %s reached the manager.", job_id)
+    if not result.success:
+        return
+    if executors.supports_release(job_data.get('renderer')):
+        api_extras.release_job(job_id, 'shutdown')
+    elif blender_hand_back.hand_back(job_id, WORKER_SHUTDOWN):
+        _remove_job_dir(job_id)
+
+
+def report_result(job_data, result, job_processor, window=None):
+    """Upload and report one result; ``window`` (``keep_sending.Window``) sends it again while the manager is away."""
+    job_id = job_data.get('id')
     if result.stopped:
         blender_hand_back.hand_back(job_id, result.stop_reason)
         return
@@ -161,6 +182,15 @@ def report_result(job_data, result, job_processor):
             return
         # grace_outcome == "finished": fall through to upload
 
+    try:
+        _send_result(job_data, result, job_processor, window or keep_sending.once(job_id))
+    except keep_sending.SendingStopped:
+        _hand_back_finished(job_data, result)
+
+
+def _send_result(job_data, result, job_processor, window):
+    """Upload the output, report the status and note the job for the worker page."""
+    job_id = job_data.get('id')
     # For the worker page only: the manager notes the end time by its own clock (#858).
     completed_at = datetime.datetime.now(
         datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
@@ -170,7 +200,7 @@ def report_result(job_data, result, job_processor):
         payload["render_time_seconds"] = render_time
     final_status, output_error = _finalize(
         result.success, result.was_canceled, job_id, result.output_path,
-        thumbnail_path=result.thumbnail_path,
+        thumbnail_path=result.thumbnail_path, window=window,
     )
     if final_status is None:
         logger.info(
@@ -187,18 +217,18 @@ def report_result(job_data, result, job_processor):
     payload["error_message"] = report_limits.bounded_head(mask(reason) if reason else reason)
     _add_failure_kind(payload, result, output_error)
 
-    no_longer_ours = api_handler.update_job_status(job_id, payload) == NO_LONGER_ASSIGNED
+    reported = window.until_answered(lambda: api_handler.update_job_status(job_id, payload))
+    no_longer_ours = reported == NO_LONGER_ASSIGNED
     if no_longer_ours and final_status != "CANCELED":  # a cancelled job is still recorded below
         _remove_local_output(result.output_path, result.thumbnail_path)
         _remove_job_dir(job_id)
         return
-    logger.info(
-        f"Reported status '{payload['status']}' for job {job_id}."
-    )
+    if reported:
+        logger.info("Reported status '%s' for job %s.", payload['status'], job_id)
 
     with job_processor._recent_jobs_lock:
         job_processor._recent_jobs.append({
-            'job_id': job_id, 'name': job_name,
+            'job_id': job_id, 'name': job_data.get('name', 'Unnamed Job'),
             'status': payload["status"],
             'render_time_seconds': render_time,
             'completed_at': completed_at,
