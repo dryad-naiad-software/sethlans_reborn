@@ -95,7 +95,7 @@ EXPLICIT_VERSION=""
 for arg in "$@"; do
   case "$arg" in
     --version=*) EXPLICIT_VERSION="${arg#--version=}" ;;
-    -h|--help) sed -n '2,83p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,84p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "Unknown arg: $arg"; exit 1 ;;
   esac
 done

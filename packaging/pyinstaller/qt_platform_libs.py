@@ -11,8 +11,9 @@ finished tray then does not start on an X11 desktop that lacks it too.
 
 :func:`check_platform_libraries` asks PyInstaller's own analysis again for the
 platform plug-ins in the bundle (it keeps no list of what it did not find) and
-stops the build with the names of the missing packages. Libraries PyInstaller leaves to the user's system on purpose
-(OpenGL, libxcb itself, Wayland) do not count.
+stops the build with the names of the missing packages. Libraries PyInstaller
+leaves to the user's system on purpose (OpenGL, libxcb itself, Wayland) do not
+count.
 
 Imported by module name from ``packaging/pyinstaller`` (like
 ``version_info``), so it must stay free of PyInstaller and project imports.

@@ -28,4 +28,5 @@ if [ "${code}" -ne 124 ]; then
     tail -n 60 -- "${TRAY_LOG}" || true
     fail "the installed tray did not keep running on an X11 display (exit ${code})"
 fi
+grep -q "Tray phase:" -- "${TRAY_LOG}" || { tail -n 60 -- "${TRAY_LOG}"; fail "the installed tray did not get as far as its menu"; }
 pass "the installed tray runs on an X11 display"
