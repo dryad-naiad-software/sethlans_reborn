@@ -667,6 +667,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y makeself
+          # Display libraries of Qt that go into the tray bundle (#910);
+          # tray_helper.spec stops without them.
+          sudo apt-get install -y --no-install-recommends \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-render-util0 \
+            libxcb-shape0 \
+            libxcb-util1 \
+            libxcb-xkb1 \
+            libxkbcommon-x11-0
 
       - name: Install Python dependencies
         run: |
@@ -967,6 +979,16 @@ jobs:
       - name: Real install — refusal and unattended install
         timeout-minutes: 20
         run: bash tools/ci/install_check_linux_install.sh "${INSTALL_CHECK_INSTALLER}"
+
+      # The installed tray on a virtual X11 display (#910). This runner never
+      # got the build job's display libraries, so the tray has to bring them;
+      # only what every desktop has is installed here.
+      - name: Real install — the installed tray starts
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libegl1 libgl1
+          bash tools/ci/install_check_linux_tray.sh
 
       # The installed launcher with no display (no tray) and no network (a
       # network namespace with only loopback; the step fails when the runner

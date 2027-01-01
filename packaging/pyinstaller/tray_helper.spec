@@ -35,6 +35,7 @@ ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
 from licence_texts import licence_entries  # noqa: E402
+from qt_platform_libs import check_platform_libraries  # noqa: E402
 from version_info import make_version_info  # noqa: E402
 
 # --- Hidden imports ---
@@ -170,6 +171,12 @@ a.datas = [
     entry for entry in a.datas
     if 'qtiff' not in entry[0].lower()
 ]
+
+# Issue #910: PyInstaller only warns about a display library the build machine lacks; the tray would not start on X11.
+if sys.platform == 'linux':
+    from PyInstaller.depend.bindepend import get_imports
+    from PyInstaller.depend.dylib import include_library
+    check_platform_libraries(a.binaries, get_imports, include_library)
 
 # Issue #903: the licence texts of Python and the packages in this bundle. Stops the build when one is missing.
 a.datas += licence_entries((a.scripts, a.pure, a.binaries, a.datas), workpath)
