@@ -17,6 +17,7 @@ import pytest
 def fast_hashing(settings):
     """These tests need a password that works, not one that is expensive to guess.
 
-    A test here cannot have a parameter called ``settings``: it would stand in for the fixture this one uses.
+    A test here cannot have a parameter called ``settings``: it would stand in for the fixture this one uses,
+    and the test stops at setup with "object has no attribute 'PASSWORD_HASHERS'". Give it another name.
     """
     settings.PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
