@@ -232,6 +232,7 @@ def render_manager_caddyfile(
         "\n"
         "{\n"
         "    admin off\n"
+        "    persist_config off\n"
         "    auto_https off\n"
         "    servers {\n"
         "        protocols h1\n"
@@ -274,8 +275,7 @@ def render_manager_caddyfile(
         "        # The per-start secret (issue #420): the manager believes\n"
         "        # X-Forwarded-For only with it. header_up replaces a copy\n"
         "        # the client sent. The runtime placeholder reads Caddy's\n"
-        "        # environment per request, so the value is never written to\n"
-        "        # this file or to Caddy's autosave.\n"
+        "        # environment per request, so this file never holds it.\n"
         '        header_up ' + proxy_trust.SECRET_HEADER + ' "{env.' + proxy_trust.SECRET_ENV + '}"\n'
         "    }\n"
         "}\n"

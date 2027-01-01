@@ -95,7 +95,8 @@ def fake_net(monkeypatch):
     from sethlans_manager.setup_mode import net
 
     monkeypatch.setattr(net, "hostname", lambda: "setuphost")
-    monkeypatch.setattr(net, "ipv4_addresses", lambda: [LAN_ADDRESS])
+    monkeypatch.setattr(net, "all_ipv4_addresses", lambda: [LAN_ADDRESS])
+    monkeypatch.setattr(net, "route_ipv4", lambda: LAN_ADDRESS)
     calls = []
 
     def port_is_free(host, port):

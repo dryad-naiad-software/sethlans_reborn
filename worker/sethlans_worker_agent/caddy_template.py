@@ -11,6 +11,7 @@ the manager spec's TLS hardening invariants:
 - ``protocols tls1.2 tls1.3`` (per-site TLS floor pinned to 1.2)
   and explicit cert/key paths
 - ``admin off`` (Caddy admin API disabled)
+- ``persist_config off`` (Caddy saves no copy of the configuration, #941)
 - No port 80 binding, no automatic HTTPS, no ACME
 - No access log directive (if added later, ``Authorization``,
   ``X-Setup-Token``, and ``Cookie`` headers must be redacted)
@@ -213,6 +214,7 @@ def render_worker_caddyfile(
         "\n"
         "{\n"
         "    admin off\n"
+        "    persist_config off\n"
         "    auto_https off\n"
         "    servers {\n"
         "        protocols h1\n"

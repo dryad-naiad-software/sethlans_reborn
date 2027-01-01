@@ -13,6 +13,7 @@
 #
 # Invariants mirrored from caddy_template.render_manager_caddyfile():
 #   - admin off (Caddy admin API disabled)
+#   - persist_config off (Caddy saves no copy of the configuration, #941)
 #   - auto_https off (no port 80 bind, no ACME)
 #   - HTTP/1.1 only upstream-side (h1 servers global)
 #   - TLS floor pinned to tls1.2 on the public vhost
@@ -27,6 +28,7 @@
 #   - no /api/setup/* limit here: the container never runs setup mode (issue #319)
 {
 	admin off
+	persist_config off
 	auto_https off
 	servers {
 		protocols h1

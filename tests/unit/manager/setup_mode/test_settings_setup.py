@@ -13,14 +13,16 @@ from django.conf import settings as runtime_settings
 from sethlans_manager.setup_mode import net
 
 Addr = namedtuple("Addr", "family address")
+LINK_LOCAL = "169.254.7.8"
 
 
 @pytest.fixture
 def machine(monkeypatch):
     monkeypatch.setattr(net.socket, "gethostname", lambda: "box")
     monkeypatch.setattr(net.socket, "getfqdn", lambda: "box.lan.example")
+    monkeypatch.setattr(net, "route_ipv4", lambda: "192.168.1.20")
     monkeypatch.setattr(net.psutil, "net_if_addrs", lambda: {
-        "eth0": [Addr(socket.AF_INET, "192.168.1.20"), Addr(socket.AF_INET6, "fe80::1%eth0"),
+        "eth0": [Addr(socket.AF_INET, "192.168.1.20"), Addr(socket.AF_INET, LINK_LOCAL), Addr(socket.AF_INET6, "fe80::1%eth0"),
                  Addr(socket.AF_INET6, "2001:db8:0:0::5")],
         "lo": [Addr(socket.AF_INET, "127.0.0.1"), Addr(socket.AF_INET6, "::1")],
         "wg0": [Addr(socket.AF_INET, "10.0.0.3"), Addr(socket.AF_INET6, "fd00::7"), Addr(socket.AF_INET6, "junk")],
@@ -45,7 +47,7 @@ def _load_setup_settings():
     return importlib.reload(module)
 
 
-BASE_HOSTS = ["localhost", "127.0.0.1", "[::1]", "box", "box.local", "10.0.0.3", "192.168.1.20",
+BASE_HOSTS = ["localhost", "127.0.0.1", "[::1]", "box", "box.local", "10.0.0.3", LINK_LOCAL, "192.168.1.20",
               "[2001:db8::5]", "[fd00::7]"]
 
 
@@ -100,8 +102,22 @@ class TestAllowedHosts:
     def test_any_address_is_never_a_host(self, machine):
         assert "0.0.0.0" not in net.allowed_hosts("0.0.0.0", look_up_fqdn=False)
 
-    def test_bind_addresses(self, machine):
-        assert net.bind_addresses() == ["0.0.0.0", "127.0.0.1", "10.0.0.3", "192.168.1.20"]
+    def test_offered_addresses(self, machine):
+        """Requirement (#940): the address of the network route first, no link-local one."""
+        assert net.ipv4_addresses() == ["192.168.1.20", "10.0.0.3"]
+        assert net.bind_addresses() == ["0.0.0.0", "127.0.0.1", "192.168.1.20", "10.0.0.3"]
+
+    def test_link_local_is_offered_when_there_is_nothing_else(self, monkeypatch):
+        """Requirement (#940): a direct cable between two computers still works."""
+        monkeypatch.setattr(net, "route_ipv4", lambda: None)
+        monkeypatch.setattr(net, "all_ipv4_addresses", lambda: [LINK_LOCAL])
+        assert net.ipv4_addresses() == [LINK_LOCAL]
+
+    @pytest.mark.parametrize("saved, added", [(LINK_LOCAL, [LINK_LOCAL]), ("192.168.1.20", []), ("10.9.9.9", [])])
+    def test_a_saved_address_stays_a_choice_while_the_machine_has_it(self, machine, saved, added):
+        """Requirement (#940): setup run again keeps the address chosen before."""
+        assert net.bind_addresses(saved) == net.bind_addresses() + added
+        assert net.can_bind(saved) is (saved != "10.9.9.9")
 
     @pytest.mark.parametrize("host, loopback", [
         ("localhost", True), (" LOCALHOST ", True), ("127.0.0.1", True), ("127.8.8.8", True),

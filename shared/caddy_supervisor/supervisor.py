@@ -25,7 +25,8 @@ from typing import Callable, Dict, Mapping, Optional, Union
 from shared import polled_wait
 from shared.caddy_supervisor import process as _proc
 from shared.caddy_supervisor.checks import (  # noqa: F401 - the errors are re-exported
-    CaddyBinaryNotFoundError, CaddyfileNotFoundError, check_external_caddyfile, env_overlay, validate_binary,
+    CaddyBinaryNotFoundError, CaddyfileNotFoundError, check_external_caddyfile, env_overlay, own_folders,
+    validate_binary,
 )
 from shared.caddy_supervisor.io import atomic_write_text
 
@@ -81,9 +82,8 @@ class CaddySupervisor:
         self._watchdog_thread: Optional[threading.Thread] = None
         self._shutdown_event = threading.Event()
         self._process_lock = threading.Lock()
-        # Populated with the env-var overlay passed to Caddy when the
-        # external-Caddyfile branch is active; ``None`` means "inherit
-        # parent env unchanged" (native-dev / frozen-install).
+        # Put on top of our own environment for Caddy, set by start(): the
+        # placeholders of an external Caddyfile, else Caddy's own folders.
         self._spawn_env: Optional[dict] = None
 
         #: Set when supervision has given up (retry budget exhausted).
@@ -108,7 +108,6 @@ class CaddySupervisor:
         # One stop event per start: an older watchdog keeps its own, set, one.
         stop_requested = self._shutdown_event = threading.Event()
         validate_binary(self._binary_path)
-        self._spawn_env = dict(self._extra_env) or None
         external_path = os.environ.get(self._caddyfile_path_env)
         if external_path:
             external = Path(external_path)
@@ -117,6 +116,7 @@ class CaddySupervisor:
             self._spawn_env = env_overlay(self._env_overlay_mapping, self._template_kwargs, self._extra_env)
             logger.info("Using external Caddyfile at %s (skipping template)", external)
         else:
+            self._spawn_env = {**self._extra_env, **own_folders(self._caddyfile_path)}
             content = self._caddyfile_renderer(**self._template_kwargs)
             atomic_write_text(self._caddyfile_path, content)
             logger.info("Caddyfile written to %s", self._caddyfile_path)

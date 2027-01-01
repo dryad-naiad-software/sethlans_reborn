@@ -103,6 +103,7 @@ def build_form(parser, read_errors=()) -> dict:
     and ``read_errors`` the messages from reading it (``"settings"`` errors)."""
     errors = [_error(PART_SETTINGS, message) for message in read_errors]
     mode = stored(parser, SECTION_SETUP, KEY_SETUP_MODE)
+    host = stored(parser, "server", "host") or net.ANY_ADDRESS
     port = stored(parser, "server", "port")
     accounts_exist = _accounts(parser, errors)
     # A manager mode runs on SETHLANS_MANAGER_PORT when it is set (#371); on a worker it names the
@@ -114,9 +115,9 @@ def build_form(parser, read_errors=()) -> dict:
         "modes": sorted(SETUP_MODES),
         "hostname": net.hostname(),
         "addresses": net.ipv4_addresses(),
-        "bind_addresses": net.bind_addresses(),
+        "bind_addresses": net.bind_addresses(host),
         "server": {
-            "host": stored(parser, "server", "host") or net.ANY_ADDRESS,
+            "host": host,
             "port": pinned or ascii_int(port) or DEFAULT_PORT,
         },
         "data_folder": _data_folder(parser),

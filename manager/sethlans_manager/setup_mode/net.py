@@ -16,6 +16,7 @@ from typing import List
 
 import psutil
 
+from shared.lan_address import route_ipv4
 from shared.port_probe import port_is_free  # noqa: F401 - re-exported for validate and tests
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ def hostname() -> str:
     return socket.gethostname()
 
 
-def ipv4_addresses() -> List[str]:
+def all_ipv4_addresses() -> List[str]:
     """This machine's IPv4 addresses (loopback excluded), sorted."""
     found = set()
     try:
@@ -43,13 +44,24 @@ def ipv4_addresses() -> List[str]:
     return sorted(found, key=ipaddress.IPv4Address)
 
 
+def ipv4_addresses() -> List[str]:
+    """The IPv4 addresses to offer a person (#940): the one the network route uses first.
+
+    Link-local ones (169.254, an adapter without a network) only when there is no other.
+    """
+    found = all_ipv4_addresses()
+    offered = [address for address in found if not ipaddress.IPv4Address(address).is_link_local] or found
+    routed = route_ipv4()
+    return sorted(offered, key=lambda address: address != routed)
+
+
 def ipv6_addresses() -> List[str]:
     """This machine's IPv6 addresses, loopback and link-local excluded (a
     link-local address needs a zone, which a browser's Host cannot carry)."""
     found = set()
     try:
         interfaces = psutil.net_if_addrs()
-    except OSError:  # pragma: no cover - psutil failure, logged by ipv4_addresses
+    except OSError:  # pragma: no cover - psutil failure, logged by all_ipv4_addresses
         return []
     for addrs in interfaces.values():
         for addr in addrs:
@@ -64,9 +76,15 @@ def ipv6_addresses() -> List[str]:
     return sorted(found)
 
 
-def bind_addresses() -> List[str]:
-    """The addresses a manager may bind: any, loopback, or one of this machine's."""
-    return [ANY_ADDRESS, LOOPBACK] + ipv4_addresses()
+def bind_addresses(saved: str = "") -> List[str]:
+    """The addresses offered for the manager: any, loopback, this machine's, and the ``saved`` one while it has it."""
+    offered = [ANY_ADDRESS, LOOPBACK] + ipv4_addresses()
+    return offered + [saved] if saved not in offered and can_bind(saved) else offered
+
+
+def can_bind(host: str) -> bool:
+    """Whether a manager may bind ``host``: any, loopback, or an address this machine has, offered or not."""
+    return host in (ANY_ADDRESS, LOOPBACK) or host in all_ipv4_addresses()
 
 
 def _add_fqdn_later(hosts: List[str]) -> None:
@@ -95,7 +113,7 @@ def allowed_hosts(extra_host: str = "", *, look_up_fqdn: bool = True) -> List[st
     """
     name = hostname()
     hosts = ["localhost", LOOPBACK, "[::1]", name, f"{name}.local"]
-    hosts += ipv4_addresses()
+    hosts += all_ipv4_addresses()
     hosts += [f"[{address}]" for address in ipv6_addresses()]
     if extra_host and extra_host != ANY_ADDRESS:
         literal = f"[{extra_host}]" if ":" in extra_host and not extra_host.startswith("[") else extra_host

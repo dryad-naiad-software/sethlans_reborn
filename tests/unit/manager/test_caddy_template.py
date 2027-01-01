@@ -91,6 +91,7 @@ class TestHardeningInvariants:
     def test_admin_off(self, manager_paths):
         out = render_manager_caddyfile(**_valid_kwargs(manager_paths))
         assert 'admin off' in out
+        assert 'persist_config off' in out  # no copy of it in the account's Caddy folder (#941)
 
     def test_auto_https_off(self, manager_paths):
         out = render_manager_caddyfile(**_valid_kwargs(manager_paths))
