@@ -52,8 +52,8 @@ from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, card_watch, exit_fault, log_validation, memory_watch, missing_plugin, not_offered, refused_projects,
-    vram, zen_log, zen_port)
+    adapter_log, card_watch, exit_fault, log_validation, memory_watch, missing_plugin, not_offered, pip_failure,
+    refused_projects, vram, zen_log, zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MAIN_MEMORY_LOW, MB, RunSpec
@@ -61,8 +61,9 @@ from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MA
 logger = logging.getLogger(__name__)
 
 READING_TIMEOUT_S = 1.5
-# The one non-fatal rule counted live (a fatal one would kill the process); its count reaches RunOutcome.rule_counts.
-MISSING_PLUGIN_RULES = tuple(rule for rule in log_validation.LOG_RULES if rule.name == missing_plugin.RULE_NAME)
+# The non-fatal rules counted live (a fatal one would kill the process); their counts reach RunOutcome.rule_counts.
+COUNT_RULES = tuple(rule for rule in log_validation.LOG_RULES
+                    if rule.name in (missing_plugin.RULE_NAME, *pip_failure.PATTERNS))
 
 
 @dataclass
@@ -175,7 +176,7 @@ class PhaseRunner:
             ledger_path=self.job_dir.ledger, timeout_s=cfg.timeouts[phase], hang_s=cfg.hang_s,
             quit_grace_s=cfg.quit_grace_s, log_max_bytes=cfg.log_max_bytes,
             log_flood_bytes_per_min=cfg.log_flood_bytes_per_min,
-            fatal_rules=log_validation.fatal_rules(), count_rules=MISSING_PLUGIN_RULES,
+            fatal_rules=log_validation.fatal_rules(), count_rules=COUNT_RULES,
             success_marker=success_marker, success_check=success_check,
             cancel=self.cancel, shutdown_event=self.shutdown_event, excluded_images=cfg.excluded_images,
             vram_sample=(lambda timeout_s: _cut(sampled(timeout_s), key)) if sampled is not None else None,
