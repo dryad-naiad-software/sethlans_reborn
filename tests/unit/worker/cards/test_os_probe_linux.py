@@ -52,9 +52,10 @@ class _FakeSysfs:
 
     def install(self, mocker):
         fake_os = SimpleNamespace(listdir=self.listdir, path=SimpleNamespace(
-            join=posixpath.join, basename=posixpath.basename, realpath=self.realpath))
+            join=posixpath.join, basename=posixpath.basename, dirname=posixpath.dirname, realpath=self.realpath))
         mocker.patch.object(os_probe_linux, 'os', fake_os)
         mocker.patch.object(os_probe_linux, 'read_text', side_effect=self.read_text)
+        mocker.patch.object(os_probe_linux.linux_names, 'driver_name', return_value='')  # never this computer's files
 
 
 @pytest.fixture

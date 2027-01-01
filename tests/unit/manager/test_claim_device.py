@@ -29,10 +29,11 @@ def _worker(*cards):
 
 @pytest.mark.parametrize('device, cards', [
     ({'kind': 'gpu', 'card_keys': [A, B]}, [
-        {'key': A, 'card_kind': '10de:2c02:00a1', 'name': GEFORCE},
-        {'key': B, 'card_kind': '1002:744c:none', 'name': RADEON}]),
-    ({'kind': 'gpu', 'card_keys': [UNKNOWN]}, [{'key': UNKNOWN, 'card_kind': None, 'name': None}]),
-    ({'kind': 'gpu', 'card_keys': ['apple-gpu']}, [{'key': 'apple-gpu', 'card_kind': None, 'name': 'Apple M4'}]),
+        {'key': A, 'card_kind': '10de:2c02:00a1', 'name': GEFORCE, 'twin': False},
+        {'key': B, 'card_kind': '1002:744c:none', 'name': RADEON, 'twin': False}]),
+    ({'kind': 'gpu', 'card_keys': [UNKNOWN]}, [{'key': UNKNOWN, 'card_kind': None, 'name': None, 'twin': False}]),
+    ({'kind': 'gpu', 'card_keys': ['apple-gpu']}, [
+        {'key': 'apple-gpu', 'card_kind': None, 'name': 'Apple M4', 'twin': False}]),
     ({'kind': 'cpu', 'card_keys': []}, []),
 ], ids=['two-makes', 'unknown-card', 'apple', 'processor'])
 def test_the_cards_get_the_name_and_model_the_machine_reported(warnings, device, cards):
@@ -80,3 +81,15 @@ def test_how_it_is_said(job, said):
     """#881: a job that waits again says nothing of its earlier try."""
     assert rendered_on(**{'status': 'DONE', 'started_at': 1, 'renderer': 'BLENDER', 'render_engine': 'CYCLES',
                           **job}) == said
+
+
+@pytest.mark.parametrize('keys, said', [
+    ([B], 'GeForce RTX 5080 (PCI 02:00.0)'), ([A, B], '2 x GeForce RTX 5080'), ([UNKNOWN], RADEON),
+    ([B, UNKNOWN], f'GeForce RTX 5080 (PCI 02:00.0) + {RADEON}'),
+], ids=['one-twin', 'both', 'another-card', 'twin-and-another'])
+def test_one_of_two_equal_cards_is_said_with_its_address(keys, said):
+    """#893: the machine has two of the same name; the name itself is kept plain."""
+    worker = _worker(card(key=A, name=GEFORCE), card(key=B, name=GEFORCE), card(key=UNKNOWN, name=RADEON))
+    device = device_of_claim(worker, {'kind': 'gpu', 'card_keys': keys}, 7)
+    assert all('PCI' not in kept['name'] for kept in device['cards'])
+    assert rendered_on('DONE', 1, 'BLENDER', 'CYCLES', device) == (said, None)

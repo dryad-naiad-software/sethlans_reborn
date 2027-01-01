@@ -108,6 +108,7 @@ def derive_from_reference(reference_pk, key, pair, card, percent):
         target_sha256=target_hash, created_at=timezone.now(), engine_build=target.engine_build,
         map=target.map, sequence=target.sequence, preset=target.preset, worker=worker, card_kind=kind,
         current=True, verdict_source=REFERENCE, reference=fresh, base_target_sha256=target.base_sha256(),
+        shots_total=fresh.shots_total, shots_tested=fresh.shots_tested,  # the same key, so the same shots (#841)
         driver_version='', baseline_used_mb=0, lower_bound_mb=None, **_own_fields(worker, card), **figures,
     )
     logger.info(

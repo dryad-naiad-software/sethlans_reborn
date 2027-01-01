@@ -7,7 +7,7 @@
 import { Worker, WorkerRunningJob, WorkerStatus } from '../../core/services/worker.service';
 import { CardEntry } from '../../core/services/worker-cards.model';
 import { CardTone } from '../../shared/project-card/project-card.util';
-import { cardName, cardsOf, hasCardStatus, stateLabel, stateTone } from './worker-cards.util';
+import { cardLabel, cardsOf, hasCardStatus, stateLabel, stateTone } from './worker-cards.util';
 
 export interface DeviceRow {
   /** Tells the row from the others of its machine, also after a refresh. */
@@ -50,8 +50,8 @@ function idle(key: string, name: string, isCard: boolean, text: string, tone: Ca
 }
 
 /** Why a card has nothing to do: what is wrong with it, its missing tick, the method, or the machine's state. */
-function idleCard(worker: Worker, card: CardEntry): DeviceRow {
-  const row = (text: string, tone?: CardTone): DeviceRow => idle(card.key, cardName(card), true, text, tone);
+function idleCard(worker: Worker, card: CardEntry, name: string): DeviceRow {
+  const row = (text: string, tone?: CardTone): DeviceRow => idle(card.key, name, true, text, tone);
   if (card.state !== 'ok' && card.state !== 'unticked') return row(stateLabel(card.state), TONES[stateTone(card.state)]);
   if (card.state === 'unticked' || card.ticked !== true) return row('not used by Sethlans');
   const forUnreal = worker.unreal_capabilities?.enabled === true;
@@ -79,7 +79,8 @@ function otherRows(worker: Worker, jobs: WorkerRunningJob[]): DeviceRow[] {
 function cardRows(worker: Worker, cards: CardEntry[], jobs: WorkerRunningJob[]): DeviceRow[] {
   const rows = cards.map(card => {
     const job = jobs.find(one => one.id === card.job_id);
-    return job ? busy(card.key, cardName(card), true, job) : idleCard(worker, card);
+    const name = cardLabel(card, cards);
+    return job ? busy(card.key, name, true, job) : idleCard(worker, card, name);
   });
   const left = jobs.filter(job => !cards.some(card => card.job_id === job.id));
   const free = cards.filter((card, i) => !rows[i].job && card.ticked === true && card.state === 'ok');

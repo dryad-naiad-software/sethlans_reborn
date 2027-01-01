@@ -46,6 +46,19 @@ def key_address(key) -> Optional[Tuple[int, int, int, int]]:
     return domain, bus, device, function
 
 
+def short_address(key: str) -> Optional[str]:
+    """``bus:device.function`` for the card label, or ``None`` for a card without a PCI address."""
+    address = key_address(key)
+    return f'{address[1]:02x}:{address[2]:02x}.{address[3]:x}' if address is not None else None
+
+
+def card_label(card, cards) -> str:
+    """The card's name; with its PCI address when another of ``cards`` has the same name (#893)."""
+    address = short_address(card.key)
+    twin = any(other.key != card.key and other.name == card.name for other in cards)
+    return f'{card.name} (PCI {address})' if twin and address else card.name
+
+
 def key_sort_value(key) -> Tuple[int, ...]:
     """Sort value giving PCI address order; keys without an address sort last."""
     address = key_address(key)
@@ -57,6 +70,17 @@ def blender_pci(device_id) -> Optional[Tuple[int, int, int]]:
     if not isinstance(device_id, str):
         return None
     return pci_slot(device_id.removesuffix(_OPTIX_SUFFIX).rsplit('_', 1)[-1])
+
+
+def blender_key(device_id) -> Optional[str]:
+    """The card key at a Blender device id's address (function 0, which Blender leaves out), else ``None``."""
+    address = blender_pci(device_id)
+    return card_key(f'{address[0]:04x}:{address[1]:02x}:{address[2]:02x}.0') if address else None
+
+
+def blender_name(name) -> str:
+    """Blender's name of a device without the mark it adds to a card that drives a screen (#893)."""
+    return clean_name(name).removesuffix(' (Display)')
 
 
 def _field(record: Any, name: str):

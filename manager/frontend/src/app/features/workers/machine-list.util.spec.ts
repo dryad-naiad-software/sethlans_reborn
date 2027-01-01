@@ -69,6 +69,12 @@ describe('The Machines page in words (#878)', () => {
     ]);
   });
 
+  it('#893: the note names which of two equal cards the alert is about', () => {
+    const cards = ['01', '02'].map(bus => makeCard({ key: `pci:0000:${bus}:00.0`, name: 'RTX 5080' }));
+    const alerts = [makeAlert({ key: cards[1].key, name: 'RTX 5080' })];
+    expect(machineNotes(makeWorker({ card_status: makeStatus({ cards, alerts }) }))[0].text).toContain('RTX 5080 (PCI 02:00.0)');
+  });
+
   it('#863, #878: an answer without the renders keeps the known ones, also those of a machine that was off before', () => {
     const answer = (patch: Partial<Worker>): Worker => named('new name', { running_jobs: null, ...patch });
     const off = { disabled: true, status: 'DISABLED' as const };

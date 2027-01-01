@@ -101,6 +101,31 @@ describe('machineStateText', () => {
   });
 });
 
+/** #841: a result says when its test did not see every shot. */
+describe('machineRowText of a test that did not see every shot (#841)', () => {
+  const SAMPLED: Partial<MachineRow> = { shots_total: 800, shots_tested: 256 };
+  const cases: [string, Partial<MachineRow>, string][] = [
+    ['its own test', {}, 'fits: 13,689 of 20,464 MB, 256 of 800 shots tested'],
+    ['a result with texture streaming', { with_streaming: true },
+      'fits with texture streaming on: 13,689 of 20,464 MB, 256 of 800 shots tested'],
+    ["another machine's test", { reference_name: 'render-02' },
+      "fits (from render-02's test), 256 of 800 shots tested"],
+    ['does not fit: one shot is enough', { state: 'does_not_fit', lower_bound_mb: 19012 },
+      'does not fit: at least 19,012 MB on a 20,464 MB card'],
+  ];
+  for (const [name, overrides, text] of cases) {
+    it(name, () => {
+      expect(machineStateText(machineRow({ ...SAMPLED, ...overrides }))).toBe(text);
+    });
+  }
+
+  it('adds nothing when every shot was tested or the numbers are not known', () => {
+    const plain = 'fits: 13,689 of 20,464 MB';
+    expect(machineStateText(machineRow({ shots_total: 20, shots_tested: 20 }))).toBe(plain);
+    expect(machineStateText(machineRow({ shots_total: null, shots_tested: null }))).toBe(plain);
+  });
+});
+
 /** #732: the second memory test, with texture streaming on, after one that did not fit. */
 describe('machineRowText of a second test with texture streaming on (#732)', () => {
   const RESERVED: Partial<MachineRow> = { state: 'does_not_fit', lower_bound_mb: 20900, streaming_reserve_mb: 512 };

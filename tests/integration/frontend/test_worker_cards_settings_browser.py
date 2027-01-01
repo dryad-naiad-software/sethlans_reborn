@@ -144,6 +144,18 @@ def test_settings_card_and_alert_texts_with_markup_are_shown_as_text(page, worke
     assert errors == []
 
 
+def test_settings_alert_says_which_of_two_equal_cards(page, worker_ui):
+    """#893: a lost card named like one that is there."""
+    base_url, data_dir = worker_ui[0], worker_ui[1]
+    name = ui.CARDS[HIP_1][1]
+    lost = {**LOST_RECORD, 'name': name}
+    ui.seed_choice(data_dir, [lost], [ui.alert_record(lost['key'], name)])
+    errors = _open_settings(page, base_url, ui.PASSWORD)
+    expect(page.locator('#gc-alert-list strong')).to_have_text(f'{name} (PCI 51:00.0)')
+    expect(page.get_by_role('button', name=f'Dismiss the alert for {name} (PCI 51:00.0)')).to_be_visible()
+    assert errors == []
+
+
 def test_settings_open_alert_is_shown_and_dismiss_removes_it(page, worker_ui):
     """An open alert shows until dismissed (#341)."""
     base_url, data_dir = worker_ui

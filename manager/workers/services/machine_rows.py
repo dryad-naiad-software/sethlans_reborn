@@ -9,7 +9,7 @@ The machine list and the routing note's memory part of a measurement key
 
     {"worker", "name", "hostname", "online", "card_kind", "card_name", "card_total_mb", "state",
      "peak_mb", "lower_bound_mb", "driver_version", "reason", "covered", "stale_reason", "reference_name",
-     "with_streaming", "streaming_reserve_mb", "waiting_for", "ram"}
+     "with_streaming", "streaming_reserve_mb", "waiting_for", "ram", "shots_total", "shots_tested"}
 
 for every current record of the key (whatever its worker's state), plus a
 ``not_tried`` row for every eligible pair without one.  Eligible pairs are
@@ -30,7 +30,8 @@ hostname once removed), else null; ``waiting_for`` is the name of the lead
 worker whose test a not-tried online pair waits for (UP-5 step 4), else null.
 ``with_streaming`` marks a second test with texture streaming on (#732) while it runs, and
 its result when it really streamed; ``streaming_reserve_mb`` is above 0 only when nothing
-but that reserve made the result not fit.  The card
+but that reserve made the result not fit.  ``shots_total`` and ``shots_tested`` are the
+key's shots and how many of them the test saw (#841), once measured.  The card
 name and size come from the record once measured, else from the worker's
 stored card of that kind.
 
@@ -84,7 +85,7 @@ _RECORD_FIELDS = (
     'sequence', 'preset', 'gpu_name', 'gpu_total_mb', 'peak_mb', 'job_peak_max_mb', 'lower_bound_mb',
     'driver_version', 'verdict_source', 'ram', 'verdict', 'stale_reason', 'shared_peak_mb',
     'reference__worker_id', 'reference__worker_hostname', 'streaming_forced', 'streaming_reserve_mb',
-    'texture_streaming', 'worker__unreal_capabilities',
+    'texture_streaming', 'worker__unreal_capabilities', 'shots_total', 'shots_tested',
 )
 
 
@@ -213,6 +214,8 @@ class MachineCache:
             'streaming_reserve_mb': decisive_reserve_mb(record),
             'reference_name': self._reference_name(record),
             'waiting_for': None, 'ram': None if peak is None else record['ram'],
+            'shots_total': None if peak is None else record['shots_total'],
+            'shots_tested': None if peak is None else record['shots_tested'],
         }
 
     def _reference_name(self, record):
@@ -231,6 +234,7 @@ class MachineCache:
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
             'stale_reason': '', 'with_streaming': False, 'streaming_reserve_mb': 0,
             'reference_name': None, 'waiting_for': waiting, 'ram': None,
+            'shots_total': None, 'shots_tested': None,
         }
 
     def _waits(self, key, build, records):

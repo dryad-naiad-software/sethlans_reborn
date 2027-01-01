@@ -11,6 +11,7 @@ from typing import Iterable, List
 
 from sethlans_worker_agent import config_compute
 from sethlans_worker_agent.cards.brand import mixed_brands, mixed_text
+from sethlans_worker_agent.cards.identity import card_label
 from sethlans_worker_agent.cards.matching import BLENDER_HOLDING_KINDS
 
 
@@ -32,7 +33,7 @@ class StaleRevision(Exception):
 
 
 class CardHeld(Exception):
-    """A newly ticked card is named by an alert that holds it."""
+    """A newly ticked card is named by an alert that holds it; ``name`` tells it from a card of the same name."""
 
     def __init__(self, key: str, name: str):
         super().__init__(f'{name} has an open alert; dismiss it first')
@@ -65,7 +66,7 @@ def check_held(ticked, by_key, section) -> None:
     for key in ticked:
         card = by_key.get(key)
         if card is not None and key in held and newly_ticked(card, section.cards):
-            raise CardHeld(key, card.name)
+            raise CardHeld(key, card_label(card, by_key.values()))
 
 
 def check_values(method, gpu_mode, ticked, shown, by_key) -> None:
