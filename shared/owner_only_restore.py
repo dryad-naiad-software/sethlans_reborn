@@ -12,9 +12,11 @@ the files it uses:
 * manager: ``secret_key`` (its TLS key: ``sethlans_manager.tls_setup``)
 * worker: ``config.json`` and the key of its own self-signed certificate
 
-Left alone: a missing file, a link, anything but a regular file, a file of
-another account (reading it is refused elsewhere), and a file only its owner
-can use already. Files an administrator keeps elsewhere are never passed in:
+Left alone: a missing file, a link, anything but a regular file, a file only
+its owner can use already, and a file of another account. The last gets one
+warning: only ``sethlans.ini`` is refused when it is read, the others are used.
+
+Files an administrator keeps elsewhere are never passed in:
 certificates named by ``[tls]`` or the worker's own TLS settings, and a
 ``sethlans.ini`` outside the settings folder (``SETHLANS_SETTINGS_FILE``, a
 source checkout), which other tools may read on purpose.
@@ -43,6 +45,8 @@ def restore_owner_only(path) -> None:
         if not stat.S_ISREG(os.lstat(path).st_mode) or is_link(path):
             return
         if not owner_only_acl.is_owned_by_current_user(path):
+            logger.warning("%s belongs to another account, so its rights were left as they are; "
+                           "other accounts may be able to read it.", path)
             return
         if os.name == "nt":
             changed = _restore_windows(path)
@@ -96,7 +100,11 @@ def _restore_posix(path: Path) -> bool:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         found = os.fstat(fd)
-        if not stat.S_ISREG(found.st_mode) or found.st_uid != os.geteuid():
+        if not stat.S_ISREG(found.st_mode):
+            return False
+        if found.st_uid != os.geteuid():
+            logger.warning("%s belongs to another account, so its rights were left as they are; "
+                           "other accounts may be able to read it.", path)
             return False
         if stat.S_IMODE(found.st_mode) & 0o077 == 0:
             return False

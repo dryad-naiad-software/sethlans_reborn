@@ -75,13 +75,15 @@ def test_rights_for_the_user_alone_are_fine(tmp_path, mocker):
 
 
 def test_a_file_of_another_account_is_not_changed(tmp_path, mocker, caplog):
-    """Requirement: only files that pass the owner check are changed."""
+    """Requirement: only files that pass the owner check are changed; the log says so once, without the content."""
     path = _loose_file(tmp_path / "sethlans.ini")
     before = _rights(path)
     override_owner(mocker, "is_owned_by_current_user", {path: False})
     restore.restore_owner_only(path)
     assert _rights(path) == before
-    assert not caplog.records
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+    assert f"{path} belongs to another account" in caplog.text
+    assert "secret-content" not in caplog.text
 
 
 def test_a_link_is_never_followed(tmp_path):
