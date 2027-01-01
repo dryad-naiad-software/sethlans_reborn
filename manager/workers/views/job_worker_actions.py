@@ -23,6 +23,7 @@ from ..models.job_failures import KEEPS_AWAY
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..services.claim_device import device_of_claim
 from ..services.claim_generation import claim_key_of, is_same_claim
+from ..services.claim_limit import held_jobs_refusal
 from ..services.row_locks import lock_own_rows
 from ..services.worker_job_writes import JobWriteConflict
 from .job_output_upload import store_and_attach_output
@@ -77,7 +78,8 @@ def _claim_outcome(job, worker, claim_key=''):
         return PROJECT_PAUSED_MESSAGE
     # Renderer compatibility (defense-in-depth; Blender: the worker must
     # have the job's Blender version installed).
-    return strategy.claim_rejection(worker, job)
+    rejection = strategy.claim_rejection(worker, job)
+    return held_jobs_refusal(worker) if rejection is None else rejection
 
 
 def _worker_refusal(worker):
@@ -151,8 +153,9 @@ class JobWorkerActionsMixin:
             400 if worker_id is missing or invalid.
             404 if job not found.
             409 if job is already claimed or not in QUEUED status, the job,
-                its project or the whole queue is paused, or the
-                renderer strategy rejects this worker.
+                its project or the whole queue is paused, the renderer
+                strategy rejects this worker, or it already holds as
+                many jobs as one worker may (``claim_limit``).
         """
         worker, error_response = _claiming_worker(request)
         if error_response is not None:

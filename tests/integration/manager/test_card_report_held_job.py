@@ -12,13 +12,11 @@ endpoint, the stored row, the heartbeat answer, the admin listing and the
 OpenAPI schema.
 """
 
-import json
-
 import pytest
-from django.test import Client
 
 from tests.unit.manager.card_report_helpers import KEY_2, card, report
 from workers.models import Worker
+from .openapi_helpers import openapi_schema
 
 HB = '/api/heartbeat/'
 MAX_JOB_ID = 2 ** 31 - 1
@@ -97,9 +95,7 @@ class TestOpenAPI:
 
     @pytest.fixture
     def comps(self):
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))['components']['schemas']
+        return openapi_schema()['components']['schemas']
 
     def test_card_documents_an_optional_nullable_pair(self, comps):
         props = comps['WorkerCard']['properties']

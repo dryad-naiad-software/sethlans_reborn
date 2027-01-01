@@ -2,14 +2,14 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Writers for 16-bit PNG and TIFF pictures, fed one band of rows at a time (#663).
+Writers for 16-bit PNG and 16-bit or 8-bit TIFF pictures, fed one band of rows at a time (#663).
 
-A band is an ``L`` image holding the raw bytes of its rows: ``width *
-channels * 2`` wide, with the samples in the writer's byte order
-(``big_endian``).  Only the compressed result stays in memory.
+A band of a 16-bit picture is an ``L`` image holding the raw bytes of its
+rows: ``width * channels * 2`` wide, with the samples in the writer's byte
+order (``big_endian``).  A band of an 8-bit TIFF is an ordinary image of
+``channels`` bands.  What is written goes to the file ``out``, never to memory.
 """
 
-import io
 import struct
 import zlib
 
@@ -36,10 +36,11 @@ class PngWriter:
     """A 16-bit PNG, not interlaced, filter Up on every row."""
 
     big_endian = True
+    bottom_up = False
 
-    def __init__(self, size, channels, tags):
-        header = struct.pack('>IIBBBBB', size[0], size[1], 16, {1: 0, 3: 2, 4: 6}[channels], 0, 0, 0)
-        self._out = io.BytesIO()
+    def __init__(self, out, size, channels, tags, bits=16):
+        header = struct.pack('>IIBBBBB', size[0], size[1], bits, {1: 0, 3: 2, 4: 6}[channels], 0, 0, 0)
+        self._out = out
         self._out.write(b'\x89PNG\r\n\x1a\n' + png_chunk(b'IHDR', header) + tags)
         self._zlib = zlib.compressobj(ZLIB_LEVEL)
         self._last_row = None
@@ -71,11 +72,10 @@ class PngWriter:
     def finish(self):
         self._idat(self._zlib.flush())
         self._out.write(png_chunk(b'IEND', b''))
-        return self._out.getvalue()
 
 
 class TiffWriter:
-    """A little-endian 16-bit TIFF in strips: not compressed, or Deflate without a predictor.
+    """A little-endian TIFF in strips: not compressed, or Deflate without a predictor.
 
     Raises:
         AssemblyError: the file would pass classic TIFF's 4 GiB; for a file
@@ -83,18 +83,19 @@ class TiffWriter:
     """
 
     big_endian = False
+    bottom_up = False
 
-    def __init__(self, size, channels, alpha, compressed, icc):
+    def __init__(self, out, size, channels, alpha, compressed, icc, bits=16):
         self._size, self._channels, self._alpha = size, channels, alpha
-        self._compressed, self._icc = compressed, icc
-        row = size[0] * channels * 2
+        self._compressed, self._icc, self._bits = compressed, icc, bits
+        row = size[0] * channels * bits // 8
         strips = -(-size[1] // STRIP)
         if not compressed and row * size[1] + strips * 8 + len(icc or b'') + 512 > TIFF_LIMIT:
             raise AssemblyError(TOO_LARGE_FOR_TIFF)
         self._strip_bytes = row * STRIP
         self._pending = bytearray()
         self._offsets, self._counts = [], []
-        self._out = io.BytesIO()
+        self._out = out
         self._out.write(b'II*\0\0\0\0\0')  # the directory's offset is filled in at the end
 
     def add_rows(self, band):
@@ -120,7 +121,7 @@ class TiffWriter:
         """The directory's ``(tag, type, values)``, in ascending tag order."""
         width, height = self._size
         entries = [
-            (256, _LONG, [width]), (257, _LONG, [height]), (258, _SHORT, [16] * self._channels),
+            (256, _LONG, [width]), (257, _LONG, [height]), (258, _SHORT, [self._bits] * self._channels),
             (259, _SHORT, [8 if self._compressed else 1]), (262, _SHORT, [1 if self._channels == 1 else 2]),
             (273, _LONG, self._offsets), (277, _SHORT, [self._channels]), (278, _LONG, [STRIP]),
             (279, _LONG, self._counts), (282, _RATIONAL, [72, 1]), (283, _RATIONAL, [72, 1]),
@@ -155,4 +156,3 @@ class TiffWriter:
         self._write(struct.pack('<H', len(fields)) + b''.join(fields) + b'\0\0\0\0')
         self._out.seek(4)
         self._out.write(struct.pack('<I', directory))
-        return self._out.getvalue()

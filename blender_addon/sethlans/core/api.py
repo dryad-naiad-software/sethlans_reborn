@@ -11,6 +11,7 @@ are in ``client.py``; this class only adds the Blender endpoints and its
 """
 
 from .client import PinnedClient
+from .errors import ApiError
 
 
 class Client(PinnedClient):
@@ -43,6 +44,17 @@ class Client(PinnedClient):
     def create_project(self, body):
         """``POST /api/projects/`` (not abortable)."""
         return self.call('POST', '/api/projects/', body, abortable=False)
+
+    def check_upload(self, size):
+        """``GET /api/assets/upload-check/``: ``ApiError`` with the manager's reason when it would refuse ``size`` bytes.
+
+        A manager that does not know the address answers 403 or 404; the upload then decides alone.
+        """
+        try:
+            self.call('GET', f'/api/assets/upload-check/?size={int(size)}', expect_json=False)
+        except ApiError as exc:
+            if exc.status not in (403, 404):
+                raise
 
     def upload_scene(self, project_id, name, file_path, file_name, progress=None, blend_path=None):
         """``POST /api/assets/`` (multipart: ``project``, ``name``, ``blend_path`` for a zip, ``blend_file``)."""

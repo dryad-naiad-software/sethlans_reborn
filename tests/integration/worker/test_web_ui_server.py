@@ -138,7 +138,7 @@ def _post(url, data=None, headers=None):
 def test_status_returns_valid_json(web_ui):
     """GET /api/status returns valid JSON with expected fields."""
     url = f"{web_ui['base_url']}/api/status"
-    status, body = _get(url)
+    status, body = _get(url, {'Authorization': f"Bearer {web_ui['token']}"})
 
     assert status == 200
     assert 'worker' in body
@@ -152,7 +152,7 @@ def test_status_returns_valid_json(web_ui):
 def test_status_contains_worker_info(web_ui):
     """Status response includes worker hostname and ID."""
     url = f"{web_ui['base_url']}/api/status"
-    status, body = _get(url)
+    status, body = _get(url, {'Authorization': f"Bearer {web_ui['token']}"})
 
     assert status == 200
     worker = body['worker']
@@ -162,10 +162,10 @@ def test_status_contains_worker_info(web_ui):
 
 
 def test_status_no_auth_required(web_ui):
-    """Status endpoint does not require authentication."""
+    """The harmless part of the status needs no password: the tray and probes ask without one."""
     url = f"{web_ui['base_url']}/api/status"
-    status, _body = _get(url)
-    assert status == 200
+    status, body = _get(url)
+    assert status == 200 and body['locked'] is True
 
 
 def test_the_tray_reads_the_real_status(web_ui, mocker):

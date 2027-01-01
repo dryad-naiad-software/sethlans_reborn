@@ -12,7 +12,6 @@ from datetime import timedelta
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -22,6 +21,7 @@ from workers.serializers import WorkerSerializer
 from workers.serializers.workers import WorkerAnswerSerializer
 
 from .token_admin_helpers import HEARTBEAT_URL
+from .openapi_helpers import openapi_schema
 
 User = get_user_model()
 pytestmark = pytest.mark.django_db
@@ -171,10 +171,7 @@ class TestHeartbeatAnswer:
 @pytest.fixture(scope='module')
 def schema(django_db_blocker):
     with django_db_blocker.unblock():
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-    assert resp.status_code == 200
-    import json
-    return json.loads(resp.content.decode('utf-8'))
+        return openapi_schema()
 
 
 class TestSchema:

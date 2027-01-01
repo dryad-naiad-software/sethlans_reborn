@@ -110,9 +110,10 @@ def test_wrong_password_drops_it_and_says_so(page, worker_ui):
     page.click('#btn-pause')
     expect(page.locator('#w-pause-error')).to_have_text('Wrong password. Try again.')
     assert page.evaluate("sessionStorage.getItem('workerUIPassword')") is None
-    page.once('dialog', lambda dialog: dialog.accept(ui.PASSWORD))
+    page.click('#btn-pause')
+    page.fill('#ask-password', ui.PASSWORD)
     with page.expect_response('**/api/control/pause') as second:
-        page.click('#btn-pause')
+        page.keyboard.press('Enter')
     assert second.value.status == 200
     expect(page.locator('#w-pause-error')).to_have_text('')
     expect(page.locator('#w-state')).not_to_contain_text('Not taking')

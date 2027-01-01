@@ -2,13 +2,17 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """UR-DO-6: a user's scenes may not pass the limit; admins are exempt (checks one, two and the last)."""
+import logging
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection
 from django.test.utils import CaptureQueriesContext
 
+from sethlans_manager import disk_reserve
 from tests.integration.manager.scene_helpers import ASSETS_URL, files_under, scene_asset
+from workers.constants_scene import MAX_SCENE_FILE_SIZE
 from workers.models import Asset, ManagerSettings, Project
 from workers.renderers.blender import BlenderStrategy
 from workers.services import scene_limit
@@ -62,6 +66,25 @@ def test_the_second_check_refuses_over_the_limit_and_names_it(world, settings):
     assert '1 GB' in response.json()['detail']
     assert Asset.objects.filter(name='NewScene').count() == 0
     assert scene_files(settings) == before
+
+
+def test_a_page_learns_the_reason_before_it_sends(world, monkeypatch):
+    """The upload's own checks by size alone: room to the byte, the limit, the largest file, a full disk."""
+    def ask(size):
+        answer = world.ann.get(f'{ASSETS_URL}upload-check/', {'size': size})
+        return answer.status_code, answer.data and dict(answer.data)
+
+    set_limit(1)
+    assert ask(GB - ANN_USED) == (204, None)
+    status, body = ask(GB - ANN_USED + 1)
+    assert (status, body['code']) == (400, 'scene_limit') and '1 GB' in body['detail']
+    assert ask(MAX_SCENE_FILE_SIZE + 1) == (400, {'blend_file': ['File exceeds 10240MB limit.']})
+    assert ask('')[0] == ask(-1)[0] == 400
+    monkeypatch.setattr(disk_reserve, 'free_bytes', lambda _folder: 0)
+    levels = []
+    monkeypatch.setattr(disk_reserve.logger, 'log', lambda level, *_args: levels.append(level))
+    assert ask(1) == (507, {'code': 'disk_full', 'detail': disk_reserve.DISK_FULL_TEXT})
+    assert levels == [logging.DEBUG]  # only asked: no warning, which an upload that is refused writes
 
 
 def test_exactly_at_the_limit_is_allowed(world):

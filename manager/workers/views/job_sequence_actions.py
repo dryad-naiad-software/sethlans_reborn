@@ -30,6 +30,7 @@ from rest_framework.response import Response
 
 from shared.unreal.shots_result import FACT_KEYS, TOP_KEYS
 
+from .. import upload_room
 from ..models import Job
 from ..serializers.sequence_results import (
     FrameUploadRequestSerializer, FrameUploadResponseSerializer, PieceGpuSerializer,
@@ -78,10 +79,16 @@ class JobSequenceActionsMixin:
     """Adds the worker's ``shots_result``, ``frames`` and ``piece_result`` actions to ``JobViewSet``."""
 
     def initialize_request(self, request, *args, **kwargs):
-        """Frame and sound uploads go to temporary files only, set before anything reads the body (FR-BL-3)."""
+        """Frame and sound uploads go to temporary files only, set before anything reads the body (FR-BL-3).
+
+        These and the rendered picture are stored only while the disk has room (``upload_room``).
+        """
         drf_request = super().initialize_request(request, *args, **kwargs)
-        if getattr(self, 'action', None) in TEMP_FILE_ACTIONS:
-            request.upload_handlers = [TemporaryFileUploadHandler(request)]
+        action_name = getattr(self, 'action', None)
+        if action_name in TEMP_FILE_ACTIONS:
+            request.upload_handlers = [upload_room.for_results(request), TemporaryFileUploadHandler(request)]
+        elif action_name == 'upload_output':
+            request.upload_handlers = [upload_room.for_results(request), *request.upload_handlers]
         return drf_request
 
     @extend_schema(

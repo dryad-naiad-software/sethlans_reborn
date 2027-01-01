@@ -94,7 +94,7 @@ def gpu_memory_payload() -> Optional[dict]:
 def share_note() -> str:
     """Why the Unreal project share cannot be used, for this worker's own page (UL-SH-4, UL-SH-7).
 
-    It names no local folder: the page is readable without the password. The
+    It names no local folder: the page is also read from other computers. The
     module is looked up, never imported here: a worker without Unreal imports
     nothing. Fallback ``''``.
     """

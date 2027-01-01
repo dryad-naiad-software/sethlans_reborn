@@ -40,13 +40,18 @@ from .runner import read_scene
 _SERIES = re.compile(r'\A[0-9]{1,3}\.[0-9]{1,3}\Z')
 
 
+def check_size(size, max_size=MAX_SCENE_FILE_SIZE) -> None:
+    """``ValidationError`` for a scene file of more than ``max_size`` bytes."""
+    if size > max_size:
+        raise serializers.ValidationError(f"File exceeds {max_size // (1024 * 1024)}MB limit.")
+
+
 def scene_kind(uploaded, max_size=MAX_SCENE_FILE_SIZE) -> str:
     """``'blend'`` or ``'zip'`` for an uploaded file (SC-UP-1); ``ValidationError`` otherwise."""
     by_name = kind_from_name(getattr(uploaded, 'name', ''))
     if by_name is None:
         raise serializers.ValidationError(WRONG_EXTENSION)
-    if uploaded.size > max_size:
-        raise serializers.ValidationError(f"File exceeds {max_size // (1024 * 1024)}MB limit.")
+    check_size(uploaded.size, max_size)
     if kind_from_head(read_head(uploaded)) != by_name:
         raise serializers.ValidationError(WRONG_MAGIC)
     return by_name

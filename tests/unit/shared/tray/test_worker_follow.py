@@ -26,7 +26,7 @@ from tests.unit.shared.tray.conftest import action, texts  # noqa: E402
 
 WORKER_ONLY = Phase("RUNNING", mode="worker")
 BOTH = Phase("RUNNING", 8080, mode="manager_worker")
-RENDERING = {"worker": {"manager_state": "accepted", "paused": False, "boot_id": "a"}, "active_jobs": [{}]}
+RENDERING = {"worker": {"manager_state": "accepted", "paused": False, "boot_id": "a"}, "rendering": 1}
 
 
 @pytest.fixture

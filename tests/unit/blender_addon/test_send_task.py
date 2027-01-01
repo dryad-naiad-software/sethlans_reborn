@@ -28,8 +28,9 @@ from ._fakes import (BLEND, COPY_BYTES, PROJECT_DIR, PROJECT_ID, TOKEN, URL, Fak
 PID = PROJECT_ID
 NEW = dict(project_mode=PROJECT_NEW, project_id=None, project_series=None)
 PROJECT = {"id": PID, "name": "Shot project", "renderer": "BLENDER", "blender_version_details": {"major": 4, "minor": 5}}
+CHECK = ('GET', '/api/assets/upload-check/')
 CREATE, ASSETS, JOBS = ('POST', '/api/projects/'), ('POST', '/api/assets/'), ('POST', '/api/jobs/')
-ANSWERS = {CREATE: (201, PROJECT), ASSETS: (201, {"id": "a-1"}), JOBS: (201, {"id": "j-1"})}
+ANSWERS = {CHECK: (204, None), CREATE: (201, PROJECT), ASSETS: (201, {"id": "a-1"}), JOBS: (201, {"id": "j-1"})}
 WAIT = 5
 # A leftover outside the project folder: never zipped, so it stays a PF-W6 finding.
 OUTSIDE_VDB = os.path.join(os.path.dirname(PROJECT_DIR), "other", "a.vdb")
@@ -84,7 +85,8 @@ class TestSend:
         assert msgs[-1] == ('done', {"kind": "job", "job_id": "j-1", "job_name": "Shot one", "project_id": PID,
                                      "project_name": "Shot project", "url": f"{URL}/projects/{PID}"})
         manager = env.manager
-        assert manager.calls == [CREATE, ASSETS, JOBS]
+        assert manager.calls == [CHECK, CREATE, ASSETS, JOBS]
+        assert manager.conns[0].query == f"size={len(COPY_BYTES)}"
         assert manager.conn_for('/api/projects/').json_body() == {"name": "Shot project", "renderer": "BLENDER"}
         assert manager.conn_for('/api/jobs/').json_body()["asset_id"] == "a-1"
         assert {conn.headers['Authorization'] for conn in manager.conns} == {f"Bearer {TOKEN}"}
@@ -100,8 +102,8 @@ class TestSend:
 
     @pytest.mark.parametrize('step, calls, final', [
         ('pack', [], ('cancelled', "Cancelled.")),
-        ('upload', [ASSETS], ('cancelled', "Cancelled.")),
-        ('job', [ASSETS], ('cancelled', "Cancelled. The scene was uploaded but the job was not created.")),
+        ('upload', [CHECK, ASSETS], ('cancelled', "Cancelled.")),
+        ('job', [CHECK, ASSETS], ('cancelled', "Cancelled. The scene was uploaded but the job was not created.")),
     ])
     def test_cancel_stops_the_step_and_cleans_up(self, env, step, calls, final):
         """BA-UP-1 / BA-PK-1: Cancel during pack kills the child; during the upload it cuts the socket; at the job
@@ -112,9 +114,9 @@ class TestSend:
         if step == 'pack':
             env.popen.on_wait = lambda proc: task.cancel()
         elif step == 'upload':
-            env.manager.hook = lambda conn: task.cancel()
+            env.manager.hook = lambda conn: conn.method == 'POST' and task.cancel()
         else:
-            env.manager.answer_hook = lambda conn: task.cancel()
+            env.manager.answer_hook = lambda conn: conn.method == 'POST' and task.cancel()
         msgs = _finish(task.start())
         assert msgs[-1] == final
         assert env.manager.calls == calls
@@ -138,6 +140,35 @@ class TestSend:
         assert msgs[-1] == ('error', text)
         assert _outbox(env) == []
 
+    @pytest.mark.parametrize('status, answer', [
+        (507, {"code": "disk_full", "detail": "The manager's disk is full."}),
+        (400, {"code": "scene_limit", "detail": "Your scenes may take 1 GB."}),
+    ], ids=['disk-full', 'scene-limit'])
+    def test_a_scene_the_manager_has_no_room_for_is_not_sent(self, env, status, answer):
+        """The manager's sentence is the error; no project is made and nothing is uploaded."""
+        env.manager.answers[CHECK] = (status, answer)
+        assert _finish(env.make(**NEW).start())[-1] == ('error', answer['detail'])
+        assert env.manager.calls == [CHECK]
+        assert _outbox(env) == []
+
+    @pytest.mark.parametrize('status', [403, 404])
+    def test_a_manager_that_does_not_know_the_check_gets_the_upload(self, env, status):
+        """An older manager refuses the check's address; the send goes on as without it."""
+        env.manager.answers[CHECK] = (status, {"detail": "Not allowed for a Blender connection."})
+        assert _finish(env.make().start())[-1][0] == 'done'
+        assert env.manager.calls == [CHECK, ASSETS, JOBS]
+
+    @pytest.mark.parametrize('error', [ConnectionResetError, ConnectionAbortedError, BrokenPipeError])
+    def test_an_upload_that_breaks_does_not_say_the_manager_is_unreachable(self, env, error):
+        """The connection was open, so the sentence names the upload, the same one on every system."""
+        def cut(conn):
+            if conn.path == ASSETS[1]:
+                raise error("cut")
+
+        env.manager.hook = cut
+        assert _finish(env.make().start())[-1] == (
+            'error', "The connection to the manager broke during the upload: the connection was reset. Try again.")
+
     def test_pf_e13_for_a_new_project_stops_before_upload(self, env):
         """BA-UP-1 step 3 / PF-E13: a new project whose series cannot open the file stops the send before any
         upload; the project stays and is posted."""
@@ -147,7 +178,7 @@ class TestSend:
         [findings] = [m[1] for m in msgs if m[0] == 'findings']
         assert [f.code for f in findings] == ['PF-E13']
         assert msgs[-1] == ('error', findings[0].text)
-        assert env.manager.calls == [CREATE]
+        assert env.manager.calls == [CHECK, CREATE]
         assert _outbox(env) == []
 
     def test_child_that_cannot_start_is_a_pack_failure(self, env):
@@ -164,7 +195,7 @@ class TestSend:
         env.manager.answers[CREATE] = (201, dict(PROJECT, id="../p-1"))
         msgs = _finish(env.make(**NEW).start())
         assert msgs[-1] == ('error', "The manager's answer has no valid project id.")
-        assert env.manager.calls == [CREATE]
+        assert env.manager.calls == [CHECK, CREATE]
         assert _outbox(env) == []
 
     def test_findings_pause_keeps_the_work_folder_fresh(self, env, monkeypatch):
@@ -185,8 +216,8 @@ class TestSend:
         assert touched[0] == os.path.dirname(env.popen.procs[0].argv[-3])
 
     @pytest.mark.parametrize('answer, final, calls', [
-        ('resume', 'done', [ASSETS, JOBS]),
-        ('cancel', 'cancelled', []),
+        ('resume', 'done', [CHECK, CHECK, ASSETS, JOBS]),
+        ('cancel', 'cancelled', [CHECK]),
     ], ids=['send-anyway', 'cancel'])
     def test_new_leftovers_pause_for_send_anyway(self, env, answer, final, calls):
         """BA-UP-1 step 3 / PF-W6: new leftovers post findings and wait for Send anyway; Cancel ends the wait."""
@@ -194,7 +225,7 @@ class TestSend:
         task = env.make().start()
         paused = _until(task, 'findings')
         assert [f.code for f in paused[-1][1]] == ['PF-W6']
-        assert env.manager.calls == []
+        assert env.manager.calls == [CHECK]
         getattr(task, answer)()
         msgs = _finish(task)
         assert msgs[-1][0] == final

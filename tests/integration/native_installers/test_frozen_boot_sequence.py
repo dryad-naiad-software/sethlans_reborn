@@ -225,7 +225,7 @@ class TestInProcessMigrationRunner:
             'django.core.management.call_command', mock_cmd,
         )
         run_collectstatic_inprocess()
-        mock_cmd.assert_called_once_with('collectstatic', '--noinput')
+        mock_cmd.assert_called_once_with('collectstatic', '--noinput', '--clear', '--verbosity=0')
 
     def test_inprocess_migrate_exits_on_failure(self, monkeypatch):
         """run_migrations_inprocess calls sys.exit on failure."""

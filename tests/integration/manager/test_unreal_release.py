@@ -4,23 +4,22 @@
 """
 Integration tests: ``POST /api/jobs/{id}/release/`` (Unreal foundation
 FR-RT-11, FR-RT-13, FR-T-3, AC-22; ``shutdown`` is uncounted, #695, and so is
-``main_memory_low``, #803).
+``main_memory_low``, #803, and ``manager_disk_full``).
 """
 
-import json
-
 import pytest
-from django.test import Client
 from django.utils import timezone
 
 from workers.models import Job, JobStatus
 from workers.views.job_release_actions import RELEASE_REASONS
 
 from .unreal_helpers import unreal_asset
+from .openapi_helpers import openapi_schema
 
 COUNTED_REASONS = ('dispatch_failed', 'share_unavailable', 'local_conflict', 'worker_hardware_changed')
 UNCOUNTED = {'shutdown': 'Interrupted: worker_shutdown',
-             'main_memory_low': 'Interrupted: the computer ran low on main memory'}
+             'main_memory_low': 'Interrupted: the computer ran low on main memory',
+             'manager_disk_full': "Interrupted: the manager's disk had no room for the finished result"}
 
 pytestmark = pytest.mark.usefixtures('holds_first_claim')
 
@@ -148,8 +147,6 @@ class TestRelease:
 
 @pytest.mark.django_db
 def test_openapi_release_reason_enum():
-    resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-    assert resp.status_code == 200
-    enum = json.loads(resp.content.decode('utf-8'))['components']['schemas']['JobReleaseReasonEnum']['enum']
+    enum = openapi_schema()['components']['schemas']['JobReleaseReasonEnum']['enum']
     assert enum == list(RELEASE_REASONS)
     assert 'worker_hardware_changed' in enum

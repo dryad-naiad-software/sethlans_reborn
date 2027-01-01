@@ -14,6 +14,7 @@ Who does what:
 
 * Network thread: :meth:`UploadGate.begin` (judge the headers, queue the
   lookup), :meth:`UploadGate.settled` (is there an answer yet?),
+  :meth:`UploadGate.no_room` (the free space for an accepted body),
   :meth:`UploadGate.cancel` (the connection is gone).
 * Gate thread: :meth:`UploadGate.run_next`. It writes its answer into the
   :class:`Check` (:meth:`UploadGate.answer`) and wakes the network loop.
@@ -32,7 +33,7 @@ import threading
 import time
 from collections import deque
 
-from sethlans_manager import upload_auth
+from sethlans_manager import disk_reserve, upload_auth
 from sethlans_manager.upload_refusals import too_busy
 
 logger = logging.getLogger(__name__)
@@ -55,12 +56,14 @@ class UploadGate:
 
     :param wake: wakes the network loop; called on the gate thread.
     :param judge: for the start self-test; default ``upload_auth.judge_headers``.
+    :param room: for the start self-test; default ``disk_reserve.body_refusal``.
     :param run_thread: False: nothing starts a thread, the caller works the queue off.
     """
 
-    def __init__(self, wake, *, judge=None, clock=time.monotonic, seconds: float = CHECK_SECONDS,
+    def __init__(self, wake, *, judge=None, room=None, clock=time.monotonic, seconds: float = CHECK_SECONDS,
                  max_waiting: int = MAX_WAITING, run_thread: bool = True):
         self._wake, self._judge, self.clock = wake, judge, clock
+        self._room = room
         self.seconds, self.max_waiting, self._run_thread = seconds, max_waiting, run_thread
         self._changed = threading.Condition()  # guards the queue, the checks and ``stopped``
         self._queue = deque()
@@ -87,6 +90,10 @@ class UploadGate:
             self._queue.append(check)
             self._changed.notify()
         return None, check
+
+    def no_room(self, path: str, size: int):
+        """The error when the disk has no room for ``size`` more bytes of a body, else ``None``. Never raises."""
+        return (self._room or disk_reserve.body_refusal)(path, size)
 
     def _ensure_thread(self) -> None:
         if self._run_thread and (self.thread is None or not self.thread.is_alive()):

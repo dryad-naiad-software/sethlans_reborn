@@ -229,7 +229,8 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   Step 2: `--setup-file <answers> --setup-result <file> --no-browser`,
   without `--setup-only`: the result says saved, the launcher reaches
   `RUNNING`, the manager's health answers `mode: normal` through Caddy,
-  the worker page's health answers, the admin logs in,
+  the worker page's health answers, the admin logs in and gets the API
+  documentation,
   `unattended-setup.log` and `setup/answers_used` are written, the
   answers file is unchanged, and no old setup file or plain password is
   left anywhere. Step 3: the same command again is skipped, setup stays

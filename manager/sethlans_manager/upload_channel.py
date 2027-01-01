@@ -27,6 +27,11 @@ The answer is applied in ``handle_write`` and not in ``readable()``: Waitress
 may close the channel while it handles bytes, and the loop allows for that
 only while it handles events.
 
+An accepted body is stored only while the disk has room for it
+(``disk_reserve``): looked at before the first byte, with the size the
+headers name, and again every ``CHECK_STEP`` bytes. A body stopped on its way
+is complete with its error, and what was stored of it is freed.
+
 A connection that closes while it waits (time-out, server stop) gives its
 place in the queue back. A client that goes away unseen is noticed when
 the answer is applied, or at the next read.
@@ -46,6 +51,7 @@ import weakref
 from waitress.channel import HTTPChannel
 from waitress.parser import HTTPRequestParser
 
+from sethlans_manager import disk_reserve
 from sethlans_manager.upload_refusals import Unauthorized
 
 
@@ -57,6 +63,7 @@ class GatedParser(HTTPRequestParser):
     check = None  # the pending ``upload_gate.Check`` while the request waits
     _kept = b''
     _answered = False
+    _looked_at = None  # the body bytes at the last look at the disk, once the body is accepted
 
     def begin_check(self):
         """``(error, check)``, see ``UploadGate.begin``."""
@@ -64,6 +71,10 @@ class GatedParser(HTTPRequestParser):
             # A pipelined request behind a refused one is never run: no lookup.
             return Unauthorized("The connection is closing."), None
         return self.channel.server.upload_gate.begin(self.path, self.headers)
+
+    def no_room(self, size: int):
+        """The error when the disk has no room for ``size`` more bytes, see ``UploadGate.no_room``."""
+        return self.channel.server.upload_gate.no_room(self.path, size)
 
     def received(self, data):
         if self.check is not None:
@@ -74,11 +85,34 @@ class GatedParser(HTTPRequestParser):
             error, self.check = self.begin_check()
             if error is not None:
                 self._refuse(error)
-            elif self.check is not None:
+            elif self.check is None:
+                self._accept()
+            else:
                 self._expects_continue, self.expect_continue = self.expect_continue, False
                 self.channel.waiting = self
                 return consumed - 1
+        elif self._looked_at is not None and not self.completed and self._disk_filled_up():
+            return len(data)
         return consumed
+
+    def _accept(self) -> bool:
+        """The sender may upload: True when the disk has room too, else the request is refused."""
+        error = self.no_room(self.content_length)
+        if error is not None:
+            self._refuse(error)
+            return False
+        self._looked_at = 0
+        return True
+
+    def _disk_filled_up(self) -> bool:
+        """Another look at the disk once enough of the body has come; True: the request is refused."""
+        if self.body_bytes_received - self._looked_at < disk_reserve.CHECK_STEP:
+            return False
+        self._looked_at = self.body_bytes_received
+        error = self.no_room(0)
+        if error is not None:
+            self._refuse(error)
+        return error is not None
 
     def _keep(self, data):
         self._kept += data
@@ -94,6 +128,8 @@ class GatedParser(HTTPRequestParser):
         error, self.check = self.check.error, None
         if error is not None:
             self._refuse(error)
+            return len(data)
+        if not self._accept():
             return len(data)
         self.expect_continue = self._expects_continue
         return 1  # the last byte of the headers, parsed before

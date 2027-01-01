@@ -4,7 +4,8 @@
 """
 Integration tests: yield-requeue for deliberate worker stops (#246, #247).
 
-* ``worker_shutdown`` is never counted against the auto-requeue limit.
+* ``worker_shutdown`` and ``manager_disk_full`` are never counted against
+  the auto-requeue limit.
 * ``worker_hardware_changed`` is counted (shared ``auto_requeue_count``,
   ERROR above the limit), together with the reaper and reconciliation.
 * A hand-back carrying a stale ``worker_boot_id`` (an old process) gets
@@ -41,15 +42,19 @@ def _hand_back(client, worker, job, reason, **extra):
 @pytest.mark.django_db
 class TestShutdown:
 
-    def test_repeated_shutdown_hand_backs_are_never_counted(self, booted, asset):
+    @pytest.mark.parametrize('reason, message', [
+        ('worker_shutdown', 'Interrupted: worker_shutdown'),
+        ('manager_disk_full', "Interrupted: the manager's disk had no room for the finished result"),
+    ])
+    def test_repeated_hand_backs_are_never_counted(self, booted, asset, reason, message):
         worker, client = booted
         job = _queued_job(asset)
         for attempt in range(1, 6):
-            resp = _hand_back(client, worker, job, 'worker_shutdown')
+            resp = _hand_back(client, worker, job, reason)
             assert resp.data == {'status': 'requeued'}
             assert (job.status, job.assigned_worker_id) == (JobStatus.QUEUED, None)
             assert (job.auto_requeue_count, job.yield_requeue_count) == (0, attempt)
-            assert job.error_message == 'Interrupted: worker_shutdown'
+            assert job.error_message == message
 
 
 @pytest.mark.django_db

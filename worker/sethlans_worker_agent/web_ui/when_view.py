@@ -4,8 +4,9 @@
 """
 What the worker page shows and accepts for when this machine renders (issue #886).
 
-``view()`` is the answer of ``GET /api/when/``. Anybody on the network may ask
-for it, so it gives the rules and never whether somebody is at the computer.
+``view()`` is the answer of ``GET /api/when/``, for somebody with the page
+password or on this same computer. It gives the rules and never whether
+somebody is at the computer.
 ``parse_body()`` checks the body of ``POST /api/control/when``.
 """
 import json

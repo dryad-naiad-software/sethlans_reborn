@@ -11,6 +11,7 @@ import io
 import pytest
 
 from workers.constants import RenderSettings
+from workers.image_assembler import _get_format_config
 
 
 # ---- validate_render_settings ----
@@ -174,62 +175,19 @@ class TestCheckExrHdrMagic:
 
 class TestGetFormatConfig:
 
-    def _get_config(self, render_settings):
-        from workers.image_assembler import _get_format_config
-        return _get_format_config(render_settings)
+    @pytest.mark.parametrize('settings, expected', [
+        ({}, ('PNG', '.png')),
+        ({RenderSettings.IMAGE_FILE_FORMAT: 'TARGA'}, ('TGA', '.tga')),
+        ({RenderSettings.IMAGE_FILE_FORMAT: 'JPEG'}, ('JPEG', '.jpg')),
+    ], ids=['default-png', 'targa', 'jpeg'])
+    def test_format_and_extension(self, settings, expected):
+        """The joined picture has the render's own format; PNG when none is set."""
+        assert _get_format_config(settings)[:2] == expected
 
-    def test_default_png(self):
-        pillow_fmt, ext, mode, kwargs = self._get_config({})
-        assert pillow_fmt == 'PNG'
-        assert ext == '.png'
-        assert mode == 'RGBA'
-        assert kwargs == {}
-
-    def test_jpeg_format(self):
+    @pytest.mark.parametrize('quality, expected', [(None, 90), (75, 75), (-5, 1), (200, 100)])
+    def test_jpeg_quality_is_kept_within_1_to_100(self, quality, expected):
+        """A JPEG has the render's quality, 90 when none is set."""
         settings = {RenderSettings.IMAGE_FILE_FORMAT: 'JPEG'}
-        pillow_fmt, ext, mode, kwargs = self._get_config(settings)
-        assert pillow_fmt == 'JPEG'
-        assert ext == '.jpg'
-        assert mode == 'RGB'
-        assert kwargs == {'quality': 90}
-
-    def test_jpeg_custom_quality(self):
-        settings = {
-            RenderSettings.IMAGE_FILE_FORMAT: 'JPEG',
-            RenderSettings.IMAGE_QUALITY: 75,
-        }
-        _, _, _, kwargs = self._get_config(settings)
-        assert kwargs == {'quality': 75}
-
-    def test_jpeg_quality_clamped_low(self):
-        settings = {
-            RenderSettings.IMAGE_FILE_FORMAT: 'JPEG',
-            RenderSettings.IMAGE_QUALITY: -5,
-        }
-        _, _, _, kwargs = self._get_config(settings)
-        assert kwargs == {'quality': 1}
-
-    def test_jpeg_quality_clamped_high(self):
-        settings = {
-            RenderSettings.IMAGE_FILE_FORMAT: 'JPEG',
-            RenderSettings.IMAGE_QUALITY: 200,
-        }
-        _, _, _, kwargs = self._get_config(settings)
-        assert kwargs == {'quality': 100}
-
-    def test_bmp_uses_rgb_mode(self):
-        settings = {RenderSettings.IMAGE_FILE_FORMAT: 'BMP'}
-        _, _, mode, _ = self._get_config(settings)
-        assert mode == 'RGB'
-
-    def test_tiff_uses_rgba_mode(self):
-        settings = {RenderSettings.IMAGE_FILE_FORMAT: 'TIFF'}
-        _, _, mode, _ = self._get_config(settings)
-        assert mode == 'RGBA'
-
-    def test_targa_format(self):
-        settings = {RenderSettings.IMAGE_FILE_FORMAT: 'TARGA'}
-        pillow_fmt, ext, mode, _ = self._get_config(settings)
-        assert pillow_fmt == 'TGA'
-        assert ext == '.tga'
-        assert mode == 'RGBA'
+        if quality is not None:
+            settings[RenderSettings.IMAGE_QUALITY] = quality
+        assert _get_format_config(settings)[2] == expected

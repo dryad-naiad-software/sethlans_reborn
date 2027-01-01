@@ -38,7 +38,8 @@ def reject_user_view(request, pk):
 @extend_schema(tags=['Management UI'], request=ResetPasswordRequest,
                responses={200: UserRow, 400: OpenApiResponse(description="Password errors."), **REFUSALS},
                description="Sets a new password the person must change at the next sign in, and disconnects "
-                           "their computers (client tokens and unused pairing codes).")
+                           "their computers (client tokens and unused pairing codes). 409 for your own account: "
+                           "that password is changed through auth/password/.")
 @admin_session_view(['POST'])
 def reset_password_view(request, pk):
     body = ResetPasswordRequest(data=request.data)

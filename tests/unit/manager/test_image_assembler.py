@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 
+from tests._tiles16_files import join_tiles
 from workers.image_assembler import _stitch_tiles
 from workers.tile_images import MISPLACED_TILES, TILE_COORD_REGEX
 
@@ -50,7 +51,7 @@ class TestStitchTiles:
             for (x, y), color in colors.items()
         ]
 
-        data, ext = _stitch_tiles(jobs, (5, 3), (2, 2), {})
+        data, ext = join_tiles(jobs, (5, 3), (2, 2), {})
 
         assert ext == '.png'
         with Image.open(io.BytesIO(data)) as result:
@@ -77,10 +78,10 @@ class TestStitchTiles:
         ['P_Tile_0_0'],
     ], ids=['no-place', 'place-twice', 'outside', 'one-too-many', 'one-missing'])
     def test_tiles_that_do_not_fill_the_grid_once_fail_before_any_image_is_read(self, names, mocker):
-        """#644: VO-TILE-4; no image is opened or made, and the reason names no job."""
+        """#644: VO-TILE-4; no image is opened and no file made, and the reason names no job."""
         jobs = [_tile_job(name, (2, 4), (0, 0, 0, 255)) for name in names]
         opened = mocker.patch('workers.tile_images.Image.open')
-        made = mocker.patch('workers.image_assembler.Image.new')
+        made = mocker.patch('workers.image_assembler.tempfile.TemporaryFile')
 
         with pytest.raises(ValueError) as failure:
             _stitch_tiles(jobs, (4, 4), (2, 1), {})

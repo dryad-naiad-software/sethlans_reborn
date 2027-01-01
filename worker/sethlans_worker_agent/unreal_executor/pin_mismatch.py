@@ -21,7 +21,7 @@ as a wrong render. It must not fail one job after another:
 Where UNC paths open as they are there is no folder to set wrongly, and
 nothing here applies. The folder in use is named only in the worker's log:
 the outcome's text goes to the manager, and the share's state to the worker
-page, which is readable without the password.
+page, which is also read from other computers.
 """
 import logging
 from typing import Optional

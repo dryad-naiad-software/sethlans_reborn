@@ -49,7 +49,7 @@ export class SceneUpload {
     name.markAsTouched();
   }
 
-  /** Creates the project when there is none yet, then sends the file; `changed` names the project made or dropped. */
+  /** Asks whether the file may come, creates the project when there is none yet, then sends the file; `changed` names the project made or dropped. */
   start(changed: (projectId: string | null) => void): void {
     const store = this.store;
     const file = this.file();
@@ -57,6 +57,17 @@ export class SceneUpload {
     this.abandoned = false;
     store.error.set('');
     this.progress.set(0);
+    this.sending = this.assets.checkUpload(file.size).subscribe({
+      next: () => this.allowed(file, changed),
+      error: err => {
+        this.progress.set(null);
+        store.error.set(this.reason(err));
+      },
+    });
+  }
+
+  private allowed(file: File, changed: (projectId: string | null) => void): void {
+    const store = this.store;
     const existing = store.project();
     if (existing) {
       this.send(existing, file, changed);
@@ -100,6 +111,12 @@ export class SceneUpload {
     this.projects.delete(project.id).subscribe({ error: () => undefined });
   }
 
+  /** Without an answer (`status` 0) the connection broke off; the next try asks the manager first again. */
+  private reason(err: { status?: number; error?: Record<string, unknown> }): string {
+    return sceneCallErrorText(err, err.status === 0
+      ? 'The connection to the manager broke off. Try again.' : 'Asset upload failed');
+  }
+
   private send(project: Project, file: File, changed: (projectId: string | null) => void): void {
     this.sending = this.assets.upload(project.id, file.name, file).subscribe({
       next: event => {
@@ -114,7 +131,7 @@ export class SceneUpload {
       },
       error: err => {
         this.progress.set(null);
-        const reason = sceneCallErrorText(err, 'Asset upload failed');
+        const reason = this.reason(err);
         this.store.error.set(reason);
         if (project.id !== this.made) return;
         this.delete(project);

@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The worker poll's ``scene_guard`` follows the project's owner (UR-SC-4).
+The worker poll's ``scene_guard`` follows the scene's uploader and the project's owner (UR-SC-4).
 
-True for a project of a person and for one with no owner; false for one of an admin. The owner and its
-worker-profile check are read with the poll's own query, so more jobs add no queries.
+These scenes were all uploaded by an admin: true for a project of a person and for one with no owner; false for one
+of an admin. The uploader's part is in ``accounts/test_scene_uploader_guard.py``. Both facts are read with the
+poll's own query, so more jobs add no queries.
 """
 import pytest
 from django.db import connection
@@ -32,7 +33,8 @@ def _poll(client):
 
 def _asset_of(asset, owner, name):
     project = Project.objects.create(name=name, blender_version=asset.project.blender_version, owner=owner)
-    return type(asset).objects.create(project=project, name=name, blend_file=asset.blend_file.name)
+    return type(asset).objects.create(project=project, name=name, blend_file=asset.blend_file.name,
+                                      uploaded_by_admin=True)
 
 
 def test_the_poll_says_who_is_guarded(worker_with_token, asset, admin_user):

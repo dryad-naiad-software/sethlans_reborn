@@ -6,7 +6,9 @@
 
 :func:`state_from` turns an answer of the worker's ``GET /api/status`` into
 one of the states below; :data:`TEXTS` holds the only words the tray shows
-for them. Nothing from the answer itself is ever displayed. No Qt here.
+for them. Nothing from the answer itself is ever displayed. Only keys that
+the page gives to everybody are read (``rendering``, the number of running
+jobs, and ``worker``), so the tray needs no page password. No Qt here.
 """
 
 from __future__ import annotations
@@ -56,8 +58,8 @@ def state_from(answer: Any) -> str:
     worker = answer.get("worker") if isinstance(answer, dict) else None
     if not isinstance(worker, dict):
         raise WrongAnswer("no worker object")
-    jobs, paused, manager = answer.get("active_jobs"), worker.get("paused"), worker.get("manager_state")
-    if not (isinstance(jobs, list) and isinstance(paused, bool) and isinstance(manager, str)):
+    jobs, paused, manager = answer.get("rendering"), worker.get("paused"), worker.get("manager_state")
+    if not (type(jobs) is int and isinstance(paused, bool) and isinstance(manager, str)):
         raise WrongAnswer("a key is missing or of the wrong type")
     if jobs:
         return RENDERING_PAUSED if paused else RENDERING

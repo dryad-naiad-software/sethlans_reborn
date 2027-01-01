@@ -10,11 +10,9 @@ heartbeat racing a Remove (WM-GATE-4), the name fill of ``Worker.save()``
 parameter and a pending worker's platform in the Blender cache (WM-ENR-2).
 """
 
-import json
 from types import SimpleNamespace
 
 import pytest
-from django.test import Client
 from rest_framework.authtoken.models import Token
 
 from sethlans_manager import runtime_state
@@ -28,6 +26,7 @@ from workers.views.heartbeat_auth import bind_heartbeat_caller
 from workers.views.stuck_jobs import requeue_uncounted
 
 from .token_admin_helpers import HEARTBEAT_URL
+from .openapi_helpers import openapi_schema
 
 pytestmark = pytest.mark.django_db
 
@@ -205,7 +204,7 @@ class TestParsedIp:
 class TestUuidPathParameter:
     def test_the_detail_routes_type_uuid(self):
         """WM-ADM-1: ``uuid`` is a path parameter of format uuid on the detail and action routes."""
-        schema = json.loads(Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json').content)
+        schema = openapi_schema()
 
         for path, method in (('/api/heartbeat/{uuid}/', 'delete'), ('/api/heartbeat/{uuid}/accept/', 'post')):
             [parameter] = [p for p in schema['paths'][path][method]['parameters'] if p['name'] == 'uuid']

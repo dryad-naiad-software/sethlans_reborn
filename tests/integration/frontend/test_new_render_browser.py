@@ -9,6 +9,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from playwright.sync_api import expect
 
+from sethlans_manager import disk_reserve
 from workers.models import Account, Animation, Asset, Job, Project, SupportedBlenderVersion
 
 from tests.integration.manager.scene_helpers import SCENES
@@ -69,6 +70,21 @@ def _button(page, name):
 
 def _heading(page):
     return page.locator('.step-heading')
+
+
+def test_a_scene_without_room_is_refused_before_it_is_sent(manager, ui_page, monkeypatch):
+    """The page shows the manager's sentence; no project is made and no scene is sent. With room again it goes on."""
+    lb.log_in(ui_page, manager)
+    ui_page.goto(f'{manager}/projects/new')
+    posts = []
+    ui_page.on('request', lambda request: posts.append(request.url) if request.method == 'POST' else None)
+    with monkeypatch.context() as full:
+        full.setattr(disk_reserve, 'free_bytes', lambda _folder: 0)
+        _choose(ui_page)
+        ui_page.get_by_role('button', name='Upload scene').click()
+        expect(ui_page.get_by_role('alert')).to_contain_text(disk_reserve.DISK_FULL_TEXT)
+    assert posts == [] and not Project.objects.exists()
+    _upload(ui_page)
 
 
 def test_a_new_project_step_by_step_with_back_and_reload(manager, ui_page):

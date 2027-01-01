@@ -200,7 +200,7 @@ def status(current: Tuple[detection.EngineInstall, ...]) -> Tuple[bool, str]:
 def last_reason() -> str:
     """The reason of the last ``status``, asked at least at every heartbeat; '' while Unreal is on.
 
-    For the worker page: that is readable without the password and must start no check of its own."""
+    For the worker page, which asks often and must start no check of its own."""
     with _lock:
         return _last_reason
 

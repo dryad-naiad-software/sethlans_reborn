@@ -47,13 +47,17 @@ def _save(headers=None, **values):
     return pages.call(SAVE, 'POST', values, pages.bearer() if headers is None else headers)
 
 
+def _shown():
+    return pages.call(GET, headers=pages.bearer())
+
+
 def test_a_save_changes_the_next_decision_without_a_restart(config_json):
     """The last input was 5 minutes ago."""
     assert VERDICT() == hold.IN_USE
     status, answer = _save(idle_minutes=4)
     assert status == '200 OK' and VERDICT() is None
     assert answer['settings']['idle_minutes'] == {'value': 4, 'source': 'config_file', 'can_change': True}
-    assert pages.call(GET) == ('200 OK', answer)
+    assert _shown() == ('200 OK', answer)
     assert answer['state'] == {'code': 'open', 'text': "Renders when nobody has used this computer for 4 minutes"}
     _save(idle_minutes=30)
     assert VERDICT() == hold.IN_USE
@@ -71,7 +75,7 @@ def test_a_refused_save_writes_nothing(config_json, monkeypatch):
     assert _save(idle_minutes=4, idle_detection=False) == ('409 Conflict', {
         'error': "Nothing was saved: idle detection can only be changed in the environment variables of this worker."})
     assert config_json.read_bytes() == before
-    assert pages.call(GET)[1]['settings']['idle_detection'] == {
+    assert _shown()[1]['settings']['idle_detection'] == {
         'value': True, 'source': 'environment', 'can_change': False}
 
 
@@ -81,7 +85,7 @@ def test_a_config_file_that_cannot_be_written_is_a_plain_503(config_json, monkey
     monkeypatch.setattr(config_store, 'atomic_write', full)
     status, answer = _save(idle_minutes=4)
     assert status == '503 Service Unavailable' and 'space' not in answer['error']
-    assert pages.call(GET)[1]['settings']['idle_minutes']['value'] == 15
+    assert _shown()[1]['settings']['idle_minutes']['value'] == 15
 
 
 def test_saves_at_the_same_time_lose_nothing(config_json):

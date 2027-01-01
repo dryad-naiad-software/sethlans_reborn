@@ -39,6 +39,7 @@ FILES = {
     '/app.css': ('app.css', _CSS),
     '/theme.js': ('theme.js', _SCRIPT),
     '/core.js': ('core.js', _SCRIPT),
+    '/access.js': ('access.js', _SCRIPT),
     '/cards-text.js': ('cards-text.js', _SCRIPT),
     '/cards-switches.js': ('cards-switches.js', _SCRIPT),
     '/cards.js': ('cards.js', _SCRIPT),

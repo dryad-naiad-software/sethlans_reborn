@@ -14,12 +14,10 @@ FR-GT-12, AC-29, AC-31, AC-32).
   per-machine FR-MT-U-1 lists machines per key instead.)
 """
 
-import json
 from datetime import timedelta
 
 import pytest
 from django.db import connection
-from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from workers.models import Job, UnrealMeasurement
@@ -32,6 +30,7 @@ from .unreal_pilot_helpers import (
     JOBS, POLL, claim, claimed_pilot, created_job, measure, pilot_body, pilots, post_result, ready_worker,
     record_of,
 )
+from .openapi_helpers import openapi_schema
 
 PROJECTS = '/api/projects/'
 FIELDS = ('game_overrides', 'texture_streaming')
@@ -189,9 +188,7 @@ class TestOpenAPI:
 
     @staticmethod
     def _schema():
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))
+        return openapi_schema()
 
     def test_enums_are_pinned_and_stable(self):
         schema = self._schema()

@@ -51,12 +51,17 @@ window.Sethlans = (function() {
     return tbl;
   }
 
-  function getPassword() {
-    var pw = sessionStorage.getItem(PASSWORD_KEY);
-    if (pw) return pw;
-    pw = prompt('Enter worker UI password:');
-    if (pw) sessionStorage.setItem(PASSWORD_KEY, pw);
-    return pw;
+  // The page password, kept in this tab until it is closed. An answer to a request from before the last
+  // change of it says nothing about the one kept now.
+  var changes = 0;
+  function password() { return sessionStorage.getItem(PASSWORD_KEY); }
+  function keepPassword(pw) { changes++; sessionStorage.setItem(PASSWORD_KEY, pw); }
+  function forgetPassword() { changes++; sessionStorage.removeItem(PASSWORD_KEY); }
+
+  // GET with the page password when there is one: pw, else the one kept.
+  function get(path, pw) {
+    pw = pw || password();
+    return fetch(path, pw ? { headers: { 'Authorization': 'Bearer ' + pw } } : {});
   }
 
   // POST a password-gated control action.
@@ -70,8 +75,8 @@ window.Sethlans = (function() {
 
   return {
     byId: byId, show: show, setText: setText, clearChildren: clearChildren, createEl: createEl,
-    buildTable: buildTable, getPassword: getPassword, control: control,
-    keepPassword: function(pw) { sessionStorage.setItem(PASSWORD_KEY, pw); },
-    forgetPassword: function() { sessionStorage.removeItem(PASSWORD_KEY); }
+    buildTable: buildTable, get: get, control: control,
+    password: password, keepPassword: keepPassword, forgetPassword: forgetPassword,
+    passwordChanges: function() { return changes; }
   };
 })();

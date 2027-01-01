@@ -97,6 +97,12 @@ def _read(response):
         return None
 
 
+def upload_broken(_host, _port, exc):
+    """The ``NetworkError`` for an upload whose open connection failed with ``exc``: the manager was reached."""
+    reason = tls_client.network_reason(exc)
+    return NetworkError(f"The connection to the manager broke during the upload: {reason}. Try again.")
+
+
 class PinnedClient:
     """Pinned JSON calls to one manager; ``token`` is ``None`` for the anonymous redeem."""
 
@@ -134,12 +140,13 @@ class PinnedClient:
             headers['Authorization'] = f"Bearer {self._token}"
         return headers
 
-    def _exchange(self, send, abortable):
+    def _exchange(self, send, abortable, broken=tls_client.unreachable):
         """Open a pinned connection, run ``send(conn)``, read the answer; ``(status, data)``.
 
         Once cancel is set, any failure of an abortable request is
         ``Cancelled``.  A request that is not abortable is checked for
-        cancel only before it is sent.
+        cancel only before it is sent.  ``broken`` makes the error of a
+        connection that fails after it was opened (``open_pinned`` makes its own).
         """
         holder = self._holder if abortable else None
         is_cancelled = self._cancelled if abortable else None
@@ -156,7 +163,7 @@ class PinnedClient:
             if abortable and self._cancelled():
                 raise Cancelled() from None
             if isinstance(exc, (OSError, http.client.HTTPException)):
-                raise tls_client.unreachable(self.host, self.port, exc) from None
+                raise broken(self.host, self.port, exc) from None
             raise
         finally:
             self._holder.clear()
@@ -212,7 +219,7 @@ class PinnedClient:
         """Stream a multipart upload (BA-UP-3); the parsed JSON answer.  Abortable."""
         body = MultipartBody(fields, file_field, file_path, file_name)
         send = self._multipart_sender(path, body, self._cancel, progress)
-        status, data = self._exchange(send, True)
+        status, data = self._exchange(send, True, upload_broken)
         return self._result(status, data, True, True)
 
     def form(self, path, fields):

@@ -16,10 +16,7 @@ sizes in any letter case; the OpenAPI schema pins
 ``MeasurementVerdictEnum`` on the request and drops ``gate_need_mb``.
 """
 
-import json
-
 import pytest
-from django.test import Client
 
 from workers.models import Job
 
@@ -29,6 +26,7 @@ from .unreal_helpers import unreal_asset, unreal_project
 from .unreal_pilot_helpers import (
     JOBS, KIND, PILOT_RAM, POLL, claim, claimed_pilot, fits_record, pilot_body, post_result, record_of,
 )
+from .openapi_helpers import openapi_schema
 
 PROJECTS = '/api/projects/'
 POOL = 'r.Streaming.PoolSize'
@@ -157,9 +155,7 @@ class TestOpenAPI:
 
     @staticmethod
     def _schemas():
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))['components']['schemas']
+        return openapi_schema()['components']['schemas']
 
     def test_the_verdict_enum_is_pinned(self):
         schemas = self._schemas()

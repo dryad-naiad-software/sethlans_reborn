@@ -16,10 +16,6 @@ tests target the WSGI app directly per the existing pattern in
   (version source). ``worker_id`` null before enrollment (FR-H-7) is a
   unit case (``tests/unit/worker/web_ui/test_handlers_health.py``).
 
-* **Soft deprecation regression guard** -- ``/api/status`` still
-  returns 200, proving the FR-DEP soft deprecation did not break the
-  existing dashboard's data source. Covers AC-8.
-
 Shared bring-up helpers live in ``_health_fixtures``; the
 ``web_ui_served`` fixture lives in ``conftest.py`` so pytest
 auto-discovers it.
@@ -64,23 +60,3 @@ class TestHealthEndpoint:
         url = f"{web_ui_served['base_url']}/api/health/"
         _status, body = _get(url)
         assert body['version'] == get_version()
-
-
-# --- Soft-deprecation regression guard -----------------------------
-
-class TestStatusDeprecationRegression:
-    """AC-8 + FR-DEP: ``/api/status`` still works after soft deprecation."""
-
-    def test_status_still_returns_200_in_runtime_mode(self, web_ui_served):
-        # FR-DEP-3: deprecation is documentation-only -- no behavior
-        # change.  Dashboard polls /api/status and MUST keep working
-        # until Spec 4 lands.
-        url = f"{web_ui_served['base_url']}/api/status"
-        status, body = _get(url)
-        assert status == 200
-        # Spot-check the snapshot shape mirrors the existing contract;
-        # the full shape is exhaustively asserted by
-        # tests/integration/worker/test_web_ui_server.py.
-        assert 'worker' in body
-        assert 'hardware' in body
-        assert 'config' in body

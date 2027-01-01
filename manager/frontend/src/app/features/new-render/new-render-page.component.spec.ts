@@ -180,6 +180,16 @@ describe('New project (#871)', () => {
     expect(page.text('mat-error')).toBe('You have a project of that name.');
   });
 
+  it('a scene the manager has no room for is refused before anything is made or sent', async () => {
+    const page = await fresh();
+    await page.choose('lighthouse.blend');
+    page.api.answers['assets/upload-check/'] = refusal(507, { code: 'disk_full', detail: 'Not enough free space.' });
+    page.writes();
+    await page.click('.send-scene');
+    expect(page.writes()).toEqual([]);
+    expect(page.text('[role=alert]')).toContain('Not enough free space.');
+  });
+
   it('a refused upload takes the project made for it away again', async () => {
     const page = await fresh();
     await page.choose('lighthouse.blend');

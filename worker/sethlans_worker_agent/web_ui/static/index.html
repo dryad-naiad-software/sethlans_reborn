@@ -37,8 +37,27 @@
   </nav>
   <main id="content" tabindex="-1">
     <noscript><p class="banner">This page needs JavaScript.</p></noscript>
-    <p class="banner warn" id="pw-banner" hidden>No worker page password is set, so this page's controls are refused. Run Reset setup to set one.</p>
+    <p class="banner warn" id="pw-banner" hidden>No page password is set, so nothing can be changed here, and other computers see only whether this machine works. To set one, choose <strong>Reset setup</strong> under More in the Sethlans tray. Without a screen, stop Sethlans and run <code>sethlans --reset-setup</code>. In a container, or for a worker started by hand, give the password in the file named by <code>SETHLANS_WORKER_UI_PASSWORD_FILE</code> and start the worker again.</p>
     <p class="banner bad" id="error-banner" role="alert" hidden></p>
+
+    <!-- A visitor from another computer without the page password: how the machine is, and the way in. -->
+    <section id="sec-locked" aria-labelledby="l-title" hidden>
+      <h1 id="l-title">This machine</h1>
+      <p class="state" id="l-state" role="status"></p>
+      <form class="panel pad unlock" id="l-form" hidden>
+        <p id="l-help">Enter the page password to see what this machine is working on.</p>
+        <label for="l-password">Page password</label>
+        <div class="unlock-line">
+          <input type="password" id="l-password" autocomplete="current-password" aria-describedby="l-help l-error">
+          <button type="submit" class="btn btn-main" id="l-open">Open</button>
+        </div>
+        <p class="msg status-err" id="l-error" role="alert"></p>
+      </form>
+      <div class="panel pad unlock" id="l-none" hidden>
+        <p>No page password is set on this machine, so from another computer this page cannot show what it is working on, and nothing can be changed here.</p>
+        <p>To set one, choose <strong>Reset setup</strong> under More in the Sethlans tray on that computer. Without a screen, stop Sethlans there and run <code>sethlans --reset-setup</code>. In a container, or for a worker started by hand, give the password in the file named by <code>SETHLANS_WORKER_UI_PASSWORD_FILE</code> and start the worker again.</p>
+      </div>
+    </section>
 
     <section id="sec-machine" aria-labelledby="w-name">
       <div class="head">
@@ -251,7 +270,21 @@
     </div>
   </form>
 </dialog>
+<dialog id="ask-modal" aria-labelledby="ask-title">
+  <form id="ask-form">
+    <h2 id="ask-title">Page password</h2>
+    <p id="ask-help">Changes on this machine need its page password.</p>
+    <label for="ask-password">Page password</label>
+    <input type="password" id="ask-password" autocomplete="current-password" aria-describedby="ask-help ask-error">
+    <p class="msg status-err" id="ask-error" role="alert"></p>
+    <div class="buttons">
+      <button type="button" class="btn" id="ask-cancel">Cancel</button>
+      <button type="submit" class="btn btn-main">Continue</button>
+    </div>
+  </form>
+</dialog>
 <script src="core.js"></script>
+<script src="access.js"></script>
 <script src="cards-text.js"></script>
 <script src="cards-switches.js"></script>
 <script src="cards.js"></script>

@@ -122,7 +122,8 @@ class FakeConn:
         self.published = False  # handed to the client's SocketHolder, so an abort can cut it
 
     def request(self, method, path, body=None, headers=None):
-        self.method, self.path, self.headers = method, path, dict(headers or {})
+        self.method, self.headers = method, dict(headers or {})
+        self.path, _, self.query = path.partition('?')
         self.body += body or b""
         self.manager.on_send(self)
 

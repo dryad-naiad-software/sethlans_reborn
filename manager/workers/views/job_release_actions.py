@@ -8,7 +8,8 @@ allowlist (Unreal foundation FR-RT-11, FR-RT-14).
 ``POST /api/jobs/{id}/release/`` returns a RENDERING job to the queue when
 its worker shuts down cleanly, cannot dispatch it, loses the Sethlans
 share before the render starts, meets a local conflict, runs low on main
-memory with two Unreal jobs (``main_memory_low``, #803), or stops it
+memory with two Unreal jobs (``main_memory_low``, #803), finds no room on
+the manager's disk for its result (``manager_disk_full``), or stops it
 because its graphics card was lost or changed (``worker_hardware_changed``,
 the same reason and counting as the Blender hand-back through
 yield-requeue).  Only renderers whose strategy supports release (Unreal)
@@ -21,11 +22,12 @@ a healthy job.  A launcher that crashed counts as such a stop too: its
 worker still stops in order and hands the job back.  ``main_memory_low`` is
 uncounted too: it is about the computer at that moment, not about the job,
 and the worker then takes no second Unreal job for a while, so the job does
-not come and go without end.  Every other reason
-goes through ``requeue_or_fail``, shared with the stuck-job reaper, so the
-4th requeue ends in ERROR with the reaper's message.  A worker that ends
-without handing its job back is counted by the restart reconciliation or
-the reaper.
+not come and go without end.  So is ``manager_disk_full``: the render
+was good, and the worker kept the result for an hour first.  Every other
+reason goes through ``requeue_or_fail``, shared with the stuck-job reaper,
+so the 4th requeue ends in ERROR with the reaper's message.  A worker that
+ends without handing its job back is counted by the restart reconciliation
+or the reaper.
 """
 
 import logging
@@ -45,6 +47,7 @@ from ..renderers import UnsupportedRendererError, get_strategy
 from ..services.claim_generation import holds_claim
 from ..services.row_locks import lock_own_rows
 from .job_pilot_actions import refuse_pilot_done
+from .job_yield_actions import DISK_FULL_MESSAGE, MANAGER_DISK_FULL
 from .stuck_jobs import requeue_or_fail, requeue_uncounted
 
 logger = logging.getLogger(__name__)
@@ -53,7 +56,7 @@ SHUTDOWN = 'shutdown'
 MAIN_MEMORY_LOW = 'main_memory_low'
 RELEASE_REASONS = (
     SHUTDOWN, 'dispatch_failed', 'share_unavailable', 'local_conflict',
-    'worker_hardware_changed', MAIN_MEMORY_LOW,
+    'worker_hardware_changed', MAIN_MEMORY_LOW, MANAGER_DISK_FULL,
 )
 # The text a Blender job gets for the same stop (``YieldReason.WORKER_SHUTDOWN``).
 SHUTDOWN_MESSAGE = f"Interrupted: {YieldReason.WORKER_SHUTDOWN.value}"
@@ -61,6 +64,7 @@ SHUTDOWN_MESSAGE = f"Interrupted: {YieldReason.WORKER_SHUTDOWN.value}"
 UNCOUNTED_MESSAGES = {
     SHUTDOWN: SHUTDOWN_MESSAGE,
     MAIN_MEMORY_LOW: "Interrupted: the computer ran low on main memory",
+    MANAGER_DISK_FULL: DISK_FULL_MESSAGE,
 }
 NOT_RENDERING_HERE = "Job is not rendering on this worker."
 RELEASE_UNSUPPORTED = "Release is not supported for this renderer."
@@ -159,8 +163,9 @@ class JobReleaseActionsMixin:
     def release(self, request, pk=None):
         """Return the caller's RENDERING job to the queue.
 
-        ``shutdown`` (a normal stop of the worker) and ``main_memory_low``
-        (the worker ran low on main memory with two Unreal jobs) do not
+        ``shutdown`` (a normal stop of the worker), ``main_memory_low``
+        (the worker ran low on main memory with two Unreal jobs) and
+        ``manager_disk_full`` (no room for the finished result) do not
         count as a failed try: the job is QUEUED again and
         ``auto_requeue_count`` stays.  Every other reason raises ``auto_requeue_count``.
 
@@ -168,8 +173,8 @@ class JobReleaseActionsMixin:
             200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;
                 ERROR means the auto-requeue limit was exceeded.
             400 for a ``reason`` other than shutdown, dispatch_failed,
-                share_unavailable, local_conflict, worker_hardware_changed
-                or main_memory_low.
+                share_unavailable, local_conflict, worker_hardware_changed,
+                main_memory_low or manager_disk_full.
             404 if the job does not exist.
             409 if the job is not RENDERING on this worker (checked first),
                 or its renderer does not support release.  A repeated

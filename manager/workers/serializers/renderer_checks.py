@@ -103,6 +103,8 @@ def _job_errors(instance, attrs):
     elif (asset is not None and asset.pk != instance.asset_id
           and resolve_strategy(instance.renderer).supports('pilot_measurement')):
         errors['asset_id'] = ["Cannot move an Unreal job to another asset."]
+    elif asset is not None and asset.project.owner_id != instance.asset.project.owner_id:
+        errors['asset_id'] = ["Cannot move a job to a scene of another owner."]
     return errors
 
 
@@ -119,7 +121,8 @@ def check_immutable_and_consistent(instance, attrs):
     * Project ``renderer`` and Asset ``source_type`` never change.
     * ``Job.engine_build`` is create-only.
     * A job cannot move to an asset of another renderer, nor an asset to
-      a project of another renderer.  Same-renderer moves stay allowed.
+      a project of another renderer.  Same-renderer moves stay allowed,
+      for a job only to a scene of the same project owner (UR-SC-4).
     * Asset delivery fields are frozen once any job references the asset.
 
     A create (``instance is None``) is not checked here.

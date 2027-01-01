@@ -25,7 +25,7 @@ FAILS = OSError("refused")
 
 def answer(jobs=0, boot_id="old", **worker):
     return {"worker": {"manager_state": "accepted", "paused": False, "boot_id": boot_id, **worker},
-            "active_jobs": [{}] * jobs}
+            "rendering": jobs}
 
 
 class Clock:

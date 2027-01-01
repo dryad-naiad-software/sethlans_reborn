@@ -22,6 +22,9 @@ line, then the summary's lines, each cleaned, whole lines only (#285).
 The job becomes DONE with the file as its ``output_file``, and
 ``refresh_submission`` settles the sound items.  A rejected record
 removes the new file; a replaced run file is removed after commit.  Cutting the shots' sound is a work-queue task (FR-SV-7).
+
+Persons read the offset's reason and the summary's warnings, so both are
+stored masked (``worker_texts``).
 """
 
 import contextlib
@@ -48,6 +51,7 @@ from .sequence_frames import FrameRefused
 from .sequence_status import refresh_submission
 from .sound_runs import SILENT, merged_runs, merged_warnings, run_entry, run_warnings, with_summary_warnings
 from .worker_job_writes import run_with_lock_retry
+from .worker_texts import for_persons
 
 logger = logging.getLogger(__name__)
 
@@ -179,7 +183,9 @@ def _summary(body, rate, channels, samples):
 
 def _run_entry(job, submission, body, wav):
     rate, channels, samples, silent = wav
-    offset = dict(body['offset'], reason=clean_text(body['offset']['reason']))
+    summary = '\n'.join(map(clean_text, _LINE_BREAK.split(body.get('summary') or '')))
+    reason, summary = for_persons(clean_text(body['offset']['reason']), summary)
+    offset = dict(body['offset'], reason=reason)
     extra = {'channels': channels, 'samples': samples, 'silent': silent,
              'latency_compensation_skipped': body['latency_compensation_skipped']}
     entry = run_entry(job, offset, rate, submission.sound_offset_ms, extra,
@@ -188,7 +194,7 @@ def _run_entry(job, submission, body, wav):
                                      _run_names(submission.pk, job), submission.preset, entry['known_lead_samples'])
     if silent:
         entry['warnings'].append(SILENT)
-    entry['warnings'] = with_summary_warnings(entry['warnings'], body.get('summary'), MAX_SUBMISSION_WARNINGS)
+    entry['warnings'] = with_summary_warnings(entry['warnings'], summary, MAX_SUBMISSION_WARNINGS)
     return entry
 
 

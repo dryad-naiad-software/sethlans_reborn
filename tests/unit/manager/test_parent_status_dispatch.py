@@ -133,10 +133,10 @@ def _row_still_assembling(mocker):
 class TestAssemblyFailureStoresReason:
 
     @patch('workers.image_assembler.timezone')
-    @patch('workers.image_assembler.Image')
+    @patch('workers.image_assembler.tempfile.TemporaryFile', side_effect=RuntimeError('no room'))
     @patch('workers.image_assembler.TiledJob')
     @patch('workers.image_assembler.tile_positions')
-    def test_tiled_job_reason(self, places, tiled_job_model, pil, _tz):
+    def test_tiled_job_reason(self, places, tiled_job_model, _file, _tz):
         from workers.image_assembler import assemble_tiled_job_image
 
         tj = MagicMock(
@@ -144,7 +144,6 @@ class TestAssemblyFailureStoresReason:
             tile_count_x=2, tile_count_y=2,
         )
         tiled_job_model.objects.get.return_value = tj
-        pil.new.side_effect = RuntimeError('image too large')
         places.return_value = []  # the grid check (#644) is not what is tested here
 
         assemble_tiled_job_image('tj')

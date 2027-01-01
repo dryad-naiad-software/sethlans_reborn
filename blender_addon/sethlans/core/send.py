@@ -11,7 +11,9 @@ found no error and the user accepted the warnings.  Steps:
 1. pack a copy in a child Blender; PF-E12, PF-E11, PF-E10 stop here;
    when leftovers lie in the project folder, zip them with the copy
    (BA-ZIP); PF-E10 then applies to the zip;
-2. create the project when *New* is chosen (posts ``("project", ...)``,
+2. ask the manager whether a file of this size may come (its reason stops
+   the send here; asked again after a wait for **Send anyway**), then
+   create the project when *New* is chosen (posts ``("project", ...)``,
    so a later failure leaves the panel on that project);
 3. PF-E13 for the new project stops here, before any upload; otherwise
    new leftovers (PF-W6), files the zip left out (PF-W2) or PF-W9 post
@@ -162,10 +164,9 @@ def _stop_on_errors(ctx, findings):
 
 def _pause_on_warnings(ctx, warnings, workdir):
     """Post the warnings and wait for **Send anyway** (or Cancel), keeping the work folder fresh."""
-    if warnings:
-        ctx.post('findings', warnings)
-        ctx.wait_for_resume(functools.partial(pack_child.touch_workdir, workdir), KEEPALIVE_INTERVAL)
-        pack_child.touch_workdir(workdir)
+    ctx.post('findings', warnings)
+    ctx.wait_for_resume(functools.partial(pack_child.touch_workdir, workdir), KEEPALIVE_INTERVAL)
+    pack_child.touch_workdir(workdir)
 
 
 def _project(ctx, client, plan):
@@ -213,12 +214,16 @@ def run_send(ctx, facts, plan, connection):
         upload, after_pack = _after_package(ctx, report, size, facts, plan, workdir)
         _stop_on_errors(ctx, after_pack)
         ctx.check_cancel()
+        client.check_upload(upload.size)
         project = _project(ctx, client, plan)
         found = after_pack
         if plan.project_mode == PROJECT_NEW:
             found = found + preflight.version_findings(facts.blender_version, facts.engine, project['series'])
         _stop_on_errors(ctx, found)
-        _pause_on_warnings(ctx, [f for f in found if f.level == WARNING], workdir)
+        warnings = [f for f in found if f.level == WARNING]
+        if warnings:
+            _pause_on_warnings(ctx, warnings, workdir)
+            client.check_upload(upload.size)
         ctx.check_cancel()
         ctx.stage(UPLOAD_STAGE)
         keepalive = _Keepalive(workdir)

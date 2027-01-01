@@ -152,3 +152,15 @@ def test_16_bit_with_transparency():
     with Image.open(generate_thumbnail(field, formats=('PNG',))) as image:
         assert (image.mode, image.size) == ('RGBA', (256, 144))
         assert all(abs(got - want) <= 1 for got, want in zip(image.getpixel((9, 9)), (0x80, 0x40, 0xFF, 0x80)))
+
+
+def test_a_picture_with_too_many_pixels_has_no_thumbnail_and_no_error(tmp_path, mocker):
+    """Large tiled pictures: a finished picture beyond Pillow's limit is kept without a preview, noted in one line."""
+    mocker.patch.object(Image, "MAX_IMAGE_PIXELS", 100)
+    logger = mocker.patch("workers.image_utils.logger")
+    field = TestGenerateThumbnail()._make_source_field(20, 20)
+
+    assert generate_thumbnail(field) is None
+
+    logger.warning.assert_called_once()
+    logger.error.assert_not_called()

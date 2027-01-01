@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """16-bit tiles that cannot be joined without loss are refused with a plain reason (#663)."""
+import io
 from collections import namedtuple
 from types import SimpleNamespace
 
@@ -79,7 +80,7 @@ def test_a_tile_whose_reader_fails_with_another_error_is_unreadable(tmp_path):
 def test_a_tiff_over_4_gib_is_refused_before_anything_is_allocated():
     """#663: 64k x 64k RGBA without compression is 32 GiB; the size alone says so."""
     with pytest.raises(AssemblyError, match="too large for a TIFF"):
-        picture_writers.TiffWriter((65536, 65536), 4, 2, False, None)
+        picture_writers.TiffWriter(io.BytesIO(), (65536, 65536), 4, 2, False, None)
 
 
 def test_a_compressed_tiff_over_the_limit_is_refused(tmp_path, mocker):

@@ -6,16 +6,14 @@ Integration tests for the card fields' migration, serializer and OpenAPI
 shapes (worker card selection FR-CR-2, FR-CR-4, FR-CR-5, FR-CR-7).
 """
 
-import json
-
 import pytest
 from django.db import connection
-from django.test import Client
 
 from workers.models import Worker
 from workers.serializers import WorkerSerializer
 
 from .migration_helpers import migrate_to, migrate_to_latest
+from .openapi_helpers import openapi_schema
 
 BEFORE = [('workers', '0023_yield_reason_worker_stops')]
 AFTER = [('workers', '0024_worker_card_status')]
@@ -69,9 +67,7 @@ class TestOpenAPI:
 
     @pytest.fixture
     def schema(self):
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))
+        return openapi_schema()
 
     def test_card_status_is_nullable_with_optional_inner_fields(self, schema):
         comps = schema['components']['schemas']

@@ -68,14 +68,15 @@ ALLOWED = {
     'project create': lambda w: w.client.post(
         PROJECTS_URL, {'name': 'FromBlender', 'blender_version': w.project.blender_version_id}, format='json'),
     'asset create': _upload,
+    'asset upload check': lambda w: w.client.get(f'{ASSETS_URL}upload-check/', {'size': 1}),
     'job create': lambda w: w.client.post(JOBS_URL, job_payload(w.asset, name='FromBlender'), format='json'),
     'animation create': lambda w: w.client.post(ANIMATIONS_URL, _animation(w.project, w.asset), format='json'),
 }
 
 
 @pytest.mark.parametrize('call', list(ALLOWED.values()), ids=list(ALLOWED))
-def test_the_five_allowed_actions_answer_2xx(world, call):
-    """BA-MGR-6: ``CLIENT_KIND_ACTIONS['blender']`` are the five actions a Blender token may call."""
+def test_the_allowed_actions_answer_2xx(world, call):
+    """BA-MGR-6: ``CLIENT_KIND_ACTIONS['blender']`` are the actions a Blender token may call."""
     resp = call(world)
     assert 200 <= resp.status_code < 300, resp.data
 

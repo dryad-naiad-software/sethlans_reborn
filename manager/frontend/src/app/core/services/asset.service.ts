@@ -74,6 +74,11 @@ export class AssetService {
     return this.http.get<Asset[]>(`${this.baseUrl}/`, { params });
   }
 
+  /** Whether a scene of `size` bytes may come; a refusal says why before anything is sent. */
+  checkUpload(size: number): Observable<unknown> {
+    return this.http.get(`${this.baseUrl}/upload-check/`, { params: { size } });
+  }
+
   /** Upload a `.blend`, or a `.zip` holding one (SC-UP-1); the manager reads the scene before it answers. */
   upload(projectId: string, name: string, file: File): Observable<HttpEvent<Asset>> {
     const formData = new FormData();

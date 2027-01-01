@@ -122,6 +122,34 @@ def test_manager_spec_bundles_the_templates_the_manager_answers_with(spec_text: 
     assert (folder / template).is_file(), f"{package} no longer keeps {template} in {subdir}"
 
 
+def _collect_like_pyinstaller(package, includes, excludes):
+    """``collect_data_files`` for the patterns used here (PyInstaller is a build dependency)."""
+    folder = Path(importlib.import_module(package).__file__).parent
+    left_out = {path for pattern in excludes for path in folder.glob(pattern)}
+    found = {path for pattern in includes for path in folder.glob(pattern)} - left_out
+    return [(str(path), str(path.parent.relative_to(folder.parent))) for path in sorted(found)]
+
+
+def test_manager_spec_bundles_swagger_ui_with_its_licence_and_notice(spec_text: str, monkeypatch, tmp_path):
+    """``/api/docs/`` loads only the manager's own files; the licence asks to pass on the notice as well."""
+    monkeypatch.syspath_prepend(str(SPEC_PATH.parent))
+    swagger_ui_datas = importlib.import_module("manager_datas").swagger_ui_datas
+    datas = swagger_ui_datas(PROJECT_ROOT, _collect_like_pyinstaller)
+
+    folder = Path("drf_spectacular_sidecar/static/drf_spectacular_sidecar/swagger-ui-dist")
+    names = {Path(source).name for source, destination in datas if Path(destination) == folder}
+    assert {"swagger-ui.css", "swagger-ui-bundle.js", "swagger-ui-standalone-preset.js", "favicon-32x32.png",
+            "LICENSE"} <= names
+    assert not [name for name in names if name.endswith(".map")]
+    [notice] = [Path(source) for source, destination in datas if destination == "licenses"]
+    assert "swagger-ui\nCopyright 2020-2021 SmartBear Software Inc.\n" in notice.read_text(encoding="utf-8")
+
+    assert "\ndatas += swagger_ui_datas(PROJECT_ROOT, collect_data_files)\n" in spec_text
+    assert "\nhiddenimports += collect_submodules('drf_spectacular_sidecar')\n" in spec_text
+    with pytest.raises(SystemExit, match="Licence notice missing"):
+        swagger_ui_datas(tmp_path, _collect_like_pyinstaller)
+
+
 # --- Hidden imports (setup mode, PyMySQL) ---------------------------------
 #
 # The spec is parsed with ``ast`` rather than grepped, so a name that only

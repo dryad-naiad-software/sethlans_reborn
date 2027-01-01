@@ -1,0 +1,7 @@
+This application ships Swagger UI (https://github.com/swagger-api/swagger-ui), which shows the page
+/api/docs/ of the manager, licensed under the Apache License, Version 2.0. It is shipped unchanged, as
+packed by drf-spectacular-sidecar. The licence text lies beside its files (swagger-ui-dist/LICENSE).
+The notice of Swagger UI follows.
+
+swagger-ui
+Copyright 2020-2021 SmartBear Software Inc.

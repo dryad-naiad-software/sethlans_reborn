@@ -57,6 +57,12 @@ class ServiceUnavailable(GateError):
     error_code = 'upload_auth_unavailable'
 
 
+class InsufficientStorage(GateError):
+    code = 507
+    reason = "Insufficient Storage"
+    error_code = 'disk_full'
+
+
 def too_busy():
     """The answer when a credential cannot be looked up now: the time is used up,
     too many checks wait, or this one waited too long (issue #592)."""

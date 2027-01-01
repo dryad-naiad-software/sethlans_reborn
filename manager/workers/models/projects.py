@@ -175,6 +175,12 @@ class Asset(models.Model):
     scene_error = models.CharField(
         max_length=SCENE_ERROR_LENGTH, blank=True, default='', help_text="Why the scene read failed.",
     )
+    # Internal (UR-SC-4): in no serializer. Set at the upload, cleared by ``move_projects``; False is guarded.
+    uploaded_by_admin = models.BooleanField(
+        default=False, db_default=False, editable=False,
+        help_text="Whether an admin uploaded this scene file. "
+                  "False when unknown, and once its project moved to another owner.",
+    )
     archive_path = models.CharField(
         max_length=512, blank=True, default='',
         help_text="Path of the project .zip relative to the Sethlans share root, '/'-separated.",

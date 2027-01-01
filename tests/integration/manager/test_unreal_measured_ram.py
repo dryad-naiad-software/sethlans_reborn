@@ -15,11 +15,8 @@ per-machine memory test FR-MT-T-3, AC-10).
   machines per key instead.)
 """
 
-import json
-
 import pytest
 from django.core.files.base import ContentFile
-from django.test import Client
 
 from workers.models import Asset, Job, UnrealMeasurement
 
@@ -29,6 +26,7 @@ from .unreal_pilot_helpers import (
     JOBS, KIND, PILOT_RAM, claim, claimed_pilot, created_job, fits_record, pilot_body, pilots, post_result,
     ready_worker,
 )
+from .openapi_helpers import openapi_schema
 
 PROJECTS = '/api/projects/'
 RAM_A = {'prep': {'ws_mb': 4000, 'commit_mb': 8000}, 'warmup': None, 'render': {'ws_mb': 6000, 'commit_mb': 19000}}
@@ -180,9 +178,7 @@ class TestOpenAPI:
 
     @staticmethod
     def _schemas():
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))['components']['schemas']
+        return openapi_schema()['components']['schemas']
 
     def test_the_job_field_is_a_typed_nullable_list(self):
         schemas = self._schemas()

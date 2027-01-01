@@ -15,7 +15,8 @@ hardware-change hand-back counts against the job's auto-requeue limit; at
 the limit the manager answers 200 with ``{"status": "error"}`` (the job is
 set to ERROR), which is logged at WARNING. No
 yield event is posted; those are artist-return statistics. A job stopped
-because it is no longer ours gets nothing. Any failure sends nothing else:
+because it is no longer ours gets nothing. A failure is told to the caller, which
+asks again only for ``manager_disk_full`` (``keep_sending``, #920); else
 the job stays RENDERING and the manager's restart reconciliation (or the
 stuck-job reaper) requeues it.
 
@@ -33,13 +34,14 @@ requeues the job and counts it as a failed try.
 """
 import logging
 
-from sethlans_worker_agent import claim_generation, config
+from sethlans_worker_agent import claim_generation, config, keep_sending
 from sethlans_worker_agent.blender_stop import (
-    BLENDER_VERSION_MISSING, SCENE_CHANGED, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN,
+    BLENDER_VERSION_MISSING, MANAGER_DISK_FULL, SCENE_CHANGED, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN,
 )
 
 logger = logging.getLogger(__name__)
 
+_REASONS = (WORKER_SHUTDOWN, WORKER_HARDWARE_CHANGED, BLENDER_VERSION_MISSING, SCENE_CHANGED, MANAGER_DISK_FULL)
 HAND_BACK_TIMEOUT = (3, 5)  # (connect, read) seconds per attempt
 
 
@@ -52,14 +54,16 @@ def _answer_status(response):
     return body.get('status') if isinstance(body, dict) else None
 
 
-def hand_back(job_id, reason) -> bool:
+def hand_back(job_id, reason):
     """Return a job the worker stopped to the queue; never raises.
 
-    Only for the worker-shutdown reasons, a missing Blender version and a
-    scene that changed during the job (Blender scenes SC-WK-4).
-    Returns True when the manager took it back or it was already gone (409).
+    Only for the worker-shutdown reasons, a missing Blender version, a
+    scene that changed during the job (Blender scenes SC-WK-4) and a manager
+    with no room for the result.
+    Returns True when the manager took it back or it was already gone (409), ``keep_sending.TryAgain``
+    (false) while the manager is away, else False.
     """
-    if reason not in (WORKER_SHUTDOWN, WORKER_HARDWARE_CHANGED, BLENDER_VERSION_MISSING, SCENE_CHANGED):
+    if reason not in _REASONS:
         logger.info("Job %s is no longer assigned to this worker; not reporting it.", job_id)
         return False
     from sethlans_worker_agent import api_handler, boot_id
@@ -71,7 +75,7 @@ def hand_back(job_id, reason) -> bool:
         )
     except Exception as exc:  # noqa: BLE001 - the reconciliation is the backstop
         logger.warning("Could not hand job %s back (%s): %s; the manager will requeue it.", job_id, reason, exc)
-        return False
+        return keep_sending.after_error(exc, final=False)
     if response.status_code == 200:
         if _answer_status(response) == 'error':
             logger.warning("Job %s reached the auto-requeue limit and was set to ERROR (%s).", job_id, reason)
@@ -83,4 +87,4 @@ def hand_back(job_id, reason) -> bool:
         return True
     logger.warning("The manager refused to take job %s back (%s): HTTP %s; it will requeue it.",
                    job_id, reason, response.status_code)
-    return False
+    return keep_sending.after_answer(response, final=False)

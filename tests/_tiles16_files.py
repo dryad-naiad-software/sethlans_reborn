@@ -13,6 +13,8 @@ import struct
 import zlib
 from types import SimpleNamespace
 
+from workers.image_assembler import _stitch_tiles
+
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 COLOUR_TYPES = {1: 0, 2: 4, 3: 2, 4: 6}
 CHANNELS = {value: key for key, value in COLOUR_TYPES.items()}
@@ -157,6 +159,13 @@ def read_tiff(data):
 def tile_job(position, path):
     """A stand-in for a DONE tile job at ``(x, y)``; row 0 is the bottom one."""
     return SimpleNamespace(name=f"j_Tile_{position[1]}_{position[0]}", output_file=SimpleNamespace(path=str(path)))
+
+
+def join_tiles(jobs, size, tile_counts, render_settings):
+    """``(bytes, extension)`` of the picture the manager joins from the tile jobs."""
+    picture, extension = _stitch_tiles(jobs, size, tile_counts, render_settings)
+    with picture:
+        return picture.read(), extension
 
 
 def settings(output_format):

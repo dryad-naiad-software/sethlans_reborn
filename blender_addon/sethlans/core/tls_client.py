@@ -81,7 +81,7 @@ def network_reason(exc):
         return "no answer in time"
     if isinstance(exc, ConnectionRefusedError):
         return "the connection was refused"
-    if isinstance(exc, ConnectionResetError):
+    if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
         return "the connection was reset"
     if isinstance(exc, OSError) and exc.errno in _UNREACHABLE:
         return "the network or host is unreachable"

@@ -104,3 +104,11 @@ class TestSummaryWarningsOnTheVersion:
         assert post_sound(client, job).status_code == 200
         submission.refresh_from_db()
         assert submission.sound_runs[0]['warnings'] == [] and submission.warnings == []
+
+    def test_offset_reason_and_summary_are_masked_for_persons(self, audio):
+        """Persons read both in the version's warnings: no account name."""
+        run, version = _run_warnings(audio, _summary('no /home/ann/a.wav'),
+                                     offset_value=unmeasured(reason='no /home/bob/b.wav'))
+        assert run == version
+        assert 'no /home/[redacted]/b.wav' in run[0]
+        assert run[1:] == ['no /home/[redacted]/a.wav']

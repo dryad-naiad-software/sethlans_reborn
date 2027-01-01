@@ -33,7 +33,7 @@ from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 from addon_datas import manager_addon_datas, unreal_plugin_datas  # noqa: E402
 from ffmpeg_files import ffmpeg_entries  # noqa: E402
 from licence_texts import licence_entries  # noqa: E402
-from manager_datas import manager_source_datas  # noqa: E402
+from manager_datas import manager_source_datas, swagger_ui_datas  # noqa: E402
 
 # collect_submodules spawns isolated subprocesses that import each module
 # to walk its package tree. Our workers app's views/urls import DRF, which
@@ -59,6 +59,7 @@ hiddenimports += collect_submodules('workers')
 hiddenimports += collect_submodules('sethlans_manager')
 hiddenimports += collect_submodules('rest_framework')
 hiddenimports += collect_submodules('drf_spectacular')
+hiddenimports += collect_submodules('drf_spectacular_sidecar')
 hiddenimports += collect_submodules('django_filters')
 # Without the tray (shared.tray, shared.run_tray) and so without Qt: the
 # tray is its own bundle (tray_helper.spec), and this program never imports it.
@@ -192,6 +193,8 @@ datas += manager_source_datas(MANAGER_DIR)
 datas += collect_data_files('rest_framework', subdir='templates')
 # Issue #724: the page of /api/docs/ and Django's page for a refused CSRF check; without them both are a 500.
 datas += collect_data_files('drf_spectacular', subdir='templates')
+# Swagger UI for that page, with its licence text and notice.
+datas += swagger_ui_datas(PROJECT_ROOT, collect_data_files)
 datas += collect_data_files('django', subdir='views/templates')
 
 # Django i18n: conf/locale .mo files are binary data, not Python, so
@@ -260,15 +263,9 @@ pyz = PYZ(a.pure)
 # keeps the spec cross-platform without a file-missing crash.
 icon_path = str(ICON_WIN) if ICON_WIN.exists() else None
 
-# Windows VERSIONINFO resource (issue #109). Windows-only: the
-# ``make_version_info`` helper imports ``pefile`` (via PyInstaller's
-# win32 versioninfo module), which is not installed on macOS/Linux
-# PyInstaller deps. The misleading "no platform guard needed" comment
-# was true for the EXE ``version=`` kwarg but false for the function
-# call itself — calling it on non-Windows raised
-# ``ModuleNotFoundError: No module named 'pefile'`` at PyInstaller
-# startup. EXE() accepts ``version=None`` cleanly on every platform.
-# Issue #138.
+# Windows VERSIONINFO resource (issue #109). Windows only: ``make_version_info``
+# imports ``pefile``, which PyInstaller does not install on macOS and Linux, so
+# the call itself fails there (#138). EXE() accepts ``version=None`` everywhere.
 _version_resource = (
     make_version_info('run_manager.exe', 'run_manager')
     if is_windows else None

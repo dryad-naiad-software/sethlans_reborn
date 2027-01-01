@@ -7,17 +7,15 @@ OpenAPI shapes (worker card selection FR-CM-9, FR-CM-14, FR-CR-4,
 AC-35).
 """
 
-import json
-
 import pytest
 from django.db import connection
-from django.test import Client
 
 from workers.models import Worker
 from workers.serializers import WorkerSerializer
 from workers.views.heartbeat_schema import WorkerHeartbeatResponseSerializer
 
 from .migration_helpers import migrate_to, migrate_to_latest
+from .openapi_helpers import openapi_schema
 
 BEFORE = [('workers', '0024_worker_card_status')]
 AFTER = [('workers', '0025_worker_card_choice')]
@@ -84,9 +82,7 @@ class TestOpenAPI:
 
     @pytest.fixture
     def schema(self):
-        resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode('utf-8'))
+        return openapi_schema()
 
     def test_worker_fields_are_nullable_with_optional_inner_fields(self, schema):
         comps = schema['components']['schemas']

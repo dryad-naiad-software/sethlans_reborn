@@ -13,6 +13,7 @@ import io
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
+from PIL.Image import DecompressionBombError
 from django.core.files.base import ContentFile
 
 from . import picture_work
@@ -94,6 +95,10 @@ def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixel
 
     except picture_work.Refused as reason:
         logger.warning("No thumbnail for %s: %s.", source_file_field.name, reason)
+        return None
+
+    except DecompressionBombError:  # a very large picture is nothing wrong
+        logger.warning("No thumbnail for %s: the picture has too many pixels for a preview.", source_file_field.name)
         return None
 
     except UnidentifiedImageError:

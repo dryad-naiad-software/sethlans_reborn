@@ -9,7 +9,7 @@ import logging
 import os
 import re
 
-from ..constants import FORMAT_EXTENSIONS, PILLOW_OPEN_FORMATS
+from ..constants import PILLOW_OPEN_FORMATS
 from ..picture_work import Refused, open_picture
 
 logger = logging.getLogger(__name__)
@@ -25,9 +25,6 @@ _HDR_MAGIC_RGBE = b'#?RGBE'
 
 # Extensions that require magic-bytes validation instead of Pillow
 _MAGIC_BYTE_EXTENSIONS = {'.exr', '.hdr'}
-
-# All valid output file extensions
-_VALID_EXTENSIONS = set(FORMAT_EXTENSIONS.values())
 
 
 def _check_exr_hdr_magic(file_obj):

@@ -32,7 +32,8 @@ class _Bench:
     def __init__(self, channel_class, adj, path: str, length: int):
         self.adj, self.map, self.tasks = adj, {}, []
         self.body = (bytes(range(256)) * (length // 256 + 1))[:length]
-        self.gate = UploadGate(lambda: None, judge=lambda _path, _headers: (None, object()), run_thread=False)
+        self.gate = UploadGate(lambda: None, judge=lambda _path, _headers: (None, object()),
+                               room=lambda _path, _size: None, run_thread=False)
         server = SimpleNamespace(adj=adj, active_channels={}, upload_gate=self.gate, add_task=self.tasks.append)
         self.client, sock = socket.socketpair()
         self.client.settimeout(_SECONDS)

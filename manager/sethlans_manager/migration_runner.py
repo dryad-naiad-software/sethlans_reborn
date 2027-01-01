@@ -46,6 +46,10 @@ logger = logging.getLogger(__name__)
 
 ADMIN_ENV_PREFIX = "SETHLANS_ADMIN_"
 
+# ``--clear``: Django keeps a copy that is newer than its source, and after an upgrade the copy of
+# an earlier start often is newer than the new version's file. Quiet, or it names every file.
+COLLECTSTATIC = ("collectstatic", "--noinput", "--clear", "--verbosity=0")
+
 
 def child_env() -> dict:
     """A copy of ``os.environ`` without the ``SETHLANS_ADMIN_*`` variables."""
@@ -89,7 +93,7 @@ def run_collectstatic_subprocess(manage_py: str) -> None:
     """Collect static files via subprocess."""
     print("--- Collecting static files... ---")
     try:
-        _forward_stderr(_run_child([sys.executable, manage_py, "collectstatic", "--noinput"]))
+        _forward_stderr(_run_child([sys.executable, manage_py, *COLLECTSTATIC]))
         print("--- Static files collected. ---")
     except subprocess.CalledProcessError as e:
         print(
@@ -131,7 +135,7 @@ def run_collectstatic_inprocess() -> None:
 
     print("--- Collecting static files (in-process)... ---")
     try:
-        call_command('collectstatic', '--noinput')
+        call_command(*COLLECTSTATIC)
         print("--- Static files collected. ---")
     except Exception as exc:
         reason = short_error(exc)

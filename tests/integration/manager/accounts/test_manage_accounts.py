@@ -188,6 +188,15 @@ def test_reset_password_forces_a_change_and_disconnects_everything(admin):
     assert answer.json()['must_change_password'] is True
 
 
+def test_reset_password_is_refused_for_oneself(admin, boss):
+    """One's own password is changed through auth/password/, with the current one; nothing changes here."""
+    response = admin.post(f'/api/users/{boss.pk}/reset-password/', {'password': NEW_PASSWORD}, format='json')
+    assert (response.status_code, response.json()['code']) == (409, 'cannot_change_self')
+    boss.refresh_from_db()
+    assert boss.check_password(PASSWORD)
+    assert admin.get(USER_URL).json()['must_change_password'] is False
+
+
 @pytest.mark.parametrize('body', [{'password': 'short'}, {'password': 'ann'}, {'password': 5}, {'password': 'x', 'a': 1}])
 def test_reset_password_refuses_bad_passwords_and_changes_nothing(admin, body):
     """UR-MG-3, UR-AC-5: 400, and the old password still works."""

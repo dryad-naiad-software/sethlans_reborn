@@ -181,6 +181,7 @@ def _refused(channel_class, adj, request) -> bool:
     parser = channel_class.parser_class(adj)
     # The size checks: the probes carry no credentials.
     parser.begin_check = lambda: (None, None)
+    parser.no_room = lambda _size: None
     parser.received(request)
     return bool(parser.completed and isinstance(parser.error, RequestEntityTooLarge))
 

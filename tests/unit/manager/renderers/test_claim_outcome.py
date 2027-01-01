@@ -35,6 +35,7 @@ def _no_failure_rows(monkeypatch):
     rows = MagicMock()
     rows.objects.filter.return_value.exists.return_value = False
     monkeypatch.setattr(job_worker_actions, 'JobFailure', rows)
+    monkeypatch.setattr(job_worker_actions, 'held_jobs_refusal', lambda worker: None)
 
 
 def _strategy(rejection):

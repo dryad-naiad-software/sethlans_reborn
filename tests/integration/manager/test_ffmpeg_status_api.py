@@ -13,14 +13,12 @@ correctly; ``Cache-Control: no-store`` set on every response;
 drf-spectacular schema references both serializer shapes.
 """
 
-import json
-
 import pytest
 from django.contrib.auth import get_user_model
-from django.test import Client
 from rest_framework.test import APIClient
 
 from workers.services.parts_check import registry
+from .openapi_helpers import openapi_schema
 
 User = get_user_model()
 URL = "/api/ffmpeg-status/"
@@ -219,15 +217,7 @@ class TestOpenAPISchema:
     """
 
     def _get_schema(self):
-        # ``/api/schema/`` is allowlisted by the setup gate during
-        # tests via the ``_bypass_setup_gate`` autouse fixture.
-        client = Client()
-        resp = client.get(
-            "/api/schema/?format=json",
-            HTTP_ACCEPT="application/json",
-        )
-        assert resp.status_code == 200
-        return json.loads(resp.content.decode("utf-8"))
+        return openapi_schema()
 
     def test_endpoint_is_documented(self):
         doc = self._get_schema()

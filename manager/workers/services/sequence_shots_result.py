@@ -25,6 +25,7 @@ from .claim_generation import holds_claim
 from .row_locks import lock_own_rows
 from .unreal_pilot import lock_project
 from .worker_locks import lock_workers
+from .worker_texts import for_persons
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ def record_shots_result(job_pk, worker, result):
     project_id = Job.objects.filter(pk=job_pk).values_list('asset__project_id', flat=True).first()
     if project_id is None:
         raise Job.DoesNotExist
+    result = dict(result, warnings=for_persons(*result['warnings']))
     with transaction.atomic():
         lock_project(Project(pk=project_id))
         job = lock_own_rows(Job.objects).filter(pk=job_pk).first()

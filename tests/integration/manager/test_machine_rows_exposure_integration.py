@@ -18,7 +18,6 @@ enum of the same values), the three lists referencing ``MachineRow``,
 import json
 
 import pytest
-from django.test import Client
 
 from workers.models import Job
 
@@ -28,6 +27,7 @@ from .unreal_helpers import RENDER_SETTINGS
 from .unreal_pilot_helpers import (
     DRIVER, JOBS, KIND, OTHER_SEQUENCE, POLL, created_job, fits_record, pilots, settings,
 )
+from .openapi_helpers import openapi_schema
 
 pytestmark = pytest.mark.django_db
 OTHER_HOST = 'host-other-secret'
@@ -117,9 +117,7 @@ class TestWorkerToken:
 
 
 def _schemas():
-    resp = Client().get('/api/schema/?format=json', HTTP_ACCEPT='application/json')
-    assert resp.status_code == 200
-    return json.loads(resp.content.decode('utf-8'))['components']['schemas']
+    return openapi_schema()['components']['schemas']
 
 
 def _items_ref(prop):

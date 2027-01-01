@@ -40,9 +40,11 @@ Every result is kept and sent again while the manager is away (``send``,
 ``keep_sending``, #897). The job keeps its card meanwhile: the files lie in the
 working folder of its place, which the next job there would need, and no
 job can be claimed from a manager that is away. A shutdown, cancel or
-reassignment ends the wait and is delivered as that outcome. The release of a
-job ended for low main memory is sent again in the same way: it is no
-failed try, but the job left behind would be one.
+reassignment ends the wait and is delivered as that outcome. While the
+manager's disk is full the wait is longer; then the job is released with
+``manager_disk_full``. That release, and the one of a job ended for low main
+memory, is sent again in the same way: neither is a failed try, but the job
+left behind would be one.
 """
 import logging
 import os
@@ -52,6 +54,7 @@ from typing import Callable, Optional
 from sethlans_worker_agent import keep_sending
 from sethlans_worker_agent.api_conflict import JobNoLongerAssigned
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
+from sethlans_worker_agent.blender_stop import MANAGER_DISK_FULL
 from sethlans_worker_agent.executors.base import RenderResult
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import pilot, sequence_delivery
@@ -60,8 +63,11 @@ from sethlans_worker_agent.unreal_executor.runner_types import MAIN_MEMORY_LOW
 
 logger = logging.getLogger(__name__)
 
+KEPT_RELEASES = (MAIN_MEMORY_LOW, MANAGER_DISK_FULL)  # uncounted, and not at a stop of the worker
+
 INTEGRITY_MESSAGE = "The pristine project cache failed its integrity check after the render; output discarded."
 UPLOAD_MESSAGE = "Unreal output upload failed."
+FULL_MESSAGE = "the manager's disk had no room for its result"
 HARDWARE_MESSAGE = "the graphics card it renders on can no longer be used"
 NO_CARD_KEY_MESSAGE = ("the measured graphics card has no PCI address in this worker's GPU memory reading, so the "
                        "manager cannot match it; the pilot result is not sent and the job goes back to the queue.")
@@ -127,7 +133,7 @@ class Delivery:
     def released(self, reason: str, message: str = '') -> RenderResult:
         if message:
             logger.warning("Unreal job %s released (%s): %s", self.params.job_id, reason, message)
-        window = self.window if reason == MAIN_MEMORY_LOW else keep_sending.once(self.params.job_id)
+        window = self.window if reason in KEPT_RELEASES else keep_sending.once(self.params.job_id)
         window.hand_back(lambda: self.deps.release_job(self.params.job_id, reason))
         return result(stdout=self._text(), released=True, after_report=self.after)
 
@@ -156,6 +162,8 @@ class Delivery:
             return self._success(flow)
         except keep_sending.SendingStopped:
             return self.deliver(Outcome('cancel', reason=self.interrupted_by()), True)
+        except keep_sending.ManagerFull:
+            return self.released(MANAGER_DISK_FULL, FULL_MESSAGE)
 
     def _success(self, flow) -> RenderResult:
         if self.params.is_shots:

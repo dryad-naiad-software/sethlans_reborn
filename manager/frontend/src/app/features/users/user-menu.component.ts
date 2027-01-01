@@ -34,7 +34,7 @@ type Action = 'makeAdmin' | 'makePerson' | 'letUseUnreal' | 'stopUnreal' | 'rese
           <button mat-menu-item type="button" class="let-unreal" [disabled]="busy()" (click)="picked = 'letUseUnreal'">Let use Unreal</button>
         }
       }
-      <button mat-menu-item type="button" class="reset-password" [disabled]="busy()" (click)="picked = 'resetPassword'">Reset password</button>
+      <button mat-menu-item type="button" class="reset-password" [disabled]="busy() || own()" (click)="picked = 'resetPassword'">Reset password</button>
       <mat-divider />
       @if (user().state === 'deactivated') {
         <button mat-menu-item type="button" class="switch-on" [disabled]="busy()" (click)="picked = 'switchOn'">Switch on account</button>
@@ -43,7 +43,7 @@ type Action = 'makeAdmin' | 'makePerson' | 'letUseUnreal' | 'stopUnreal' | 'rese
       }
       <button mat-menu-item type="button" class="delete" [disabled]="busy() || own()" (click)="picked = 'remove'">Delete</button>
       @if (own()) {
-        <p class="note">Your own account: another admin has to do the rest.</p>
+        <p class="note">Your own account: change your password on the Account page; another admin has to do the rest.</p>
       }
     </mat-menu>
   `,

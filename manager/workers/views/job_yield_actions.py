@@ -22,6 +22,10 @@ whose exact Blender version no worker has installed would otherwise be
 handed back for ever, and so would a job whose scene keeps changing on the
 worker during the render (Blender scenes SC-WK-4).
 
+``manager_disk_full``: the render is finished, but for an hour the manager's
+disk had no room for its picture. Uncounted, with a sentence of its own. It
+is no ``YieldReason``: nobody came back to the machine.
+
 Old process (#247): a hand-back that carries a ``worker_boot_id`` other
 than the worker's current one comes from a process that has since been
 replaced; the job may already be the new process's claim, so it gets 409
@@ -50,6 +54,10 @@ BLENDER_VERSION_MISSING_MESSAGE = "Auto-requeued: Blender version missing on wor
 # Blender scenes SC-WK-4: the worker's cached scene changed during the job.
 SCENE_CHANGED_MESSAGE = "Auto-requeued: scene changed on worker"
 
+# The picture of a finished render found no room here (also ``release/``; a person may read it: no machine name).
+MANAGER_DISK_FULL = 'manager_disk_full'
+DISK_FULL_MESSAGE = "Interrupted: the manager's disk had no room for the finished result"
+
 # Counted hand-backs: reason -> requeue message (auto_requeue_count).
 COUNTED_REASONS = {
     YieldReason.WORKER_HARDWARE_CHANGED: HARDWARE_CHANGED_MESSAGE,
@@ -67,8 +75,8 @@ def _get_worker_for_request(request):
 
 
 def _reason(raw):
-    """The ``YieldReason`` value of ``raw``, else ``'unknown'``."""
-    return raw if isinstance(raw, str) and raw in YieldReason.values else 'unknown'
+    """``raw`` when it is a ``YieldReason`` value or ``manager_disk_full``, else ``'unknown'``."""
+    return raw if isinstance(raw, str) and raw in (*YieldReason.values, MANAGER_DISK_FULL) else 'unknown'
 
 
 def _conflict(job, worker, boot_id):
@@ -96,7 +104,8 @@ def _hand_back(job, reason):
         # exactly one counter (auto_requeue_count holds the counted ones).
         return requeue_or_fail(job, COUNTED_REASONS[reason])
     job.yield_requeue_count += 1
-    return requeue_uncounted(job, f"Interrupted: {reason}", extra_fields=('yield_requeue_count',))
+    message = DISK_FULL_MESSAGE if reason == MANAGER_DISK_FULL else f"Interrupted: {reason}"
+    return requeue_uncounted(job, message, extra_fields=('yield_requeue_count',))
 
 
 class JobYieldActionsMixin:
