@@ -1154,12 +1154,7 @@ export interface paths {
          */
         put: operations["jobs_update"];
         post?: never;
-        /**
-         * @description API endpoint that allows render jobs to be viewed or created.
-         *
-         *     Workers use this endpoint to poll for new jobs, claim them for rendering,
-         *     and update their status and final output.
-         */
+        /** @description Delete the job; 409 ``{"error": ...}`` while a file is built from it (#929). */
         delete: operations["jobs_destroy"];
         options?: never;
         head?: never;
