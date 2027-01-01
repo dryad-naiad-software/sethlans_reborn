@@ -78,14 +78,9 @@ class TestPut:
         assert resp.data == {'sethlans_share': stored}
         assert _stored() == stored
 
-    @pytest.mark.parametrize('value', [
-        'C:\\share', '//nas/share', r'\\nas', r'\\?\C:\x', r'\\nas\c$', r'\\nas\IPC$',
-        r'\\nas\share\..\x', r'\\nas\share\\x', r'\\nas\share\a:b', r'\\nas\share\x.',
-        r'\\nas\share\ x', r'\\nas\share\PROGRA~1', '\\\\nas\\share\\a\u202eb',
-        '\\\\nas\\share\\a\u200bb', '\\\\nas\\share\\e\u0301', '\\\\nas\\share\\a\x01b',
-        CANONICAL + ' ', r'\\-bad\share', 'x' * 1025,
-    ])
-    def test_rejects_every_rule(self, admin_client, value):
+    @pytest.mark.parametrize('value', ['C:\\share', CANONICAL + ' '], ids=['drive-letter', 'trailing-space'])
+    def test_rejects_a_bad_share_and_stores_nothing(self, admin_client, value):
+        """Every rule is in the unit tests of ``validate_unc_dir``; the space shows that the field trims nothing."""
         resp = admin_client.put(URL, {'sethlans_share': value}, format='json')
         assert resp.status_code == 400
         assert list(resp.data) == ['sethlans_share']

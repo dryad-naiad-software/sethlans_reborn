@@ -98,12 +98,13 @@ def _check_case(shots, selection, piece_seconds, lead_ms):
 class TestProperties:
     """AC-5 over seeded random shot lists, gaps and selections."""
 
-    @pytest.mark.parametrize('seed', range(40))
-    def test_random_plans(self, seed):
-        rng = random.Random(seed)
-        for _ in range(5):
-            shots, selection = _random_case(rng)
-            _check_case(shots, selection, rng.choice([5, 7, 10, 20]), rng.choice([0, 500, 1000, 3000]))
+    def test_random_plans(self, subtests):
+        for seed in range(40):
+            with subtests.test(seed=seed):
+                rng = random.Random(seed)
+                for _ in range(5):
+                    shots, selection = _random_case(rng)
+                    _check_case(shots, selection, rng.choice([5, 7, 10, 20]), rng.choice([0, 500, 1000, 3000]))
 
 
 class TestEvenSplit:

@@ -113,49 +113,57 @@ def _get(apps, model, pk):
     return apps.get_model('workers', model).objects.get(pk=pk)
 
 
+def _records_stay_as_history(apps, seeded):
+    for name in ('record_measured', 'record_open'):
+        record = _get(apps, 'UnrealMeasurement', seeded[name].pk)
+        assert (record.current, record.card_kind, record.verdict, record.stale_reason) == (False, '', '', '')
+    measured = _get(apps, 'UnrealMeasurement', seeded['record_measured'].pk)
+    assert (measured.peak_mb, measured.worker_id, measured.pilot_job_id) == (
+        8102, seeded['record_measured'].worker_id, seeded['pilot_done'].pk)
+
+
+def _open_pilots_canceled_finished_untouched(apps, seeded):
+    for name in ('pilot_queued', 'pilot_rendering'):
+        pilot = _get(apps, 'Job', seeded[name].pk)
+        assert (pilot.status, pilot.error_message) == ('CANCELED', PILOT_REPLACED)
+        assert pilot.completed_at is not None and pilot.target_worker_id is None
+    assert _get(apps, 'Job', seeded['pilot_done'].pk).status == 'DONE'
+    assert _get(apps, 'Job', seeded['pilot_error'].pk).status == 'ERROR'
+
+
+def _piece_keys_and_draft_rehash(apps, seeded):
+    plain_pk, drafted_pk, empty_pk = seeded['submissions']
+    drafted_key = target_sha256(BUILD, MAP, SEQUENCE, PRESET, None, SHOT_SET, DRAFT)
+    assert _get(apps, 'Job', seeded['draft_piece'].pk).unreal_target_sha256 == drafted_key
+    assert _get(apps, 'Job', seeded['plain_piece'].pk).unreal_target_sha256 == '1' * 64
+    assert _get(apps, 'Job', seeded['standalone'].pk).unreal_target_sha256 == '9' * 64
+    assert _get(apps, 'SequenceSubmission', plain_pk).piece_target_sha256 == '1' * 64
+    assert _get(apps, 'SequenceSubmission', drafted_pk).piece_target_sha256 == drafted_key
+    assert _get(apps, 'SequenceSubmission', empty_pk).piece_target_sha256 == ''
+    assert {_get(apps, 'SequenceSubmission', pk).measured_ranges for pk in seeded['submissions']} == {None}
+
+
+def _audio_of_a_submission_without_pieces(apps, seeded):
+    queued = _get(apps, 'Job', seeded['empty_audio_queued'].pk)
+    assert queued.status == 'CANCELED' and 'pieces' in queued.error_message
+    assert _get(apps, 'Job', seeded['empty_audio_done'].pk).status == 'DONE'
+    assert _get(apps, 'Job', seeded['plain_audio'].pk).status == 'QUEUED'
+    assert _get(apps, 'Job', seeded['plain_piece'].pk).status == 'QUEUED'
+
+
 @pytest.mark.django_db(transaction=True)
-class TestDataStep:
-
-    def test_records_stay_as_history(self, seeded):
-        apps = migrate_to(AFTER)
-        for name in ('record_measured', 'record_open'):
-            record = _get(apps, 'UnrealMeasurement', seeded[name].pk)
-            assert (record.current, record.card_kind, record.verdict, record.stale_reason) == (False, '', '', '')
-        measured = _get(apps, 'UnrealMeasurement', seeded['record_measured'].pk)
-        assert (measured.peak_mb, measured.worker_id, measured.pilot_job_id) == (
-            8102, seeded['record_measured'].worker_id, seeded['pilot_done'].pk)
-
-    def test_open_pilots_canceled_finished_untouched(self, seeded):
-        apps = migrate_to(AFTER)
-        for name in ('pilot_queued', 'pilot_rendering'):
-            pilot = _get(apps, 'Job', seeded[name].pk)
-            assert (pilot.status, pilot.error_message) == ('CANCELED', PILOT_REPLACED)
-            assert pilot.completed_at is not None and pilot.target_worker_id is None
-        assert _get(apps, 'Job', seeded['pilot_done'].pk).status == 'DONE'
-        assert _get(apps, 'Job', seeded['pilot_error'].pk).status == 'ERROR'
-
-    def test_piece_keys_and_draft_rehash(self, seeded):
-        apps = migrate_to(AFTER)
-        plain_pk, drafted_pk, empty_pk = seeded['submissions']
-        drafted_key = target_sha256(BUILD, MAP, SEQUENCE, PRESET, None, SHOT_SET, DRAFT)
-        assert _get(apps, 'Job', seeded['draft_piece'].pk).unreal_target_sha256 == drafted_key
-        assert _get(apps, 'Job', seeded['plain_piece'].pk).unreal_target_sha256 == '1' * 64
-        assert _get(apps, 'Job', seeded['standalone'].pk).unreal_target_sha256 == '9' * 64
-        assert _get(apps, 'SequenceSubmission', plain_pk).piece_target_sha256 == '1' * 64
-        assert _get(apps, 'SequenceSubmission', drafted_pk).piece_target_sha256 == drafted_key
-        assert _get(apps, 'SequenceSubmission', empty_pk).piece_target_sha256 == ''
-        assert {_get(apps, 'SequenceSubmission', pk).measured_ranges for pk in seeded['submissions']} == {None}
-
-    def test_audio_of_a_submission_without_pieces(self, seeded):
-        apps = migrate_to(AFTER)
-        queued = _get(apps, 'Job', seeded['empty_audio_queued'].pk)
-        assert queued.status == 'CANCELED' and 'pieces' in queued.error_message
-        assert _get(apps, 'Job', seeded['empty_audio_done'].pk).status == 'DONE'
-        assert _get(apps, 'Job', seeded['plain_audio'].pk).status == 'QUEUED'
-        assert _get(apps, 'Job', seeded['plain_piece'].pk).status == 'QUEUED'
-
-    def test_reverse_keeps_the_data_and_drops_the_columns(self, seeded):
-        migrate_to(AFTER)
+def test_the_data_step_and_its_reverse(seeded, subtests):
+    """One trip through the migration serves all checks; those of the data step only read."""
+    apps = migrate_to(AFTER)
+    with subtests.test('records stay as history'):
+        _records_stay_as_history(apps, seeded)
+    with subtests.test('open pilots canceled finished untouched'):
+        _open_pilots_canceled_finished_untouched(apps, seeded)
+    with subtests.test('piece keys and draft rehash'):
+        _piece_keys_and_draft_rehash(apps, seeded)
+    with subtests.test('audio of a submission without pieces'):
+        _audio_of_a_submission_without_pieces(apps, seeded)
+    with subtests.test('reverse keeps the data and drops the columns'):
         assert {'target_worker_id', 'unreal_memory_report'} <= _columns('workers_job')
         apps = migrate_to(BEFORE)
         assert not {'target_worker_id', 'unreal_memory_report'} & _columns('workers_job')

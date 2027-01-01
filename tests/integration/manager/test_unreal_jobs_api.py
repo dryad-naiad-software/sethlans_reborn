@@ -68,15 +68,15 @@ class TestCreate:
         asset.project.save()
         assert Job.objects.get(pk=job_id).engine_build == BUILD
 
-    @pytest.mark.parametrize('settings, message_part', [
+    @pytest.mark.parametrize('given, message_part', [
         ({**RENDER_SETTINGS, 'cycles.samples': 5}, 'Unknown Unreal render settings: cycles.samples.'),
         ({'unreal.map': '/Game/M.M', 'unreal.sequence': '/Game/S.S'}, "'unreal.preset' is required."),
         ({**RENDER_SETTINGS, 'unreal.map': 'Game/M'}, "'unreal.map':"),
         ({**RENDER_SETTINGS, 'unreal.output_format': 'JPEG'}, "Unreal jobs support PNG output only"),
         ({**RENDER_SETTINGS, 'unreal.output_format': 'OPEN_EXR'}, "Unreal jobs support PNG output only"),
     ])
-    def test_strict_settings(self, admin_client, asset, settings, message_part):
-        resp = _post(admin_client, asset, render_settings=settings)
+    def test_strict_settings(self, admin_client, asset, given, message_part):
+        resp = _post(admin_client, asset, render_settings=given)
         assert resp.status_code == 400
         assert any(message_part in str(m) for m in resp.data['render_settings'])
 

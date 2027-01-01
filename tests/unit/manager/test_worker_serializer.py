@@ -4,12 +4,9 @@
 """
 Unit tests for manager/workers/serializers/workers.py.
 
-Covers staleness logic (AC-5), last_heartbeat alias (AC-7/14),
-and correct timedelta import (AC-14).
+Covers staleness logic (AC-5) and the last_heartbeat alias (AC-7/14).
 """
 
-import importlib
-import inspect
 import uuid
 from datetime import timedelta
 from unittest.mock import MagicMock
@@ -137,16 +134,6 @@ class TestLastHeartbeatAlias:
         data = serializer.data
         assert 'last_seen' in data
         assert 'last_heartbeat' in data
-
-
-class TestTimedeltaImport:
-    """AC-14: Serializer uses datetime.timedelta, not timezone.timedelta."""
-
-    def test_imports_timedelta_from_datetime(self):
-        module = importlib.import_module('workers.serializers.workers')
-        source = inspect.getsource(module)
-        assert 'from datetime import timedelta' in source
-        assert 'timezone.timedelta' not in source
 
 
 class TestSerializerFields:

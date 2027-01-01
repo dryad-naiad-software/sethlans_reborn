@@ -33,6 +33,11 @@ User = get_user_model()
 CHANGED_PASSWORD = "Changed-Admin-Secret-3e7d01"
 
 
+@pytest.fixture
+def fast_hashing():
+    """Off here: these tests are about the real stored hash."""
+
+
 @pytest.fixture(scope="module")
 def setup_hash():
     """The hash setup mode writes for ``PASSWORD`` (one per module: each costs about half a second)."""

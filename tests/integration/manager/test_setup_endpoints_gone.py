@@ -41,33 +41,10 @@ DELETED_SETUP_ENDPOINTS = [
 ]
 
 
-@pytest.mark.parametrize("path", DELETED_SETUP_ENDPOINTS)
-def test_setup_endpoint_returns_404_get(path):
-    """GET on every deleted setup endpoint MUST 404."""
-    resp = APIClient().get(path)
-    assert resp.status_code == 404, (
-        f"GET {path} expected 404, got {resp.status_code}"
-    )
-
-
-@pytest.mark.parametrize("path", DELETED_SETUP_ENDPOINTS)
-def test_setup_endpoint_returns_404_post(path):
-    """POST on every deleted setup endpoint MUST 404.
-
-    POST exercises a different code path than GET (CSRF, body parsing
-    in some prior implementations) — assert the resolver still rejects
-    the URL regardless of method.
-    """
-    resp = APIClient().post(path, data={}, format="json")
-    assert resp.status_code == 404, (
-        f"POST {path} expected 404, got {resp.status_code}"
-    )
-
-
-def test_setup_endpoints_404_for_admin_session(admin_client):
-    """An admin session MUST also see 404 — the routes are gone, not gated."""
-    for path in DELETED_SETUP_ENDPOINTS:
-        resp = admin_client.get(path)
-        assert resp.status_code == 404, (
-            f"admin GET {path} expected 404, got {resp.status_code}"
-        )
+def test_setup_endpoints_are_gone(admin_client, subtests):
+    """404 for GET and POST, without a session and for an admin: the routes are gone, not gated."""
+    for caller, client in (("anonymous", APIClient()), ("admin", admin_client)):
+        for path in DELETED_SETUP_ENDPOINTS:
+            with subtests.test(caller=caller, path=path):
+                assert client.get(path).status_code == 404
+                assert client.post(path, data={}, format="json").status_code == 404
