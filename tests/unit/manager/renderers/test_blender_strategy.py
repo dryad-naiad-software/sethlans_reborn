@@ -173,7 +173,6 @@ class TestFlagsAndDescriptions:
     def test_flags(self, blender):
         assert blender.supports('tiled_job') and blender.supports('animation')
         assert not blender.supports('something_else')
-        assert blender.idempotent_reclaim() is False
         assert blender.worker_patch_allowed_fields() is None
         assert blender.requeue_on_worker_restart() is True  # #247
         assert blender.supports_release() is False

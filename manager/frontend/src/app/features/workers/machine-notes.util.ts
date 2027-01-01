@@ -5,7 +5,7 @@
 import { Worker } from '../../core/services/worker.service';
 import { CardTone } from '../../shared/project-card/project-card.util';
 import { hasPending } from './worker-card-choice.util';
-import { alertLabel, alertsOf, cardName, hasCardStatus } from './worker-cards.util';
+import { alertLabel, alertsOf, cardLabel, cardsOf, hasCardStatus } from './worker-cards.util';
 
 /** One line on a closed card; its details say more. */
 export interface MachineNote {
@@ -23,7 +23,7 @@ export function machineNotes(worker: Worker): MachineNote[] {
   const notes: MachineNote[] = [];
   const alerts = alertsOf(worker.card_status);
   if (alerts.length) {
-    const first = `${alertLabel(alerts[0].kind)}: ${cardName(alerts[0])}`;
+    const first = `${alertLabel(alerts[0].kind)}: ${cardLabel(alerts[0], cardsOf(worker.card_status))}`;
     notes.push({ kind: 'alert', text: andMore(first, alerts.length), tone: 'bad' });
   }
   if (hasCardStatus(worker.card_status) && worker.card_status.problem) {

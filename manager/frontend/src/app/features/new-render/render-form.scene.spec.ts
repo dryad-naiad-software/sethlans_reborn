@@ -75,13 +75,13 @@ describe('Render form with scene values', () => {
     expect(page()).toContain(NO_SCENE_NOTICE);
   });
 
-  it('shows the negative-frame error at once and allows frame 0 (SC-FM-5)', async () => {
+  it('starts one picture at a frame that can be rendered, and refuses one below 0 (SC-FM-5, #902)', async () => {
     await setup(s45SceneInfo());
-    expect(component.form.controls.frame.value).toBe(-3);
-    expect(page()).toContain(NEGATIVE_FRAME_ERROR);
-    rerender(() => component.form.controls.frame.setValue(0));
     expect(component.form.controls.frame.valid).toBeTrue();
     expect(page()).not.toContain(NEGATIVE_FRAME_ERROR);
+    component.form.controls.frame.markAsTouched();
+    rerender(() => component.form.controls.frame.setValue(-3));
+    expect(page()).toContain(NEGATIVE_FRAME_ERROR);
   });
 
   const featureSetCases: [string, SceneInfo, string, boolean][] = [
@@ -92,7 +92,7 @@ describe('Render form with scene values', () => {
   for (const [label, info, series, shown] of featureSetCases) {
     it(`${shown ? 'shows' : 'hides'} the Cycles feature set for ${label}`, async () => {
       await setup(info, series);
-      expect(page().includes('Cycles Feature Set')).toBe(shown);
+      expect(page().includes('Cycles feature set')).toBe(shown);
     });
   }
 

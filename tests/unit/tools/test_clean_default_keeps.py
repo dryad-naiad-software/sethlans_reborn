@@ -34,7 +34,7 @@ def own_branch_data_dir(env, shell):
 
 @pytest.mark.parametrize("shell", SHELLS)
 class TestDefaultCleanKeepsUserFolder:
-    def test_removes_repo_artifacts_and_keeps_user_folder(self, fake_project, shell):
+    def test_removes_repo_artifacts_keeps_the_user_folder_and_says_how_to_remove_it(self, fake_project, shell):
         env = clean_env(fake_project)
         data_dir = own_branch_data_dir(env, shell)
         seed_identity_files(data_dir)
@@ -45,14 +45,6 @@ class TestDefaultCleanKeepsUserFolder:
         assert_artifacts_removed(fake_project)
         assert_identity_files_kept(data_dir)
         assert "Shared data dir removed" not in result.stdout
-
-    def test_says_where_the_kept_folder_is_and_how_to_remove_it(self, fake_project, shell):
-        env = clean_env(fake_project)
-        data_dir = own_branch_data_dir(env, shell)
-        seed_identity_files(data_dir)
-
-        result = run_clean(fake_project, env, shell=shell)
-
         shown = shown_path(shell, data_dir.parent, data_dir.name)
         expected = f"[OK] Shared data dir kept ({shown}); remove it with: {KEEP_HINT[script_kind(shell)]}"
         assert expected in result.stdout.splitlines(), output(result)

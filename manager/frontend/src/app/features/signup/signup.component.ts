@@ -48,17 +48,18 @@ const FIELDS = ['username', 'password', 'email'];
             }
             @default {
               <form [formGroup]="form" (ngSubmit)="submit()">
-                <mat-form-field class="full-width">
+                <mat-form-field class="full-width hinted" subscriptSizing="dynamic">
                   <mat-label>Username</mat-label>
                   <input matInput formControlName="username" autocomplete="username" />
-                  <mat-hint>3 to 32 letters, digits, dots, dashes or underscores</mat-hint>
+                  @if (!errors['username']) { <mat-hint>3 to 32 letters, digits, dots, dashes or underscores</mat-hint> }
                 </mat-form-field>
                 @for (text of errors['username'] ?? []; track text) {
                   <p class="error username-error">{{ text }}</p>
                 }
-                <mat-form-field class="full-width">
+                <mat-form-field class="full-width hinted" subscriptSizing="dynamic">
                   <mat-label>Password</mat-label>
                   <input matInput type="password" formControlName="password" autocomplete="new-password" />
+                  @if (!errors['password']) { <mat-hint>At least 8 characters, not only digits, and not a common password</mat-hint> }
                 </mat-form-field>
                 @for (text of errors['password'] ?? []; track text) {
                   <p class="error password-error">{{ text }}</p>
@@ -95,6 +96,7 @@ const FIELDS = ['username', 'password', 'email'];
     app-logo { margin: 0 16px 12px; }
     mat-card-header { padding-bottom: 12px; }
     .full-width { width: 100%; }
+    .hinted { margin-bottom: 12px; }
     .error { color: var(--bad); font-size: 14px; margin: 0 0 12px; }
     .login-link { margin-top: 8px; }
   `],

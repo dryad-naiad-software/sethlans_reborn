@@ -42,6 +42,11 @@ User = get_user_model()
 LOGIN_URL = "/api/auth/login/"
 
 
+@pytest.fixture
+def fast_hashing():
+    """Off here: these tests are about the real stored hash."""
+
+
 @pytest.fixture(scope="module")
 def setup_hash():
     """The hash setup mode writes for ``PASSWORD`` (one per module: each costs about half a second)."""

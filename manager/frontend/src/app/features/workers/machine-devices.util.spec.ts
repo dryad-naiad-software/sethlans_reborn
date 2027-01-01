@@ -40,6 +40,12 @@ describe('The rows of a machine (#878)', () => {
     })).toEqual([['One', 'Harbour, frame 8'], ['Two', 'Harbour, frame 7'], ['Processor', 'Harbour, frame 9']]);
   });
 
+  it('#893: two cards of the same name show their addresses, busy or not', () => {
+    const cards = two({ name: 'RTX 5080', job_id: 6 }, { name: 'RTX 5080' });
+    expect(shown({ status: 'RENDERING', running_jobs: [job(6)], card_status: makeStatus({ cards }) }))
+      .toEqual([['RTX 5080 (PCI 01:00.0)', 'Harbour, frame 7'], ['RTX 5080 (PCI 02:00.0)', 'nothing to do']]);
+  });
+
   it('#878: a card report that is behind: an ended job shows nothing', () => {
     expect(shown({ running_jobs: [], card_status: makeStatus({ cards: two({ job_id: 6 }) }) }))
       .toEqual([['One', 'nothing to do'], ['Two', 'nothing to do']]);

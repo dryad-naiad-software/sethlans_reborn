@@ -151,7 +151,7 @@ class TestSummary:
         s.set('bad', 'a\nb')
         s.warn('cvar_collision=r.X')
         lines = s.text().splitlines()
-        assert lines[0] == '[sethlans-unreal] farm_defaults_version=2' and lines[1].endswith('log_rules_version=6')
+        assert lines[0] == '[sethlans-unreal] farm_defaults_version=2' and lines[1].endswith('log_rules_version=7')
         assert '[sethlans-unreal] quit_forced=prep,render' in lines and '[sethlans-unreal] bad=a b' in lines
         assert lines[-1] == '[sethlans-unreal] warning=cvar_collision=r.X'
         for index in range(2000):
@@ -163,7 +163,7 @@ class TestLifecycleHook:
 
     def test_after_report_runs_after_the_report_and_never_raises(self, monkeypatch):
         order = []
-        monkeypatch.setattr(job_lifecycle, '_report_result', lambda job, result, jp: order.append('report'))
+        monkeypatch.setattr(job_lifecycle, '_report_result', lambda job, result, jp, window: order.append('report'))
         monkeypatch.setattr(job_lifecycle, '_execute_and_release', lambda job, cap, ctx: make_result(
             after_report=lambda: (order.append('hook'), 1 / 0)))
         job_lifecycle._process_claimed_job_inner({'id': 5})

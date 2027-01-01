@@ -51,13 +51,12 @@ class TestCreate:
         assert not asset.blend_file
         assert 'blend_file' not in resp.data  # write-only (Blender scenes SC-UP-3)
 
-    @pytest.mark.parametrize('value', [
-        '/incoming/x.zip', 'C:\\x.zip', r'\\host\share\x.zip', '//host/x.zip', r'\\?\C:\x.zip',
-        '../x.zip', './x.zip', 'incoming//x.zip', 'CON/x.zip', 'incoming/x.rar',
-        'incoming /x.zip', ' incoming/x.zip', 'PROGRA~1/x.zip', 'a\u202eb/x.zip',
-        'a\u200bb/x.zip', 'e\u0301/x.zip',
-    ])
-    def test_rejects_every_relpath_rule(self, admin_client, project, value):
+    @pytest.mark.parametrize('value', ['../x.zip', 'incoming/x.rar', ' incoming/x.zip'])
+    def test_rejects_a_bad_archive_path(self, admin_client, project, value):
+        """Every rule is in the unit tests of ``validate_share_relpath``.
+
+        Here: the rules are applied, ``.zip`` is required, and the field trims nothing.
+        """
         resp = _post(admin_client, project, archive_path=value)
         assert resp.status_code == 400
         assert list(resp.data) == ['archive_path']

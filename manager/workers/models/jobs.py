@@ -60,6 +60,10 @@ class Job(models.Model):
         default=0, db_default=0, editable=False,
         help_text="How many times the job has been claimed; a worker's writes must name the current claim.",
     )
+    claim_key = models.CharField(
+        max_length=32, blank=True, default='', db_default='', editable=False,
+        help_text="The key the worker made for its last claim; the same claim sent again is confirmed by it.",
+    )
     claim_device = models.JSONField(
         null=True, blank=True, editable=False,
         help_text="The device the worker reserved for its last claim: kind and cards; null when it did not say.",

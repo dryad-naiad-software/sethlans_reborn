@@ -12,9 +12,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.fields.files import FieldFile
 from PIL import Image
 
-from workers import image_utils, jpeg_work, tile_images
+from workers import image_utils, picture_work, tile_images
 from workers.models import Job
 from workers.parent_status_rules import AssemblyError
+from workers.picture_work import jpeg
 from workers.services import large_pictures
 from workers.views import upload_helpers
 
@@ -47,9 +48,9 @@ def _before_the_picture(added, data=None):
 
 def _refusal(data):
     try:
-        with jpeg_work.open_picture(io.BytesIO(data), ('JPEG', 'TIFF', 'PNG')) as image:
-            jpeg_work.check(image)
-    except jpeg_work.Refused as reason:
+        with picture_work.open_picture(io.BytesIO(data), ('JPEG', 'TIFF', 'PNG')) as image:
+            picture_work.check(image)
+    except picture_work.Refused as reason:
         return str(reason)
     return None
 
@@ -64,18 +65,18 @@ def _refusal(data):
                  28, id='with-a-preview'),
     pytest.param(_file(format='MPO', save_all=True, append_images=[Image.new('RGB', SIZE)] * 2), 3, id='three-pictures'),
     pytest.param(_file(comment=b'x' * 60_000), 1, id='with-a-comment'),
-    pytest.param(_with_scans(jpeg_work.MAX_SCANS), jpeg_work.MAX_SCANS, id='at-the-limit'),
+    pytest.param(_with_scans(jpeg.MAX_SCANS), jpeg.MAX_SCANS, id='at-the-limit'),
 ])
 def test_an_ordinary_file_passes(data, scans):
     """#891: and it can still be read afterwards."""
     assert data.count(b'\xff\xda') == scans
-    with jpeg_work.open_picture(io.BytesIO(data), ('JPEG',)) as image:
-        jpeg_work.check(image)
+    with picture_work.open_picture(io.BytesIO(data), ('JPEG',)) as image:
+        picture_work.check(image)
         image.load()
 
 
 @pytest.mark.parametrize('data', [
-    pytest.param(_with_scans(jpeg_work.MAX_SCANS + 1), id='one-too-many'),
+    pytest.param(_with_scans(jpeg.MAX_SCANS + 1), id='one-too-many'),
     pytest.param(_with_scans(40)[:-2], id='no-end-marker'),
     pytest.param(_with_scans(40).replace(EMPTY_SCAN, EMPTY_SCAN + b'\xff\xd0junk\xff\0'), id='restart-marker-and-junk'),
     pytest.param(_with_scans(40).replace(EMPTY_SCAN, b'\xff\xff\xff' + EMPTY_SCAN), id='padded-markers'),
@@ -90,13 +91,13 @@ def test_too_many_scans(data):
 
 def test_a_scan_on_the_edge_of_two_reads(monkeypatch):
     """#891: whatever the size of the pieces the file is read in."""
-    monkeypatch.setattr(jpeg_work, '_CHUNK', 1)
+    monkeypatch.setattr(jpeg, '_CHUNK', 1)
     assert _refusal(_with_scans(33)) and _refusal(_with_scans(32)) is None
 
 
 def test_more_data_than_the_picture_can_need(monkeypatch):
     """#891: the decoder's work grows with the data too."""
-    monkeypatch.setattr(jpeg_work, 'METADATA_BYTES', 1000)
+    monkeypatch.setattr(jpeg, 'METADATA_BYTES', 1000)
     assert _refusal(_file()) is None
     assert _refusal(_file() + bytes(6 * SIZE[0] * SIZE[1] + 1000)) == (
         'the JPEG is far larger than a picture of its size needs')
@@ -112,21 +113,22 @@ def test_an_unusual_coding(data):
     assert _refusal(data) == 'the JPEG is coded in an unusual way'
 
 
-TOO_MANY = _before_the_picture(_segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS)
+TOO_MANY = _before_the_picture(_segment(0xFE, b'') * jpeg.MAX_SEGMENTS)
 IN_FRONT = 'the JPEG has far too much in front of its picture'
 
 
 @pytest.mark.parametrize('added', [
-    pytest.param(_segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS, id='comments'),
-    pytest.param(b'\xff' * jpeg_work.MAX_SEGMENTS, id='fill-bytes'),
-    pytest.param(b'\xff\xfe\0\2' + bytes(jpeg_work.MAX_SEGMENTS), id='junk'),
+    pytest.param(_segment(0xFE, b'') * jpeg.MAX_SEGMENTS, id='comments'),
+    pytest.param(b'\xff' * jpeg.MAX_SEGMENTS, id='fill-bytes'),
+    pytest.param(b'\xff\xfe\0\2' + bytes(jpeg.MAX_SEGMENTS), id='junk'),
     # The reader knows no length for this marker, so the comments behind it count.
-    pytest.param(b'\xff\xf0\xff\xff' + _segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS, id='hidden-behind-a-length'),
+    pytest.param(b'\xff\xf0\xff\xff' + _segment(0xFE, b'') * jpeg.MAX_SEGMENTS, id='hidden-behind-a-length'),
     pytest.param(_segment(0xE5, bytes(65_000)) * 520, id='more-than-32-MiB'),
+    pytest.param(_segment(0xE1, b'Exif\0\0' + bytes(65_000)) * 17, id='camera-data'),  # #896
 ])
 def test_too_much_in_front_of_the_picture(added, mocker):
     """#891: refused before Pillow opens it, which is what costs the time."""
-    opened = mocker.patch.object(jpeg_work.Image, 'open')
+    opened = mocker.patch.object(picture_work.Image, 'open')
     assert _refusal(_before_the_picture(added)) == IN_FRONT
     opened.assert_not_called()
 
@@ -190,6 +192,14 @@ def test_no_preview_and_one_plain_line(stored, mocker, module, make, what):
     load.assert_not_called()
     (level, (text, *values), _options), = log.method_calls
     assert (level, text % tuple(values)) == ('warning', f'No {what} out.jpg: the JPEG has more than 32 scans.')
+
+
+def test_a_refused_one_is_not_offered_again(stored):
+    """#896: its pixels are only looked at when it is asked for; from then on the strip gives no address."""
+    file = stored(_with_scans(4000))
+    assert large_pictures.can_make(file)
+    assert large_pictures.picture_of(file) is None and not large_pictures.can_make(file)
+    assert large_pictures.can_make(stored(_with_scans(20)))  # rendered again under the same name
 
 
 def test_a_stored_file_with_too_much_in_front(stored, mocker):

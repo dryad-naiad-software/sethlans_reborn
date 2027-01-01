@@ -53,7 +53,9 @@ nav {
   &.on { background: var(--line); }
 }
 
-.frame { flex: 1; min-height: 0; }
+// `clip`, not Material's `hidden`: the closed menu stands beside the page, and a hidden overflow can still be
+// scrolled there when a control is brought into view.
+.frame { flex: 1; min-height: 0; overflow: clip; }
 
 main {
   box-sizing: border-box;

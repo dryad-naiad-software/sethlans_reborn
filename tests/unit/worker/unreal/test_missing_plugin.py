@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import missing_plugin, phases, zen_log
+from sethlans_worker_agent.unreal_executor import missing_plugin, zen_log
 from sethlans_worker_agent.unreal_executor.outcomes import IsolationFailure, JobFailure
 from sethlans_worker_agent.unreal_executor.runner_state import MonitorState
 from tests.unit.worker.unreal._executor_fakes import outcome
@@ -37,7 +37,7 @@ def test_the_rule_is_counted_in_production_and_never_kills_the_launch():
     """Issue #482: ``_spec`` counts the rule live; a real state counts the real line, sets no fatal rule."""
     r, _ = runner()
     spec = r._spec(SimpleNamespace(env={}), 'prep', 1, None, None, False, None, None)
-    assert spec.count_rules == phases.MISSING_PLUGIN_RULES and len(spec.count_rules) == 1
+    assert missing_plugin.RULE_NAME in {rule.name for rule in spec.count_rules}
     assert all(rule.name != 'commandlet_class_missing' for rule in spec.fatal_rules)
     state = MonitorState(spec, 0.0)
     state.waiter = threading.Event()

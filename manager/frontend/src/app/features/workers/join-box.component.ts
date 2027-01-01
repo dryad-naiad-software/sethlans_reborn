@@ -29,7 +29,7 @@ import { WorkerCardPatch } from './worker-row.util';
             }
           </p>
           <div class="from">
-            It asks from <span class="enroll-ip">{{ worker().enroll_ip ?? 'an unknown address' }}</span>
+            <span class="asks">It asks from <span class="enroll-ip">{{ worker().enroll_ip ?? 'an unknown address' }}</span></span>
             <app-details-button [worker]="worker()" [open]="open()" (pressed)="toggled.emit()" />
           </div>
         </div>
@@ -54,7 +54,7 @@ import { WorkerCardPatch } from './worker-row.util';
     .name { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
     .hint { margin: 0; color: var(--dim); font-size: 13px; }
     .from { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; color: var(--dim); font-size: 13px; }
-    .enroll-ip { overflow-wrap: anywhere; margin-right: 8px; }
+    .asks { margin-right: 8px; overflow-wrap: anywhere; }
     .verify-code { font: 600 19px/1.3 Consolas, 'Courier New', monospace; letter-spacing: .08em; user-select: all; }
     .answers { display: flex; gap: 14px; }
     app-machine-menu { margin-right: -6px; }

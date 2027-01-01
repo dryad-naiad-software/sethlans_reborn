@@ -44,6 +44,7 @@ from tests.e2e.process_manager import (
     run_management_command,
     wait_for_worker,
 )
+from tests.e2e.worker_diagnosis import explained
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,7 @@ class TestEnrollment:
             enrollment_harness.session,
             enrollment_harness.base_url,
             timeout=_WORKER_ENROLL_WAIT,
+            worker_proc=enrollment_harness.worker_proc, manager_proc=enrollment_harness.manager_proc,
             accept=False,
         )
         assert pending["approval"] == "pending"
@@ -98,6 +100,7 @@ class TestEnrollment:
             enrollment_harness.session,
             enrollment_harness.base_url,
             timeout=_WORKER_ENROLL_WAIT,
+            worker_proc=enrollment_harness.worker_proc, manager_proc=enrollment_harness.manager_proc,
         )
         assert worker_data["approval"] == "accepted"
         assert worker_data.get("hostname"), "Worker has no hostname"
@@ -119,11 +122,12 @@ class TestEnrollment:
             enrollment_harness.session,
             enrollment_harness.base_url,
             timeout=_WORKER_ENROLL_WAIT,
+            worker_proc=enrollment_harness.worker_proc, manager_proc=enrollment_harness.manager_proc,
         )
         config_path = resolve_worker_config_path(
             enrollment_harness.worker_data_dir,
         )
-        cfg = wait_for_worker_config(config_path)
+        cfg = wait_for_worker_config(config_path, worker_proc=enrollment_harness.worker_proc)
         manager_section = cfg.get("manager") or {}
         stored_fp = manager_section.get("cert_fingerprint", "")
         assert stored_fp, "Worker config missing manager.cert_fingerprint"
@@ -177,6 +181,7 @@ class TestEnrollment:
             enrollment_harness.session,
             enrollment_harness.base_url,
             timeout=_WORKER_ENROLL_WAIT,
+            worker_proc=enrollment_harness.worker_proc, manager_proc=enrollment_harness.manager_proc,
         )
         # Rotate the enrollment key via the management command.
         result = run_management_command(
@@ -248,12 +253,13 @@ class TestEnrollment:
                 exit_code = ret
                 break
             time.sleep(1)
-        assert exit_code is not None, (
-            f"Worker did not exit within {_WORKER_BAD_KEY_WAIT}s "
-            "after a bad enrollment key"
-        )
-        # ``enrollment_start.ENROLL_FAILED`` is exit code 4.
-        assert exit_code == 4, (
-            f"Expected exit code 4 (ENROLL_FAILED) for bad "
-            f"key, got {exit_code}"
-        )
+        with explained(enrollment_harness.worker_proc, enrollment_harness.manager_proc):  # #669
+            assert exit_code is not None, (
+                f"Worker did not exit within {_WORKER_BAD_KEY_WAIT}s "
+                "after a bad enrollment key"
+            )
+            # ``enrollment_start.ENROLL_FAILED`` is exit code 4.
+            assert exit_code == 4, (
+                f"Expected exit code 4 (ENROLL_FAILED) for bad "
+                f"key, got {exit_code}"
+            )

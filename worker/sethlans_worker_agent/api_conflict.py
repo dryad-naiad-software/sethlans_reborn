@@ -8,6 +8,8 @@ The manager rejects a status report or an output upload with HTTP 409
 when the job was canceled, requeued or reassigned while this worker was
 rendering it.  That is an expected outcome of an admin action, not a
 worker failure, so it is logged at INFO and the job is dropped locally.
+
+A job that was deleted meanwhile (404) is no longer ours either (#897).
 """
 
 import logging
@@ -15,6 +17,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 HTTP_CONFLICT = 409
+HTTP_NOT_FOUND = 404
+# How the manager's 404 for a deleted job begins; another 404 (setup mode answers one everywhere) says nothing of the job.
+JOB_DELETED = "No Job matches"
 
 # What ``api_handler.update_job_status`` returns for that 409.
 NO_LONGER_ASSIGNED = 'no_longer_assigned'
@@ -41,18 +46,21 @@ def conflict_reason(response):
 
 
 def is_job_conflict(response, job_id, action):
-    """Return True (and log at INFO) if ``response`` is the manager's 409.
+    """Return True (and log at INFO) if ``response`` says the job is no longer ours: 409, or 404 for a deleted job.
 
     Args:
         response: The ``requests`` response.
         job_id: The job the request was for.
         action: What was sent, for the log line (e.g. ``"status update"``).
     """
-    if response is None or response.status_code != HTTP_CONFLICT:
+    if response is None:
+        return False
+    deleted = response.status_code == HTTP_NOT_FOUND and conflict_reason(response).startswith(JOB_DELETED)
+    if response.status_code != HTTP_CONFLICT and not deleted:
         return False
     logger.info(
         "Manager rejected the %s for job %s: the job was canceled, "
-        "requeued or reassigned meanwhile. %s",
+        "requeued, reassigned or deleted meanwhile. %s",
         action, job_id, conflict_reason(response),
     )
     return True

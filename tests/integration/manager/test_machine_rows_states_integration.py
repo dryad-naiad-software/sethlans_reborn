@@ -55,6 +55,7 @@ class TestMeasuredStates:
             'lower_bound_mb': None, 'driver_version': DRIVER, 'reason': None, 'covered': False,
             'stale_reason': '', 'reference_name': None,
             'with_streaming': False, 'streaming_reserve_mb': 0, 'waiting_for': None, 'ram': PILOT_RAM,
+            'shots_total': None, 'shots_tested': None,
         }
 
     @pytest.mark.parametrize('job_peak', [None, 7000])
@@ -99,6 +100,7 @@ class TestOpenStates:
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
             'stale_reason': '', 'reference_name': None,
             'with_streaming': False, 'streaming_reserve_mb': 0, 'waiting_for': None, 'ram': None,
+            'shots_total': None, 'shots_tested': None,
         }
 
     @pytest.mark.parametrize(('pilot', 'error', 'reason'), [
@@ -120,6 +122,7 @@ class TestOpenStates:
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
             'stale_reason': '', 'reference_name': None,
             'with_streaming': False, 'streaming_reserve_mb': 0, 'waiting_for': None, 'ram': None,
+            'shots_total': None, 'shots_tested': None,
         }]
 
     def test_second_kind_without_a_reading_total_has_a_null_size(self, admin_client, job):

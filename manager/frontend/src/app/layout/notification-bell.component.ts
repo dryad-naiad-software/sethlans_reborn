@@ -2,20 +2,20 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, OnDestroy, computed, effect, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { Component, HostAttributeToken, OnDestroy, computed, effect, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { safeLink } from '../core/services/alert-text.util';
 import { AuthService } from '../core/services/auth.service';
+import { dayAndTime } from '../shared/time-text.util';
 import { AdminNotification, NotificationService } from '../core/services/notification.service';
 
 /** The admins' alerts, an entry of the menu or, on a narrow window, of the top bar (WM-AL-5): unread count, the latest alerts, Mark all read, Clear all. */
 @Component({
   selector: 'app-notification-bell',
   standalone: true,
-  imports: [DatePipe, RouterLink, MatMenuModule],
+  imports: [RouterLink, MatMenuModule],
   template: `
     @if (isAdmin()) {
       <button type="button" class="bell-btn" [matMenuTriggerFor]="menu"
@@ -25,7 +25,7 @@ import { AdminNotification, NotificationService } from '../core/services/notific
           <span class="unread-count">{{ notifications.unread() }}</span>
         }
       </button>
-      <mat-menu #menu="matMenu" class="bell-menu">
+      <mat-menu #menu="matMenu" class="bell-menu" [xPosition]="side">
         @for (n of items; track n.id) {
           <a mat-menu-item class="alert-item" [class.unread]="!n.acknowledged"
              [routerLink]="link(n)" (click)="read(n)">
@@ -40,7 +40,7 @@ import { AdminNotification, NotificationService } from '../core/services/notific
                   <strong class="alert-name">{{ n.worker_name }}</strong>
                 }
               }
-              <small class="alert-time">{{ n.created_at | date:'short' }}</small>
+              <small class="alert-time">{{ time(n.created_at) }}</small>
             </span>
           </a>
         } @empty {
@@ -62,6 +62,8 @@ import { AdminNotification, NotificationService } from '../core/services/notific
       min-width: 8px; padding: 0 6px; border-radius: 9px; text-align: center;
       background: var(--alert); color: var(--alert-ink); font-size: 12px; line-height: 18px;
     }
+    /* As wide as Material lets a menu be. */
+    .alert-item { min-width: min(280px, calc(100vw - 32px)); }
     .alert-line { display: block; }
     .alert-time { display: block; color: var(--dim); }
     .unread .alert-line { font-weight: 600; }
@@ -69,6 +71,8 @@ import { AdminNotification, NotificationService } from '../core/services/notific
   `],
 })
 export class NotificationBellComponent implements OnDestroy {
+  /** In the bar of a phone the bell is at the right edge: there the list opens to the left, where it has room. */
+  protected readonly side = inject(new HostAttributeToken('class'), { optional: true }) === 'in-menu' ? 'after' : 'before';
   readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
   /** Follows the user live: a role change shows or hides the bell. */
@@ -88,6 +92,8 @@ export class NotificationBellComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void { this.notifications.stop(); }
+
+  protected readonly time = dayAndTime;
 
   link(n: AdminNotification): string { return safeLink(n.link); }
 

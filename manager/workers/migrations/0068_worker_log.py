@@ -11,7 +11,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('workers', '0064_render_record'),
+        ('workers', '0067_measurement_shots_tested'),
     ]
 
     operations = [

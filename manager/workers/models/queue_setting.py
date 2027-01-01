@@ -29,3 +29,8 @@ class QueueSetting(models.Model):
         """Return the singleton instance, creating it if needed."""
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+    @classmethod
+    def paused_now(cls):
+        """Whether the queue is paused; a plain read that never creates the row (the claim's check, #900)."""
+        return cls.objects.filter(pk=1, queue_paused=True).exists()

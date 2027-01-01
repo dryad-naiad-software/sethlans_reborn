@@ -9,6 +9,7 @@ import os
 import pytest
 
 from shared.proxy_trust import SECRET_ENV
+from tests._tmp_folders import pytest_runtest_makereport  # noqa: F401 - hook
 
 
 @pytest.fixture(scope='session', autouse=True)

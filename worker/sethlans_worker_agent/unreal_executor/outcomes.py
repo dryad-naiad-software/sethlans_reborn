@@ -36,6 +36,8 @@ MACHINE = 'machine'
 PROJECT = 'project'
 REFUSED = 'refused'
 CARD_FULL = 'card_full'  # a render filled the graphics card's memory (#788); set by ``job_outcome``
+# The graphics card stopped answering and this worker refuses the project for it (#785); set by ``job_outcome``.
+CARD_FAULT = 'card_fault'
 
 
 class JobFailure(Exception):

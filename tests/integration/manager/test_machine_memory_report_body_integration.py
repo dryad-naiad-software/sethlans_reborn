@@ -55,6 +55,13 @@ def _refused(rendering, body, field=None, code=400):
     return resp
 
 
+def _refused_by_the_field(rendering, field, value):
+    """Refused by the field's own rule; the later checks against the job answer 400 on the same key."""
+    resp = _refused(rendering, report_body(rendering[1], **{field: value}), field)
+    text = str(resp.data[field][0])
+    assert text == 'This field may not be null.' if value is None else text.startswith('Must be a'), text
+
+
 @pytest.mark.django_db
 class TestRequiredKeys:
 
@@ -102,11 +109,11 @@ class TestSpillCause:
         _refused(rendering, report_body(rendering[1], spilled=spilled), 'spilled')
 
 
-BAD_CARD_KEYS = ['apple-gpu', 'pci:0000:01:00', 'PCI:0000:01:00.0', 'pci:0000:01:00.8', 'pci:0000:0G:00.0',
-                 'pci:000:01:00.0', 'pci:000000000:01:00.0', 'pci:0000:01:00.0\n', '', 5, None]
-BAD_KINDS = ['10DE:2B85:00A1', '10de:2b85', '10de:2b85:00a1:00', '10de:2b85:NONE', '', 5, None]
-BAD_DRIVERS = ['1234567890.ABCDEFGHIJ-klmnopqrst.0987654x', '', ' 32.0', '32.0 ', '32 0', '32_0',
-               'internal:32.0', 'Unknown ', 5, 32.0, True]
+# One wrong text and one wrong type per field: every form is in the unit tests of ``is_pci_card_key`` and
+# ``is_card_kind``, and for the driver version in ``test_machine_pilot_body_integration.py`` (the same field).
+BAD_CARD_KEYS = ['apple-gpu', None]
+BAD_KINDS = ['10de:2b85', None]
+BAD_DRIVERS = ['32_0', 5]
 
 
 @pytest.mark.django_db
@@ -114,11 +121,11 @@ class TestFieldForms:
 
     @pytest.mark.parametrize('value', BAD_CARD_KEYS, ids=[repr(v) for v in BAD_CARD_KEYS])
     def test_card_key_form(self, rendering, value):
-        _refused(rendering, report_body(rendering[1], card_key=value), 'card_key')
+        _refused_by_the_field(rendering, 'card_key', value)
 
     @pytest.mark.parametrize('value', BAD_KINDS, ids=[repr(v) for v in BAD_KINDS])
     def test_card_kind_form(self, rendering, value):
-        _refused(rendering, report_body(rendering[1], card_kind=value), 'card_kind')
+        _refused_by_the_field(rendering, 'card_kind', value)
 
     @pytest.mark.parametrize('value', BAD_DRIVERS, ids=[f'bad{i}' for i in range(len(BAD_DRIVERS))])
     def test_driver_pattern(self, rendering, value):
@@ -132,9 +139,9 @@ class TestFieldForms:
         assert state(record)[2] == ''
 
 
-BAD_IDS = [0, -1, 2 ** 63, True, '5', 5.0, None]
-BAD_JOB_PEAKS = [0, -1, MAX_PEAK_MB + 1, True, '4000', 4000.0]
-BAD_SHARED = [-1, MAX_PEAK_MB + 1, True, '96', 96.0]
+BAD_IDS = [0, 2 ** 63, '5', None]
+BAD_JOB_PEAKS = [0, MAX_PEAK_MB + 1, '4000']
+BAD_SHARED = [-1, MAX_PEAK_MB + 1, '96']
 
 
 @pytest.mark.django_db
@@ -142,7 +149,7 @@ class TestNumbers:
 
     @pytest.mark.parametrize('value', BAD_IDS, ids=[repr(v) for v in BAD_IDS])
     def test_measurement_id(self, rendering, value):
-        _refused(rendering, report_body(rendering[1], measurement_id=value), 'measurement_id')
+        _refused_by_the_field(rendering, 'measurement_id', value)
 
     @pytest.mark.parametrize('value', BAD_JOB_PEAKS, ids=[repr(v) for v in BAD_JOB_PEAKS])
     def test_job_peak_bounds(self, rendering, value):

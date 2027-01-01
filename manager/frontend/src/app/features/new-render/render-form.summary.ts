@@ -147,7 +147,11 @@ export function missingText(model: RenderForm, group: Exclude<GroupId, 'scene'>)
     const refused = model.form.get(name)?.errors?.['server'] as string | undefined;
     return refused ? `another ${name === 'name' ? 'render name' : 'value'}` : FIELD_NAMES[name] ?? name;
   });
-  if (group === 'what' && model.form.hasError('endFrameBeforeStart')) names.push('a last frame that is not before the first');
+  // A frame that is asked for anyway has to be changed first.
+  const { startFrame, endFrame } = model.form.controls;
+  if (group === 'what' && model.form.hasError('endFrameBeforeStart') && startFrame.valid && endFrame.valid) {
+    names.push('a last frame that is not before the first');
+  }
   return names.length ? `Still needed: ${names.join(', ')}.` : '';
 }
 

@@ -71,6 +71,15 @@ def test_who_sees_what(farm):
     assert ids(farm.ann) == [] and len(ids(farm.bob)) == 2  # the tries follow the project
 
 
+def test_only_an_admin_sees_which_of_two_equal_cards(farm):
+    """#893: the address beside the name is part of the card: a user sees nothing of it."""
+    twin = {'kind': 'gpu', 'cards': [{**DEVICE['cards'][0], 'twin': True}]}
+    RenderRecord.objects.update(device=twin)
+    assert ask(farm.admin)['results'][0]['rendered_on'] == f'{SECRET_CARD} (PCI 03:00.0)'
+    [row] = ask(farm.ann)['results']
+    assert row['rendered_on'] is None and 'PCI' not in str(row) and SECRET_CARD not in str(row)
+
+
 def test_a_deleted_and_a_renamed_project(farm):
     """#885: the name stays as it was; after a delete only admins see the try, without a link."""
     Project.objects.filter(pk=farm.ann_rows.project.pk).update(name='Renamed')

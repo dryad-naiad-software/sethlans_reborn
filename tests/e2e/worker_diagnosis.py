@@ -7,10 +7,11 @@ Why a worker went silent during an E2E wait (#669).
 
 ``fail_if_exited`` ends a wait as soon as the worker process has ended.
 ``explained`` adds to any other failure what the worker was doing: its
-output and, where the system allows it, the stack of every thread
+output (secrets masked) and, where the system allows it, the stack of every thread
 (``start_worker`` sets ``PYTHONFAULTHANDLER``, so ``SIGABRT`` makes the
-worker write them to stderr and end). The original error stays as it is;
-the diagnosis is added to it as a note.
+worker write them to stderr and end). Every failure, an exit too, also gets
+the manager's side (``manager_diagnosis``) when the caller names the manager.
+The original error stays as it is; the diagnosis is added to it as notes.
 """
 
 import contextlib
@@ -20,6 +21,8 @@ import sys
 
 import psutil
 
+from tests._farm_state import mask, masked_tail
+from tests.e2e import manager_diagnosis
 from tests.e2e.log_capture import peek_log_files
 
 TAIL_CHARS = 6000
@@ -38,7 +41,8 @@ def output_tail(worker_proc):
     """The last part of the worker's stdout and stderr, each under its own heading."""
     parts = []
     for name, text in zip(("stdout", "stderr"), peek_log_files(worker_proc)):
-        parts.append(f"--- worker {name} (last {TAIL_CHARS} characters) ---\n{text[-TAIL_CHARS:] or '(empty)'}")
+        parts.append(f"--- worker {name} (last {TAIL_CHARS} characters) ---\n"
+                     f"{masked_tail(text, TAIL_CHARS) or '(empty)'}")
     return "\n".join(parts)
 
 
@@ -85,7 +89,7 @@ def _thread_stacks(worker_proc, children):
     for child in children:
         with contextlib.suppress(psutil.Error):
             child.kill()
-    stacks = peek_log_files(worker_proc)[1][before:][:STACK_CHARS]
+    stacks = mask(peek_log_files(worker_proc)[1][before:])[:STACK_CHARS]
     return f"{ending}\n--- worker thread stacks ---\n{stacks or '(nothing was written)'}"
 
 
@@ -102,16 +106,23 @@ def describe(worker_proc):
 
 
 @contextlib.contextmanager
-def explained(worker_proc):
-    """Add the worker diagnosis to any failure inside the block; nothing without a process."""
+def explained(worker_proc, manager_proc=None):
+    """Add the diagnosis of the worker and the manager to any failure inside the block; nothing without a process."""
     try:
         yield
-    except (WorkerExited, KeyboardInterrupt, SystemExit):
+    except (KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:  # pytest-timeout's failure is not an Exception
-        if worker_proc is not None:
-            try:
-                error.add_note(describe(worker_proc))
-            except Exception as failure:  # noqa: BLE001 - the original error must stay the one raised
-                error.add_note(f"(the worker diagnosis itself failed: {failure!r})")
+        if not isinstance(error, WorkerExited):  # which holds the worker's side already
+            _add_note(error, "worker", describe, worker_proc)
+        _add_note(error, "manager", manager_diagnosis.describe, manager_proc)
         raise
+
+
+def _add_note(error, name, describe_process, proc):
+    if proc is None:
+        return
+    try:
+        error.add_note(describe_process(proc))
+    except Exception as failure:  # noqa: BLE001 - the original error must stay the one raised
+        error.add_note(f"(the {name} diagnosis itself failed: {failure!r})")

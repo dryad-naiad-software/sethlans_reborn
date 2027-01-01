@@ -11,7 +11,7 @@ import { SequenceSubmission } from '../../core/services/sequence.types';
 import { ProgressBarComponent } from '../../shared/progress-bar.component';
 import { percentOf, progressText, spokenText, stateTone } from '../../shared/project-card/project-card.util';
 import { RenderButtonsComponent } from './render-buttons.component';
-import { aboutText, besideText, factsOf, headline, sizeText } from './render-text.util';
+import { aboutText, besideText, factsOf, headline, reasonText, sizeText } from './render-text.util';
 import { ShowLogComponent } from './show-log.component';
 
 /** Beside the picture: what the render is, how it stands, and what to do with it next. */
@@ -28,7 +28,7 @@ import { ShowLogComponent } from './show-log.component';
       <span class="note">{{ note() }}</span>
     </div>
     <app-progress-bar [percent]="percent()" [tone]="tone()" [name]="render().name" [spoken]="spoken()" />
-    @if (render().reason) { <p class="reason" tabindex="0" role="group" aria-label="Why it failed">{{ render().reason }}</p> }
+    @if (reason(); as text) { <p class="reason" tabindex="0" role="group" aria-label="Why it failed">{{ text }}</p> }
     @if (render().kind === 'single' && render().state === 'failed') {
       <app-show-log class="log" [job]="+render().id" [name]="render().name" [title]="render().name" />
     }
@@ -93,6 +93,7 @@ export class RenderFactsComponent {
   protected readonly state = computed(() => headline(this.render()));
   protected readonly tone = computed(() => stateTone(this.render().state));
   protected readonly note = computed(() => besideText(this.render(), this.projectPaused()));
+  protected readonly reason = computed(() => reasonText(this.render()));
   protected readonly percent = computed(() => percentOf(this.render()));
   protected readonly spoken = computed(() => spokenText(this.state(), progressText(this.render()), this.note()));
   protected readonly facts = computed(() => factsOf(this.render(), this.version()));

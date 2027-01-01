@@ -11,6 +11,7 @@ reads the database.
 
 from rest_framework import serializers
 
+from ..card_names import has_twin, label, stored_names
 from ..models import BenchmarkStatus
 from ..services.farm_speeds import CPU_KEY, device_class, is_current, live_devices
 
@@ -38,14 +39,6 @@ class WorkerBenchmarkItemSerializer(serializers.Serializer):
     error = serializers.CharField(allow_null=True)
 
 
-def _card_names(worker):
-    """``[(key, name)]`` of the stored cards, in the stored order."""
-    status = worker.card_status if isinstance(worker.card_status, dict) else {}
-    cards = status.get('cards')
-    return [(card.get('key'), card.get('name')) for card in cards if isinstance(card, dict)] \
-        if isinstance(cards, list) else []
-
-
 def _item(worker, key, name, row, fastest):
     done = row is not None and row.status == BenchmarkStatus.DONE
     figure = fastest.get(device_class(key))
@@ -70,8 +63,9 @@ def display_items(worker, farm_speeds):
     live = live_devices(worker)
     rows = {row.device_key: row for row in worker.benchmarks.all() if is_current(row, worker, live)}
     fastest = farm_speeds.get('fastest', {})
-    names = dict(_card_names(worker))
-    items = [_item(worker, key, names.get(key), rows.get(key), fastest) for key in live if key != CPU_KEY]
+    names = stored_names(worker)
+    items = [_item(worker, key, label(key, names.get(key), has_twin(names, key)), rows.get(key), fastest)
+             for key in live if key != CPU_KEY]
     if CPU_KEY in live:
         items.append(_item(worker, CPU_KEY, worker.cpu_name or None, rows.get(CPU_KEY), fastest))
     return items

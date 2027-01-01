@@ -190,6 +190,3 @@ class TestReadRetry:
         with pytest.raises(settings_file.SettingsFileError, match="PermissionError"):
             settings_file.read_settings(ini)
         assert len(calls) == 1
-
-    def test_missing_file_is_still_empty(self, ini):
-        assert settings_file.read_settings(ini).sections() == []

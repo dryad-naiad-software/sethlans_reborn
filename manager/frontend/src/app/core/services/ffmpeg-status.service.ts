@@ -4,8 +4,12 @@
 
 import { Injectable, Signal, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, finalize, of, shareReplay, tap } from 'rxjs';
+import { Observable, finalize, of, shareReplay, takeWhile, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { poll } from './polling.util';
+
+/** How often a page asks again while the video part is not there yet. */
+export const ASK_AGAIN_MS = 10_000;
 
 /**
  * Detailed FFmpeg status block returned only to staff/admin users.
@@ -33,9 +37,9 @@ export interface FFmpegStatusResponse {
 /**
  * FFmpegStatusService — exposes manager-side video-assembly readiness.
  *
- * Issues `GET /api/ffmpeg-status/` lazily on first call to `load()` and caches
- * the result for the lifetime of the page (status changes at most once per
- * manager process, on the boot transition installing → ready / failed).
+ * Issues `GET /api/ffmpeg-status/` lazily on first call to `load()` and keeps
+ * the answer for the lifetime of the page once it is "ready"; any other answer
+ * may still change, so the next `load()` asks again.
  *
  * Default `videoAssemblyReady` is `false` until the response arrives — fail-closed.
  */
@@ -49,14 +53,16 @@ export class FFmpegStatusService {
   private readonly loadingState = signal(false);
 
   private inflight$: Observable<FFmpegStatusResponse> | null = null;
+  /** The answer was "ready", which stays. */
   private fetched = false;
+  private answered = false;
 
   readonly videoAssemblyReady: Signal<boolean> = computed(() => this.readyState());
   readonly details: Signal<FFmpegDetails | undefined> = computed(() => this.detailsState());
   readonly loading: Signal<boolean> = computed(() => this.loadingState());
 
   /**
-   * Trigger the one-time fetch (idempotent across the page lifetime).
+   * Trigger the fetch, unless it was answered with "ready" before.
    * Returns an Observable that emits the cached or freshly-fetched status.
    */
   load(): Observable<FFmpegStatusResponse> {
@@ -71,12 +77,14 @@ export class FFmpegStatusService {
     if (this.inflight$) {
       return this.inflight$;
     }
-    this.loadingState.set(true);
+    // Only until the first answer: a sign that comes and goes with each question says nothing.
+    this.loadingState.set(!this.answered);
     this.inflight$ = this.http.get<FFmpegStatusResponse>(`${this.baseUrl}/`).pipe(
       tap(resp => {
         this.readyState.set(!!resp.video_assembly_ready);
         this.detailsState.set(resp.ffmpeg);
-        this.fetched = true;
+        this.fetched = !!resp.video_assembly_ready;
+        this.answered = true;
       }),
       finalize(() => {
         this.loadingState.set(false);
@@ -85,5 +93,10 @@ export class FFmpegStatusService {
       shareReplay({ bufferSize: 1, refCount: false }),
     );
     return this.inflight$;
+  }
+
+  /** Asks until the video part is ready, every 10 s while the page is looked at. */
+  untilReady(): Observable<FFmpegStatusResponse> {
+    return poll(() => this.load(), undefined, ASK_AGAIN_MS).pipe(takeWhile(status => !status.video_assembly_ready, true));
   }
 }

@@ -69,18 +69,18 @@ class TestFirstVideo:
         assert response.status_code == 201 and response.data['videos'] == []
         assert not AnimationVideo.objects.exists()
 
-    @pytest.mark.parametrize('settings, text', [
+    @pytest.mark.parametrize('given, text', [
         ({'preset': 'nonexistent', 'framerate': 24}, 'Unknown video preset'),
         ({'preset': 'web_h264', 'framerate': 0}, 'Framerate'),
         ({'preset': 'custom', 'container': 'mp4', 'codec': 'libvpx-vp9', 'framerate': 24, 'crf': 31}, 'not valid for'),
         ({'preset': 'web_h264', 'framerate': 24, 'exr': True}, 'not available for OPEN_EXR'),
     ], ids=['unknown-preset', 'framerate', 'codec-container', 'hdr'])
     def test_invalid_settings_are_refused_and_nothing_is_created(
-            self, admin_client, animation_payload, ffmpeg_state, settings, text):
-        if settings.pop('exr', False):
+            self, admin_client, animation_payload, ffmpeg_state, given, text):
+        if given.pop('exr', False):
             animation_payload['render_settings'] = {'render.image_settings.file_format': 'OPEN_EXR'}
             animation_payload['output_file_pattern'] = 'frame_####.exr'
-        animation_payload['video_settings'] = settings
+        animation_payload['video_settings'] = given
         response = _post(admin_client, animation_payload)
         assert response.status_code == 400 and text in str(response.data)
         assert not Animation.objects.exists() and not AnimationVideo.objects.exists()

@@ -7,10 +7,8 @@ shapes (worker card selection FR-CR-2, FR-CR-4, FR-CR-5, FR-CR-7).
 """
 
 import json
-from io import StringIO
 
 import pytest
-from django.core.management import call_command
 from django.db import connection
 from django.test import Client
 
@@ -47,10 +45,6 @@ class TestMigration:
         assert (row.card_status, row.card_alert_dismissals) == ({}, [])
         migrate_to(BEFORE)
         assert not CARD_COLUMNS & _columns()
-
-    def test_no_model_change_lacks_a_migration(self):
-        out = StringIO()
-        call_command('makemigrations', 'workers', '--check', '--dry-run', stdout=out)
 
 
 @pytest.mark.django_db

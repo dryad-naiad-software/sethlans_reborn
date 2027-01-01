@@ -30,7 +30,7 @@ from .auth_schema import CodedRefusal, LoginRequest, SessionUserResponse
 logger = logging.getLogger(__name__)
 
 SESSION_BACKEND = 'workers.auth_backend.SessionModelBackend'
-INVALID_TEXT = "Invalid credentials."
+INVALID_TEXT = "Wrong username or password."
 TOO_MANY_TEXT = "Too many login attempts. Try again later."
 PENDING_TEXT = "Your account is waiting for an administrator to approve it."
 

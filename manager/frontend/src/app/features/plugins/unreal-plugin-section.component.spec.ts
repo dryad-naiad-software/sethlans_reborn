@@ -87,15 +87,21 @@ describe('UnrealPluginSectionComponent (UP-WEB-1)', () => {
     expect(el.querySelector('a.connect-link')?.textContent).toContain('Connect Unreal');
   });
 
-  /** UP-WEB-1: any error (503 or another) shows the unavailable text and no rows. */
-  for (const status of [503, 500]) {
-    it(`shows the unavailable text on a ${status}`, () => {
-      const el = answer({ detail: 'not part of this install' }, { status, statusText: 'Error' });
+  /** UP-WEB-1: 503 means that the plugin is not part of this install; anything else may be asked again. */
+  it('shows the unavailable text on a 503', () => {
+    const el = answer({ detail: 'not part of this install' }, { status: 503, statusText: 'Error' });
+    expect(el.querySelector('.version')?.textContent?.trim()).toBe('The Unreal plugin is not available on this manager.');
+    expect(el.querySelectorAll('.build, .try-again').length).toBe(0);
+  });
 
-      expect(el.querySelector('.version')?.textContent?.trim()).toBe('The Unreal plugin is not available on this manager.');
-      expect(el.querySelectorAll('.build').length).toBe(0);
-    });
-  }
+  it('#902: says that it could not be read on another failure and reads it again on request', () => {
+    const el = answer({}, { status: 500, statusText: 'Error' });
+    expect(el.querySelector('.version')?.textContent?.trim()).toBe('The Unreal plugin could not be read.');
+    el.querySelector<HTMLButtonElement>('.try-again')!.click();
+    answer(LIST);
+    expect(el.querySelector('.version')?.textContent?.trim()).toBe('Version: 0.2.0');
+    expect(el.querySelector('.try-again')).toBeNull();
+  });
 });
 
 /** UP-WEB-1: the size text of a ready row. */

@@ -5,8 +5,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { alertDetail, alertName, safeLink } from '../../core/services/alert-text.util';
+import { AuthService } from '../../core/services/auth.service';
 import { AdminNotification, NotificationService } from '../../core/services/notification.service';
 import { ProjectDetail } from '../../core/services/project.service';
+import { otherOwner } from '../../shared/owner-text.util';
 import { countText } from '../../shared/project-card/project-card.util';
 import { SHOWN_FAILED } from './home-data.service';
 
@@ -25,7 +27,7 @@ export const SHOWN_ALERTS = 5;
         <li>
           <div>
             <div class="row-name">{{ project.name }}</div>
-            <div class="row-more">{{ failure(project) }}</div>
+            <div class="row-more">{{ failure(project) }}@if (owner(project); as name) {<span class="owner">, by {{ name }}</span>}</div>
           </div>
           <a class="look" [routerLink]="['/projects', project.id]" [attr.aria-label]="'Look at ' + project.name">Look</a>
         </li>
@@ -60,6 +62,7 @@ export const SHOWN_ALERTS = 5;
   `],
 })
 export class NeedsALookComponent {
+  private readonly auth = inject(AuthService);
   private readonly notifications = inject(NotificationService);
 
   readonly failed = input.required<ProjectDetail[]>();
@@ -77,6 +80,9 @@ export class NeedsALookComponent {
     if (render.total <= 1) return 'the render failed';
     return `${render.failed.toLocaleString('en-US')} of ${countText(render.total, render.unit)} failed`;
   }
+
+  /** Two people may have a project of the same name. */
+  protected owner(project: ProjectDetail): string | null { return otherOwner(project, this.auth); }
 
   protected link(alert: AdminNotification): string { return safeLink(alert.link); }
 

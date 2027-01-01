@@ -13,7 +13,7 @@ import os
 
 import requests
 
-from sethlans_worker_agent import claim_generation, config
+from sethlans_worker_agent import claim_generation, config, keep_sending
 from sethlans_worker_agent.api_conflict import (
     JobNoLongerAssigned, is_job_conflict,
 )
@@ -36,7 +36,8 @@ def upload_render_output(job_id: int, output_file_path: str,
     as a second file field in the multipart request.
 
     Returns:
-        True if the upload was successful, False otherwise.
+        True if the upload was successful, ``keep_sending.TryAgain`` (false) when the
+        manager was away or could not take it now (#897), False otherwise.
 
     Raises:
         JobNoLongerAssigned: the manager answered 409 because the job was
@@ -59,14 +60,14 @@ def upload_render_output(job_id: int, output_file_path: str,
         files = _build_upload_files(output_file_path, thumbnail_path)
         response = _retry_request(
             'post', upload_url,
-            files=files, headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=60
+            files=files, headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=(5, 60)
         )
         return _accept_upload_response(response, job_id, output_file_path)
     except requests.exceptions.RequestException as e:
         logger.error(
             f"Failed to upload output file for job {job_id}: {e}"
         )
-        return False
+        return keep_sending.after_error(e, final=False)
     except FileNotFoundError:
         logger.error(
             f"File not found during upload for job {job_id}: "
@@ -114,7 +115,7 @@ def _build_upload_files(output_file_path, thumbnail_path):
 
 
 def _accept_upload_response(response, job_id, output_file_path):
-    """Map the upload response to True/False, or raise on 409 (#217)."""
+    """Map the upload response to True, False or ``TryAgain``, or raise on 409 (#217)."""
     if response.status_code == 401:
         handle_auth_response(response)
         retain_failed_upload(job_id, output_file_path)
@@ -123,6 +124,9 @@ def _accept_upload_response(response, job_id, output_file_path):
         return False
     if is_job_conflict(response, job_id, "output upload"):
         raise JobNoLongerAssigned(job_id)
+    if (again := keep_sending.after_answer(response)) is not None:
+        logger.error("Failed to upload output file for job %s: %s", job_id, again.reason)
+        return again
     response.raise_for_status()
     logger.info(
         f"Successfully uploaded output file for job {job_id}."

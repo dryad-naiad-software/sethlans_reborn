@@ -96,11 +96,6 @@ class TestQueueSettingSingleton:
         assert instance.pk == 1
         assert instance.queue_paused is True
 
-    def test_delete_is_noop(self, db):
-        instance = QueueSetting.get_instance()
-        instance.delete()
-        assert QueueSetting.objects.filter(pk=1).exists()
-
 
 @pytest.mark.django_db
 class TestQueuePauseInPolling:

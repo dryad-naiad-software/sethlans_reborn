@@ -38,6 +38,7 @@ from .worker_users import _is_reusable_worker_user
 from ..views.stuck_jobs import requeue_uncounted
 from ..worker_states import eligible_q
 from . import worker_reconcile
+from .account_locks import lock_acting
 from .blender_cache import runner as blender_cache_runner
 from .machine_test_disable import cancel_pilots_of
 from .row_locks import lock_own_rows
@@ -101,9 +102,11 @@ def _current_verify_code(worker):
 def _accept_pending(pk, admin, verify_code, now):
     """Accept a pending row under its lock when its current code is ``verify_code``; return changed (0 or 1).
 
-    Raises :class:`CodeChanged` otherwise (WM-ID-5).  Lock order: the Worker row, then a plain Token read.
+    Raises :class:`CodeChanged` otherwise (WM-ID-5).  Lock order: the admin's User row (#900), the Worker row,
+    then a plain Token read.
     """
     with transaction.atomic():
+        lock_acting(admin)
         locked = lock_own_rows(Worker.objects).filter(pk=pk).first()
         if locked is None or locked.approval != WorkerApproval.PENDING:
             return 0
@@ -149,6 +152,7 @@ def enable(pk):
 def _disable_and_take_back(pk, admin, message):
     """WM-ADM-3 steps 1 and 2; return the worker row, ``None`` when it is gone."""
     with transaction.atomic():
+        lock_acting(admin)  # User before Worker, as the account delete (#900)
         Worker.objects.filter(pk=pk, disabled_at__isnull=True).update(disabled_at=timezone.now(), disabled_by=admin)
     worker = Worker.objects.filter(pk=pk).first()
     if worker is None:

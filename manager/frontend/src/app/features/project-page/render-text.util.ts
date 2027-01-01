@@ -18,8 +18,9 @@ export function aboutText({ kind, total, unit }: ProjectRender): string {
 
 export function sizeText({ size }: ProjectRender): string { return size ? `${size.width} x ${size.height}` : ''; }
 
-/** What there is to say beside the headline; the count is among the facts. */
+/** What there is to say beside the headline; the count is among the facts, or in the reason. */
 export function besideText(render: ProjectRender, projectPaused: boolean, now = new Date()): string {
+  if (render.state === 'failed' && countsFailures(render.reason)) return '';
   return render.state === 'paused' && !projectPaused ? '' : noteOf(render, projectPaused, now);
 }
 
@@ -29,6 +30,14 @@ export function headline(render: ProjectRender): string {
   if (render.state === 'rendering') return `${percentOf(render)}% done`;
   return render.state === 'paused' && render.done ? `Paused at ${percentOf(render)}%` : howText(render);
 }
+
+/** Why it failed. A render that did not fail has a reason too when only its video failed, and says so. */
+export function reasonText({ reason, state }: ProjectRender): string {
+  return !reason || state === 'failed' ? reason ?? '' : `Video: ${reason}`;
+}
+
+/** A reason that begins with "7 of 60 frames failed" has said the count. */
+export function countsFailures(reason: string | null): boolean { return /^[\d,]+ of [\d,]+ /.test(reason ?? ''); }
 
 const STILL_RENDERS = ['rendering', 'waiting', 'paused'];
 
@@ -41,13 +50,14 @@ function videoText(render: ProjectRender): string {
   }
 }
 
-const SOUND: Record<NonNullable<ItemStatus>, string> = {
+/** How a video or a sound stands. */
+export const ITEM_TEXTS: Record<NonNullable<ItemStatus>, string> = {
   PENDING: 'not ready yet', ASSEMBLING: 'being made', DONE: 'ready', ERROR: 'failed',
 };
 
 function soundText(version: SequenceSubmission | null): string {
   if (!version?.sound) return '';
-  return SOUND[version.sound_status ?? 'PENDING'];
+  return ITEM_TEXTS[version.sound_status ?? 'PENDING'];
 }
 
 /** The first few names; the rest as a number. */

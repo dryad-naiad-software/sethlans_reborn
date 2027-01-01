@@ -68,7 +68,7 @@ def test_admin_copies_and_dismisses_the_key_notice_for_good(manager, ui_page):
     with ui_page.expect_response(_notice_get):
         lb.log_in(ui_page, manager)
     notice = ui_page.locator('app-enrollment-key-notice mat-card')
-    expect(notice).to_contain_text('Worker enrollment key')
+    expect(notice).to_contain_text('Enrollment key for new machines')
     expect(notice.locator('code.key')).to_have_text(enrollment_key.format_display(TEST_ENROLLMENT_KEY_CANONICAL))
 
     notice.get_by_role('button', name='Copy').click()

@@ -39,6 +39,7 @@ class OsCard:
     in Unreal's order (FR-CI-2), ``None`` elsewhere. ``display`` is macOS only:
     whether ``system_profiler`` lists a display under this GPU. ``by_vulkan``
     (Linux): Unreal takes the card by its place in Vulkan's list, found by its PCI address (``vulkan_map``).
+    ``stand_in_name`` (Linux): ``name`` comes from the PCI list or the ids only; a name from Blender is better.
     """
     key: Optional[str]
     name: str
@@ -49,6 +50,7 @@ class OsCard:
     display: Optional[bool] = None
     revision_id: Optional[int] = None  # PCI revision (Windows, Linux); recorded, not used for any decision yet
     by_vulkan: bool = False
+    stand_in_name: bool = False
 
 
 def log_once(log: logging.Logger, level: int, message: str, *args, exc_info=False) -> None:

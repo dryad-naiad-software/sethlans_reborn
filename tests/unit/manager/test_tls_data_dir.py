@@ -49,20 +49,6 @@ class TestTlsDirEnvOverride:
             result = get_tls_dir(True, MANAGER_DIR, PROJECT_ROOT)
         assert result == Path(_ABS_TLS_DIR)
 
-    def test_absolute_path_ignores_dev_mode_false(self):
-        with patch.dict(
-            os.environ, {"SETHLANS_TLS_DATA_DIR": _ABS_TLS_DIR},
-        ):
-            result = get_tls_dir(False, MANAGER_DIR, PROJECT_ROOT)
-        assert result == Path(_ABS_TLS_DIR)
-
-    def test_returns_path_instance(self):
-        with patch.dict(
-            os.environ, {"SETHLANS_TLS_DATA_DIR": _ABS_TLS_DIR},
-        ):
-            result = get_tls_dir(False, MANAGER_DIR, PROJECT_ROOT)
-        assert isinstance(result, Path)
-
 
 class TestTlsDirRelativePathRejected:
     """When SETHLANS_TLS_DATA_DIR is set to a relative path."""

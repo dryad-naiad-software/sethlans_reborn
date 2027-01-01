@@ -35,12 +35,16 @@ write changes no row (the video or its animation was deleted meanwhile),
 the moved file is removed again, only while it is still this build's own
 file, and an INFO line is logged.
 
+A build waits for the parts check first, so a video due right after a
+manager start is built once FFmpeg is found (#899), as sequence builds are
+(#294); only then does a missing FFmpeg fail it.  A database error starts
+the whole build again after a pause, a few times, then ends it in ERROR
+(``video_retry``); that write is repeated until it succeeds, so no row stays
+ASSEMBLING, which would refuse the delete of its animation, scene and project.
+
 A run stopped with the manager (``FFmpegStopped``) is not a failure: the
 row stays ASSEMBLING and the next start's reset marks it interrupted.  An
 unexpected error stores only its class name; the details go to the log.
-The ERROR write is tried up to ``FAIL_ATTEMPTS`` times, so one database
-error does not leave the row ASSEMBLING (and its animation blocked) until
-the next start.
 """
 
 import logging
@@ -48,9 +52,10 @@ import os
 import threading
 
 from django.conf import settings
-from django.db import DatabaseError, transaction
+from django.db import transaction
 from django.utils import timezone
 
+from . import video_retry
 from .constants import FORMAT_EXTENSIONS, RenderSettings, TilingConfiguration
 from .constants_video import VideoStatus
 from .models.upload_paths import animation_video_name
@@ -59,12 +64,12 @@ from .parent_status import lock_parent
 from .video_build_files import (
     StoreError, is_same_file, move_into_media, new_build_folder, remove_build_folder, remove_stored_video,
 )
-from .video_ffmpeg import FFmpegStopped, build_ffmpeg_command, run_ffmpeg
+from .video_ffmpeg import FFmpegStopped, build_ffmpeg_command, run_ffmpeg, stopping
 from .video_sequence_frames import FrameError, link_frame
 
 logger = logging.getLogger(__name__)
 
-FAIL_ATTEMPTS = 3
+NO_FFMPEG = "FFmpeg is not available on this system."
 
 _max_concurrent = getattr(settings, 'SETHLANS_MAX_CONCURRENT_ASSEMBLIES', 2)
 _assembly_semaphore = threading.Semaphore(_max_concurrent)
@@ -140,8 +145,36 @@ def assemble_animation_video(video_id):
     """
     Build the ``AnimationVideo`` ``video_id`` from its animation's frames.
 
-    Runs in a background daemon thread.  It acquires the concurrency
-    semaphore, builds the video and records the result.
+    Runs in a background daemon thread.  It waits for the parts check, then
+    builds the video and records the result, again after a database error.
+    """
+    from .services import parts_check
+
+    parts_check.wait_for_checks(None)  # before the first read: no connection is held meanwhile
+    message = video_retry.GAVE_UP
+    for pause in (0, *video_retry.PAUSES):
+        if pause:
+            if stopping():
+                return  # the next start marks it
+            video_retry.wait(pause)
+        try:
+            message = _try_build(video_id)
+            break
+        except video_retry.DATABASE_ERRORS:
+            logger.exception("The build of animation video %d hit a database error.", video_id)
+        except Exception as exc:
+            logger.exception("Error during the build of animation video %d.", video_id)
+            message = f"The build failed ({type(exc).__name__})."
+            break
+    if message:
+        _fail(video_id, message)
+
+
+def _try_build(video_id):
+    """One try of the build; returns the failure to record, or ``''``.
+
+    Raises:
+        DatabaseError, InterfaceError: nothing was recorded; the build may be tried again.
     """
     from .models import AnimationVideo
     from .services import parts_check
@@ -149,40 +182,44 @@ def assemble_animation_video(video_id):
     video = AnimationVideo.objects.select_related('animation__project').filter(pk=video_id).first()
     if video is None:
         logger.error("Animation video %d not found for video assembly.", video_id)
-        return
-
+        return ''
+    if video.status != VideoStatus.ASSEMBLING:
+        return ''  # its result is recorded: only the answer to the write was lost
     # Check ffmpeg availability via the parts-check (authoritative).
     if parts_check.get_status('ffmpeg').status != 'ready':
-        _fail(video, 'FFmpeg is not available on this system.')
-        return
-
-    try:
-        with _assembly_semaphore:
-            _run_assembly(video)
-    except Exception:
-        logger.exception("Unexpected error in the build of animation video %d.", video_id)
+        return NO_FFMPEG
+    with _assembly_semaphore:
+        return _run_assembly(video)
 
 
-def _assembling(video):
+def _assembling(video_id, animation_id):
     """VO-VID-9: lock the Animation row, then the video row's queryset while it is ASSEMBLING."""
     from .models import Animation, AnimationVideo
-    lock_parent(Animation, video.animation_id)
-    return AnimationVideo.objects.filter(pk=video.pk, status=VideoStatus.ASSEMBLING)
+    lock_parent(Animation, animation_id)
+    return AnimationVideo.objects.filter(pk=video_id, status=VideoStatus.ASSEMBLING)
 
 
-def _fail(video, message):
-    """Record the failure (ASSEMBLING rows only); a database error is retried, then logged."""
-    for attempt in range(1, FAIL_ATTEMPTS + 1):
+def _record_failure(video_id, message):
+    from .models import AnimationVideo
+    animation_id = AnimationVideo.objects.filter(pk=video_id).values_list('animation_id', flat=True).first()
+    if animation_id is None:
+        return
+    with transaction.atomic():
+        _assembling(video_id, animation_id).update(status=VideoStatus.ERROR, error=message[:2000])
+
+
+def _fail(video_id, message):
+    """Record the failure (ASSEMBLING rows only), again after each database error until it is written (#899)."""
+    pauses = iter(video_retry.PAUSES)
+    while True:
         try:
-            with transaction.atomic():
-                _assembling(video).update(status=VideoStatus.ERROR, error=message[:2000])
+            _record_failure(video_id, message)
             return
-        except DatabaseError:
-            if attempt == FAIL_ATTEMPTS:
-                logger.exception("Animation video %d could not be marked failed; it stays ASSEMBLING "
-                                 "until the next start.", video.pk)
-                return
-            logger.warning("Marking animation video %d failed hit a database error; trying again.", video.pk)
+        except video_retry.DATABASE_ERRORS:
+            logger.warning("Animation video %d could not be marked failed; trying again.", video_id, exc_info=True)
+        if stopping():
+            return  # the next start marks it
+        video_retry.wait(next(pauses, video_retry.PAUSES[-1]))
 
 
 def _build(video, folder):
@@ -208,7 +245,7 @@ def _store(video, output_path):
     name = animation_video_name(video.animation, video.pk, video.settings['container'])
     identity = move_into_media(output_path, name)
     with transaction.atomic():
-        done = _assembling(video).update(
+        done = _assembling(video.pk, video.animation_id).update(
             file=name, status=VideoStatus.DONE, error='', completed_at=timezone.now())
     if not done:
         logger.info("Animation video %d is no longer assembling; removing its new file %s.", video.pk, name)
@@ -219,7 +256,7 @@ def _store(video, output_path):
 
 
 def _run_assembly(video):
-    """Core assembly logic, called while holding the semaphore."""
+    """Core assembly logic, called while holding the semaphore; returns the failure to record, or ``''``."""
     folder_name = None
     try:
         folder_name, folder = new_build_folder()
@@ -228,10 +265,8 @@ def _run_assembly(video):
         logger.info("The build of animation video %d stopped with the manager; it stays ASSEMBLING.", video.pk)
     except (VideoBuildError, StoreError) as exc:
         logger.warning("The build of animation video %d failed: %s", video.pk, exc)
-        _fail(video, str(exc))
-    except Exception as exc:
-        logger.exception("Error during the build of animation video %d.", video.pk)
-        _fail(video, f"The build failed ({type(exc).__name__}).")
+        return str(exc)
     finally:
         if folder_name is not None:
             remove_build_folder(folder_name)
+    return ''

@@ -53,6 +53,8 @@ export class NewRenderStore {
   readonly missing = signal(false);
   /** This page makes the project; otherwise it was there before. */
   newProject = true;
+  /** The project was there before, without a scene. */
+  addsScene = false;
   from = '';
   private prefill?: JobPrefillData;
   private saved = { name: '', version: null as number | null };
@@ -77,6 +79,7 @@ export class NewRenderStore {
   /** Reads what the page needs: the versions, and the project with its scene when there is one. */
   load(projectId: string | null, newProject: boolean, from: string): void {
     this.newProject = newProject;
+    this.addsScene = false;
     this.from = from;
     this.loading.set(true);
     this.versionService.list().pipe(
@@ -101,6 +104,7 @@ export class NewRenderStore {
         this.taken = found.renders ?? [];
         // A project with renders is not being made any more; neither is one whose renders are unknown.
         this.newProject = newProject && found.renders?.length === 0;
+        this.addsScene = this.newProject && !found.assets.length;
         this.setProject(found.project);
         this.assetList.set(found.assets);
         this.setAsset(found.assets[0] ?? null, false);

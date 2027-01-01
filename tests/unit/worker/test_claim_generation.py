@@ -3,9 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The worker sends the claim it speaks for with its job writes (issue #224)."""
 
+import re
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 from sethlans_worker_agent import api_handler, claim_generation
 from shared.claim_header import CLAIM_GENERATION_HEADER
@@ -39,6 +41,21 @@ def test_claim_answer_is_sent_back_with_status_and_yield(mocker):
 
     sent = [call.kwargs['headers'].get(CLAIM_GENERATION_HEADER) for call in send.call_args_list]
     assert sent == [None, '3', '3', None]
+
+
+def test_a_repeated_claim_carries_the_same_key(mocker):
+    """#898: the manager tells the claim sent again after a late answer from a second claim by its key."""
+    mocker.patch.object(api_handler.time, 'sleep')
+    session = mocker.patch.object(api_handler, 'get_session').return_value
+    granted = _response({'claim_generation': 1})
+    session.request.side_effect = [requests.exceptions.ReadTimeout(), granted, granted]
+
+    assert api_handler.claim_job(7, 1, CPU) is True
+    assert api_handler.claim_job(8, 1, CPU) is True
+
+    first, again, other = [call.kwargs['json']['claim_key'] for call in session.request.call_args_list]
+    assert first == again != other
+    assert re.fullmatch('[0-9a-f]{32}', first)
 
 
 @pytest.mark.parametrize('body', [{}, {'claim_generation': 'x'}, {'claim_generation': True}],

@@ -47,7 +47,9 @@ const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infi
           <button #thumb type="button" class="thumb" [attr.aria-pressed]="isShown(picture)" [attr.aria-label]="label(picture)"
                   [attr.tabindex]="isShown(picture) ? 0 : -1" (click)="choose(picture)" (focus)="focused.set(picture)"
                   (blur)="left()">
-            @if (picture.thumbnail) { <img [src]="picture.thumbnail" alt="" loading="lazy" decoding="async"> }
+            @if (picture.thumbnail && !broken().has(picture.thumbnail)) {
+              <img [src]="picture.thumbnail" alt="" loading="lazy" decoding="async" (error)="lost(picture.thumbnail)">
+            } @else { <mat-icon aria-hidden="true">image</mat-icon> }
           </button>
         }
         @for (place of empties(); track $index) { <span class="empty"></span> }
@@ -73,6 +75,8 @@ const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infi
     .strip { display: grid; grid-template-columns: repeat(var(--places), minmax(0, 1fr)); gap: 4px; padding: 8px; }
     .thumb, .empty { height: 44px; border-radius: 3px; background: var(--card); }
     .thumb { padding: 0; border: 0; overflow: hidden; cursor: pointer; }
+    .thumb { color: var(--dim); }
+    .thumb mat-icon { display: block; margin: auto; }
     .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .75; }
     .thumb[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ink); }
     .thumb[aria-pressed='true'] img, .thumb:hover img { opacity: 1; }
@@ -95,6 +99,8 @@ export class RenderStageComponent {
 
   private readonly chosen = signal<RenderPicture | null>(null);
   protected readonly focused = signal<RenderPicture | null>(null);
+  /** The addresses that could not be loaded; a picture made again has another one. */
+  protected readonly broken = signal<ReadonlySet<string>>(new Set());
   private renewing = false;
 
   protected readonly moving = computed(() => ['animation', 'sequence'].includes(this.render().kind));
@@ -143,6 +149,8 @@ export class RenderStageComponent {
     const name = shot ? `Shot ${shot.name}, frame ${frame}` : `Frame ${frame}`;
     return samePicture(picture, this.newest()) ? `${name}, the newest` : name;
   }
+
+  protected lost(address: string): void { this.broken.update(known => new Set(known).add(address)); }
 
   /** Not when the button is only moved by new pictures. */
   protected left(): void { if (!this.renewing) this.focused.set(null); }

@@ -12,7 +12,7 @@ render settings do, and bad ones are refused; a build links every frame
 from 1 in its own folder under ``MEDIA_ROOT/.video-build/``, renames the
 result to the video's own name (``.../videos/<video id>/<slug>.mp4``) and
 removes the folder; every status write locks the Animation row first and
-touches only an ASSEMBLING row, and a failing ERROR write is tried again;
+touches only an ASSEMBLING row (database errors: ``test_animation_video_recovery.py``);
 a missing frame or a failed rename fails the build; a video deleted during its build loses the new file; a run
 stopped with the manager leaves the row ASSEMBLING; an unexpected error
 stores only its class name.
@@ -22,7 +22,6 @@ import os
 from unittest import mock
 
 import pytest
-from django.db import OperationalError
 
 from workers import video_assembler
 from workers.models import AnimationVideo, Job
@@ -127,27 +126,6 @@ class TestBuild:
             assert video_lock_order(lambda: video_assembler.assemble_animation_video(built.pk), built.animation_id) == 1
         built.refresh_from_db()
         assert built.status == expected
-
-    @pytest.mark.parametrize('failures, expected', [(1, 'ERROR'), (video_assembler.FAIL_ATTEMPTS, 'ASSEMBLING')],
-                             ids=['once', 'always'])
-    def test_conc_2_a_failing_error_write_is_tried_again(self, built, failures, expected):
-        """One database error must not leave the row ASSEMBLING (and its animation blocked) until a restart."""
-        real, calls = video_assembler._assembling, []
-
-        def flaky(video):
-            calls.append(video.pk)
-            if len(calls) <= failures:
-                raise OperationalError('database is locked')
-            return real(video)
-        AnimationVideo.objects.filter(pk=built.pk).update(status='ASSEMBLING')
-        with mock.patch(RUN_FFMPEG, return_value=(False, 'FFmpeg failed.')), ffmpeg_ready(), \
-                mock.patch.object(video_assembler, '_assembling', flaky), \
-                mock.patch.object(video_assembler.logger, 'exception') as logged:
-            video_assembler.assemble_animation_video(built.pk)
-        built.refresh_from_db()
-        assert built.status == expected
-        assert len(calls) == min(failures + 1, video_assembler.FAIL_ATTEMPTS)
-        assert logged.call_count == (expected == 'ASSEMBLING')
 
     def test_vo_vid_9_a_failure_never_overwrites_a_row_no_longer_assembling(self, built):
         """Review note: ``_fail`` wrote ERROR with no lock and no ASSEMBLING filter."""

@@ -66,6 +66,14 @@ describe('The large picture and its strip (#869)', () => {
     expect(page.querySelector('.large img')!.getAttribute('src')).toBe('/media/50_again.png');
   });
 
+  it('#902: a picture that is gone leaves a sign in the strip, not a broken image', () => {
+    show([1, 50, 100]);
+    thumbs()[1].querySelector('img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(thumbs().map(thumb => thumb.querySelector('img') !== null)).toEqual([true, false, true]);
+    expect(thumbs()[1].querySelector('mat-icon')).not.toBeNull();
+  });
+
   it('the arrow keys move along the strip and show each picture; only the shown one is a tab stop', () => {
     show([1, 50, 100]);
     thumbs()[2].focus();

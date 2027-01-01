@@ -7,13 +7,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { finalize } from 'rxjs';
 import { WorkerService } from '../../core/services/worker.service';
-import { CardAlert, DismissCardAlertResponse } from '../../core/services/worker-cards.model';
-import { actionErrorText, alertLabel, cardName, validTime } from './worker-cards.util';
+import { CardAlert, CardEntry, DismissCardAlertResponse } from '../../core/services/worker-cards.model';
+import { dayAndTime } from '../../shared/time-text.util';
+import { actionErrorText, alertLabel, cardLabel } from './worker-cards.util';
 
 /**
  * A worker's open card alerts with their Dismiss buttons (FR-CF-4).
@@ -22,7 +22,7 @@ import { actionErrorText, alertLabel, cardName, validTime } from './worker-cards
 @Component({
   selector: 'app-worker-card-alerts',
   standalone: true,
-  imports: [DatePipe, MatButtonModule, MatIconModule],
+  imports: [MatButtonModule, MatIconModule],
   template: `
     @if (alerts.length > 0) {
       <ul class="alerts" tabindex="-1">
@@ -36,7 +36,7 @@ import { actionErrorText, alertLabel, cardName, validTime } from './worker-cards
                 <span class="alert-detail"> ({{ alert.detail }})</span>
               }
               @if (time(alert); as raised) {
-                <span class="alert-time"> since {{ raised | date:'medium' }}</span>
+                <span class="alert-time"> since {{ raised }}</span>
               }
             </span>
             @if (isDismissed(alert)) {
@@ -70,6 +70,8 @@ import { actionErrorText, alertLabel, cardName, validTime } from './worker-cards
 export class WorkerCardAlertsComponent {
   @Input({ required: true }) workerUuid!: string;
   @Input() alerts: CardAlert[] = [];
+  /** The machine's cards: an alert for one of two alike names its address. */
+  @Input({ required: true }) cards!: CardEntry[];
   @Input() dismissals: string[] = [];
   /** The 200 body of a dismissal, applied to the worker row at once. */
   @Output() dismissed = new EventEmitter<DismissCardAlertResponse>();
@@ -85,9 +87,9 @@ export class WorkerCardAlertsComponent {
 
   label(alert: CardAlert): string { return alertLabel(alert.kind); }
 
-  name(alert: CardAlert): string { return cardName(alert); }
+  name(alert: CardAlert): string { return cardLabel(alert, this.cards); }
 
-  time(alert: CardAlert): string | null { return validTime(alert.raised_at); }
+  time(alert: CardAlert): string { return dayAndTime(alert.raised_at); }
 
   isDismissed(alert: CardAlert): boolean {
     return Array.isArray(this.dismissals) && this.dismissals.includes(alert.id);
@@ -114,7 +116,7 @@ export class WorkerCardAlertsComponent {
   /** The error sentence; with several alerts listed it names the card (C-26e). */
   private errorText(alert: CardAlert, err: HttpErrorResponse): string {
     const text = actionErrorText(err.status, err.error);
-    return this.alerts.length > 1 ? `Dismissing the alert for ${cardName(alert)} failed: ${text}` : text;
+    return this.alerts.length > 1 ? `Dismissing the alert for ${this.name(alert)} failed: ${text}` : text;
   }
 
   /** After a dismissal the button is gone: focus the next Dismiss button, else the list. */

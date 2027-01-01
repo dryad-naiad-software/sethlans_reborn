@@ -17,6 +17,7 @@ import sys
 import pytest
 
 from shared import owner_only_acl
+from tests._farm_state import enrolled_workers
 from tests.e2e.core_workflows_harness import FAST_RENDER_SETTINGS, TEST_SCENE
 from tests.e2e.helpers import poll_for_completion, verify_image_output
 from tests.e2e.setup_harness import TIMEOUT_S, SetupRun, answers_of, make_data_root
@@ -114,6 +115,7 @@ def test_render_then_reset_keeps_everything_and_renders_again(render_run):
     folder has the layout the setup form names; Reset setup with the form submitted unchanged keeps the project,
     its output, the admin login and the worker's enrollment (same token, one worker), and the
     worker renders a second frame without enrolling again."""
+    render_run.extra_logs.append(lambda: enrolled_workers(render_run.cache_env()["SETHLANS_DB_NAME"]))  # #669
     run = render_run.start()
     run.wait_state("SETUP", 60)
     resp = run.submit(run.manager_answers("manager_worker"))
@@ -126,7 +128,8 @@ def test_render_then_reset_keeps_everything_and_renders_again(render_run):
     run.seed_blender()
     run.wait_state("RUNNING")
     session = run.session()
-    worker = wait_for_worker(session, run.base_url, timeout=WORKER_S)
+    with run.explained():  # #669
+        worker = wait_for_worker(session, run.base_url, timeout=WORKER_S)
     project, asset = _project_with_scene(run, session)
     first = _render(run, session, asset, "first")
     _assert_data_layout(run)

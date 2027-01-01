@@ -173,10 +173,12 @@ class JobViewSet(
         """Worker checks before validation, in this order.
 
         A worker's status ERROR report may carry ``failure_kind`` (``machine``, ``project``,
-        ``refused`` or ``card_full``; the last three for Unreal jobs only: a ``project`` failure is not
+        ``refused``, ``card_full`` or ``card_fault``; all but the first for Unreal jobs only: a ``project`` failure is not
         retried on another machine, RT-12; a ``refused`` job, one the machine cannot do at all, goes
         to another machine without a counted try; a render that filled the graphics card's memory,
-        ``card_full``, waits once per machine for that machine's next memory test, not counted).
+        ``card_full``, waits once per machine for that machine's next memory test, not counted; ``card_fault``, the
+        graphics card stopped answering and the machine now refuses the project, counts as ``machine``,
+        and from two machines on the version's other jobs wait until an admin lets it go on, #785).
         Any other value counts as ``machine``; the report is never rejected for it.
 
         A job not assigned to the calling worker gets 409 (#247); keys

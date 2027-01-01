@@ -18,7 +18,7 @@ without modification.
 import logging
 
 from sethlans_worker_agent import (
-    api_handler, blender_wait, config, hold, job_processor, manager_state, poll_wake, system_monitor,
+    api_handler, blender_wait, config, hold, job_processor, keep_sending, manager_state, poll_wake, system_monitor,
     version_drain, version_sync,
 )
 from sethlans_worker_agent.benchmark import pump as benchmark_pump
@@ -115,6 +115,9 @@ def _claims_must_wait(agent, is_busy):
     # NOT _active_jobs.
     if job_processor.capacity_is_full():
         logger.debug("Worker at capacity. Skipping poll.")
+        return True
+    if keep_sending.claims_must_wait():  # the manager takes no results: another render would only wait too (#897)
+        logger.debug("Too many finished results wait for the manager. Skipping poll.")
         return True
     if is_busy and version_drain.holds_claims(agent._shutdown_event):  # last: only who would claim now (#777)
         logger.debug("Making room for a Blender install. Skipping poll.")

@@ -88,9 +88,6 @@ class UnrealStrategy(RendererStrategy):
     def supports(self, feature):
         return feature in _SUPPORTED_FEATURES
 
-    def idempotent_reclaim(self):
-        return True
-
     def worker_patch_allowed_fields(self):
         return UNREAL_WORKER_PATCH_FIELDS
 

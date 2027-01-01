@@ -180,7 +180,7 @@ export class AnimationService {
 }
 
 const VIDEO_SETTINGS_CODES: Record<string, string> = {
-  video_assembly_unavailable: 'Video assembly is preparing; try again in a moment.',
+  video_assembly_unavailable: 'The video part of Sethlans is not ready yet; try again in a moment.',
 };
 
 /**

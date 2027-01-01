@@ -65,8 +65,9 @@ describe('Render form frame fields and samples validators', () => {
     fixture.detectChanges();
   }
 
-  it('blocks a single job on the negative current frame of s45', async () => {
+  it('blocks a single job on a negative frame', async () => {
     await setup(s45SceneInfo());
+    component.form.controls.frame.setValue(-3);
     expect(component.form.invalid).toBeTrue();
     component.onSubmit();
     expect(jobs.create).not.toHaveBeenCalled();

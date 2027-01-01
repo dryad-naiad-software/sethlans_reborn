@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { CARD_OUTCOME_CODES, CardEntry, CardState, CardStatus } from '../../core/services/worker-cards.model';
+import { CARD_OUTCOME_CODES, CardEntry, CardNotice, CardState, CardStatus } from '../../core/services/worker-cards.model';
 import {
-  actionErrorText, addressLabel, alertCount, brandNote, cardBrand, cardName, hasCardStatus, heldText,
-  noticeText, oneFamily, screenLabels, shortAddress, stateLabel, stateTone, validTime,
+  actionErrorText, addressLabel, alertCount, brandNote, cardBrand, cardLabel, cardName, hasCardStatus, heldText,
+  noticeText, oneFamily, screenLabels, shortAddress, stateLabel, stateTone,
 } from './worker-cards.util';
 import { makeAlert, makeCard, makeStatus } from './worker-cards.fixtures';
 
@@ -46,6 +46,17 @@ describe('worker-cards.util', () => {
       expect(cardName({ key: 'pci:0000:01:00.0' })).toBe('PCI 01:00.0');
       expect(cardName({ key: 'apple-gpu' })).toBe('Graphics card');
     });
+
+    it('#893: adds the address only beside another card of the same name', () => {
+      const [first, second, other] = ['01', '02', '03'].map((bus, i) =>
+        ({ key: `pci:0000:${bus}:00.0`, name: i < 2 ? 'RTX 5080' : 'RTX 5090' }));
+      expect(cardLabel(second, [first, second, other])).toBe('RTX 5080 (PCI 02:00.0)');
+      expect(cardLabel(other, [first, second, other])).toBe('RTX 5090');
+      expect(cardLabel(second, [second, other])).toBe('RTX 5080');
+      expect(cardLabel({ key: second.key }, [{ key: first.key }])).toBe('PCI 02:00.0');
+      const gone: CardNotice = { kind: 'card_gone', ...second };  // no longer among the cards itself
+      expect(noticeText(gone, [makeCard(first)])).toBe('Card no longer present: RTX 5080 (PCI 02:00.0)');
+    });
   });
 
   describe('labels', () => {
@@ -62,9 +73,9 @@ describe('worker-cards.util', () => {
     });
 
     it('builds notice texts', () => {
-      expect(noticeText({ kind: 'card_new', key: 'pci:0000:02:00.0', name: 'RX 7800 XT' }))
+      expect(noticeText({ kind: 'card_new', key: 'pci:0000:02:00.0', name: 'RX 7800 XT' }, []))
         .toBe('New card found: RX 7800 XT');
-      expect(noticeText({ kind: 'card_gone', key: 'pci:0000:02:00.0' }))
+      expect(noticeText({ kind: 'card_gone', key: 'pci:0000:02:00.0' }, []))
         .toBe('Card no longer present: PCI 02:00.0');
     });
   });
@@ -101,13 +112,6 @@ describe('worker-cards.util', () => {
     expect(oneFamily([{ backend: 'HIP' }, { backend: null }])).toBeFalse();
     expect(oneFamily([{ backend: 'HIP' }, { backend: 'CUDA' }])).toBeFalse();
     expect(oneFamily([])).toBeFalse();
-  });
-
-  it('accepts only parseable times', () => {
-    expect(validTime('2026-11-19T10:00:00+00:00')).toBe('2026-11-19T10:00:00+00:00');
-    expect(validTime(null)).toBeNull();
-    expect(validTime('')).toBeNull();
-    expect(validTime('not a date')).toBeNull();
   });
 
   it('uses the detail of an error answer, else the HTTP status', () => {

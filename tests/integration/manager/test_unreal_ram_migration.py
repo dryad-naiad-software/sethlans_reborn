@@ -48,19 +48,16 @@ def _seed(apps):
 @pytest.mark.django_db(transaction=True)
 class TestMigration:
 
-    def test_existing_records_read_null_and_keep_their_results(self, at_0030):
+    def test_existing_records_read_null_and_keep_their_results_both_ways(self, at_0030):
         pk = _seed(at_0030)
-        assert not NEW_COLUMNS & _columns()
+        before = _columns()
+        assert not NEW_COLUMNS & before
         apps = migrate_to(AFTER)
         assert NEW_COLUMNS <= _columns()
         record = apps.get_model('workers', 'UnrealMeasurement').objects.get(pk=pk)
         assert (record.ram, record.ram_process_commit_peak_mb, record.shared_machine) == (None, None, None)
         assert (record.peak_mb, record.peak_source) == (8102, 'card')
 
-    def test_reverse_drops_only_the_three_columns(self, at_0030):
-        pk = _seed(at_0030)
-        before = _columns()
-        migrate_to(AFTER)
         apps = migrate_to(BEFORE)
         assert _columns() == before
         assert apps.get_model('workers', 'UnrealMeasurement').objects.get(pk=pk).peak_mb == 8102

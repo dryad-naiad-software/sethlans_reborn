@@ -63,6 +63,21 @@ def lock_accounts(acting, target_pk=None) -> LockedAccounts:
     return LockedAccounts(me, target, sum(1 for row in by_pk.values() if _is_active_admin(row)))
 
 
+def lock_acting(acting) -> None:
+    """Lock the acting admin's own row; for a write that names them on a Worker row (#900).
+
+    Call it before the Worker row is locked or written. The account delete locks User rows, then the Worker
+    rows that name the user; naming an admin needs their User row (the foreign key), so without this the two
+    take the same rows in opposite order.
+
+    Raises:
+        Refusal: 403 ``not_admin`` (the acting user is gone or no longer an admin).
+    """
+    me = lock_own_rows(get_user_model().objects.filter(pk=acting.pk)).first()
+    if me is None or not _is_active_admin(me):
+        raise Refusal(403, 'not_admin', NOT_ADMIN_TEXT)
+
+
 def refuse_loss(locked: LockedAccounts) -> None:
     """For a demotion, deactivation or deletion of the target: 409 for the last admin, and for oneself."""
     target = locked.target

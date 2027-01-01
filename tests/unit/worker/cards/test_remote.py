@@ -160,7 +160,7 @@ class TestRefusedAfterTheProbe:
     def test_newly_ticking_a_held_card_is_card_held(self, monkeypatch):
         machine = Machine(monkeypatch, {'revision': 0, 'alerts': [dict(ALERT)]})
         remote.handle_response(answer(request()))
-        _assert_refused(machine, 'card_held', 'AMD Radeon RX 7900 XT has an open alert; dismiss it first')
+        _assert_refused(machine, 'card_held', 'AMD Radeon RX 7900 XT (PCI 23:00.0) has an open alert; dismiss it first')
 
     def test_keeping_a_held_card_ticked_is_applied_and_it_stays_held(self, monkeypatch):
         compute = {'revision': 0, 'method': 'cpu', 'cards': [in_use.record_of(xt_23())], 'alerts': [dict(ALERT)]}

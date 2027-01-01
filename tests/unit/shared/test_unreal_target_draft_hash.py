@@ -59,11 +59,9 @@ class TestNoDraftUnchanged:
     @pytest.mark.parametrize('draft', [[], [1], ['temporal_samples', 1], 'draft', '', 0, 3, True, False, ()],
                              ids=['empty-list', 'list', 'pairs-list', 'str', 'empty-str', 'zero', 'int', 'true',
                                   'false', 'tuple'])
-    @pytest.mark.parametrize('form', sorted(FORMS))
-    def test_a_non_dict_draft_is_no_draft(self, form, draft):
+    def test_a_non_dict_draft_is_no_draft(self, draft):
         """One rule for ``Job`` and ``Target``: only a non-empty object is a draft."""
-        resolution, shot_set = FORMS[form]
-        assert v.target_sha256(*BASE, resolution, shot_set, draft) == PINNED[form]
+        assert v.target_sha256(*BASE, draft=draft) == PINNED['four']
 
     def test_draft_keyword(self):
         assert v.target_sha256(*BASE, draft=None) == PINNED['four']

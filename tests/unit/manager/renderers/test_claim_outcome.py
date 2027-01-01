@@ -37,9 +37,8 @@ def _no_failure_rows(monkeypatch):
     monkeypatch.setattr(job_worker_actions, 'JobFailure', rows)
 
 
-def _strategy(rejection, reclaim=False):
+def _strategy(rejection):
     strategy = MagicMock()
-    strategy.idempotent_reclaim.return_value = reclaim
     strategy.claim_rejection.return_value = rejection
     return strategy
 
@@ -66,12 +65,6 @@ def test_availability_uses_the_fk_id_not_the_relation():
     with patch.object(job_worker_actions, 'get_strategy', return_value=_strategy(None)):
         outcome = job_worker_actions._claim_outcome(job, SimpleNamespace(pk=1))
     assert outcome == "Job is not available for claiming."
-
-
-def test_reclaim_by_assignee_when_allowed():
-    job = _job(status=JobStatus.RENDERING, assigned_worker_id=5)
-    with patch.object(job_worker_actions, 'get_strategy', return_value=_strategy(None, reclaim=True)):
-        assert job_worker_actions._claim_outcome(job, SimpleNamespace(pk=5)) is job_worker_actions._RECLAIM
 
 
 @pytest.mark.parametrize('alias, expected', [('replica', 'replica'), (None, 'default')])

@@ -76,7 +76,7 @@ describe('authInterceptor: refusals (UR-WEB-1, UR-WEB-7)', () => {
 
   for (const [label, body] of [
     ['waiting_for_approval', { code: 'waiting_for_approval', detail: 'Wait.' }],
-    ['a wrong-password 403', { detail: 'Invalid credentials.' }],
+    ['a wrong-password 403', { detail: 'Wrong username or password.' }],
   ] as const) {
     it(`UR-WEB-7: a sign-in refusal (${label}) shows no snackbar, no redirect, no user reload`, () => {
       configure('/login');

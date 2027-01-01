@@ -9,7 +9,7 @@ import { ComputeMethod, FieldErrors, SetupCard, SetupForm } from '../setup.types
 import { SetupCardsComponent } from './setup-cards.component';
 
 const NVIDIA = setupCard();
-const NVIDIA_2 = setupCard({ address: 'gpu1', pci: '0000:02:00.0', name: 'GeForce RTX 3080' });
+const NVIDIA_2 = setupCard({ address: 'gpu1', key: 'pci:0000:02:00.0', pci: '02:00.0', name: 'GeForce RTX 3080' });
 const AMD_SCREEN = setupCard({ address: 'gpu2', name: 'Radeon RX 7900 XTX', brand: 'AMD', screen: true });
 const MAIN_SCREEN = setupCard({ address: 'gpu3', name: 'GeForce RTX 4070', screen: true, primary_screen: true });
 const PROCESSOR = 'Processor (CPU)';
@@ -165,10 +165,17 @@ describe('SetupCardsComponent', () => {
   }
 
   it('#882 tells two cards of the same name apart by their address, and names all in the advanced mode', () => {
-    render([NVIDIA, setupCard({ address: 'gpu1' })]);
-    expect(texts('.card span span, .card label span')).toContain('gpu1');
+    render([NVIDIA, setupCard({ address: 'gpu1', key: NVIDIA_2.key })]);
+    expect(texts('.card span span, .card label span')).toContain('PCI 02:00.0');
     render([NVIDIA], {}, true);
-    expect(texts('.card label span')).toContain('NVIDIA, gpu0');
+    expect(texts('.card label span')).toContain('NVIDIA, PCI 01:00.0');
+  });
+
+  it('#893 the note about the screen says which of two equal cards it is', () => {
+    form.worker.compute = 'gpu';
+    form.worker.cards = ['gpu0', 'gpu1'];
+    render([NVIDIA, setupCard({ address: 'gpu1', key: NVIDIA_2.key, screen: true })]);
+    expect(warnings()[0]).toContain('GeForce RTX 4090 (PCI 02:00.0) shows a screen');
   });
 
   /** O1, FR-WZ-4: SETHLANS_COMPUTE_* env vars set the choice, so the page says so and locks it. */

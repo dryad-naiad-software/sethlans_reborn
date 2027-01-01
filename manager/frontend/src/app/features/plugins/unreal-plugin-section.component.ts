@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, OnDestroy, OnInit, inject, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { UnrealPluginList, UnrealPluginService } from '../../core/services/unreal-plugin.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { formatSize, osLabel } from './plugins-text.util';
 
 /**
@@ -20,16 +22,21 @@ import { formatSize, osLabel } from './plugins-text.util';
   imports: [RouterLink, MatButtonModule],
   template: `
     <section class="plugin panel padded">
-      <h2>Unreal Engine plugin</h2>
+      <h2 #heading tabindex="-1">Unreal Engine plugin</h2>
       <p class="version">
         @if (loading) {
           Version: …
         } @else if (list) {
           Version: {{ list.version }}
+        } @else if (failed) {
+          <span class="failed" role="alert">The Unreal plugin could not be read.</span>
         } @else {
           The Unreal plugin is not available on this manager.
         }
       </p>
+      @if (failed) {
+        <button mat-stroked-button type="button" class="try-again" (click)="load()">Try again</button>
+      }
       @for (engine of list?.engines ?? []; track engine.engine) {
         <h3>Unreal Engine {{ engine.engine }}</h3>
         @for (build of engine.builds; track build.os) {
@@ -71,6 +78,7 @@ import { formatSize, osLabel } from './plugins-text.util';
     .build { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 8px 0; }
     .os { min-width: 80px; }
     .sha256 { font-family: Consolas, 'Courier New', monospace; font-size: 13px; word-break: break-all; }
+    .failed { color: var(--bad); }
     .steps { margin-top: 16px; }
   `],
 })
@@ -82,17 +90,30 @@ export class UnrealPluginSectionComponent implements OnInit, OnDestroy {
   readonly osLabel = osLabel;
   list: UnrealPluginList | null = null;
   loading = true;
+  /** No answer, or a refusal other than 503 (not part of this install): asking again may help. */
+  failed = false;
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly keepFocus = focusKeeper(this.heading);
 
-  ngOnInit(): void {
+  ngOnInit(): void { this.load(); }
+
+  load(): void {
+    this.sub?.unsubscribe();
     this.sub = this.service.list().subscribe({
       next: list => {
+        this.settled();
         this.list = list;
-        this.loading = false;
       },
-      error: () => {
-        this.loading = false;
+      error: (error: unknown) => {
+        this.settled();
+        this.failed = !(error instanceof HttpErrorResponse && error.status === 503);
       },
     });
+  }
+
+  private settled(): void {
+    this.keepFocus();
+    this.loading = this.failed = false;
   }
 
   ngOnDestroy(): void {

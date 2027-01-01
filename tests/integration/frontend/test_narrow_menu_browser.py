@@ -76,6 +76,20 @@ def test_every_way_to_close_the_menu_gives_the_focus_back(manager, ui_page):
     assert _tab_stops_in_menu(ui_page) == 0
 
 
+def test_the_page_stays_in_place_after_the_menu_was_open(manager, ui_page):
+    """#902: the closed menu stands beside the page; nothing can scroll the page towards it."""
+    lb.log_in(ui_page, manager)
+    button = _open_menu(ui_page)
+    ui_page.keyboard.press('Escape')
+    expect(button).to_be_focused()
+    left = ui_page.evaluate('''() => {
+        const main = document.querySelector('main');
+        for (let box = main; box; box = box.parentElement) box.scrollLeft = 500;
+        return main.getBoundingClientRect().left;
+    }''')
+    assert left == 0
+
+
 def test_a_window_made_narrow_has_no_hidden_menu_in_the_tab_order(manager, ui_page):
     """#856: the menu beside the page goes when the window shrinks; it cannot be reached until it is opened."""
     ui_page.set_viewport_size({'width': 1024, 'height': 768})

@@ -16,6 +16,7 @@ import sqlite3
 import pytest
 
 from shared import settings_file
+from tests._farm_state import enrolled_workers, masked_tail, process_state
 from tests.integration.manager.setup_mode.caddy_front import CaddyFront, caddy_binary_or_skip, spare_ports
 from tests.integration.manager.setup_mode.setup_process import (
     ADMIN_PASSWORD, Client, child_env, manager_answers,
@@ -98,6 +99,7 @@ class TestMachineLoopIntegration:
                            manager["cert"].parent)
         try:
             front.start(manager["proc"].public_port)
+            loop_run.extra_logs.append(lambda: _separate_manager_logs(manager, front))  # #468
             loop_run.start()
             loop_run.wait_state("SETUP", 60)
             _submit(loop_run, {"mode": "worker", "data_folder": {"path": str(data_root)},
@@ -195,6 +197,15 @@ def _separate_manager(manager_process, tmp_path) -> dict:
     })
     proc = manager_process(env, name="other-manager")
     return {"proc": proc, "db": data / "db.sqlite3", "cert": data / "tls" / "cert.pem", "key": data / "tls" / "key.pem"}
+
+
+def _separate_manager_logs(manager, front) -> str:
+    """The other manager's side of an enrollment: its worker rows, its log and its Caddy's."""
+    parts = [f"--- the other manager\n{enrolled_workers(manager['db'])}"]
+    for name, process in (("manager", manager["proc"]), ("Caddy", front)):
+        parts.append(f"--- the other manager's {name} {process_state(process.proc)}\n"
+                     f"{masked_tail(process.output(), 4000)}")
+    return "\n".join(parts)
 
 
 def _query(database, sql):

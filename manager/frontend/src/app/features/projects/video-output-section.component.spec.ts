@@ -118,9 +118,8 @@ describe('VideoOutputSectionComponent', () => {
       const hint = fixture.debugElement.query(By.css('.assembly-hint'));
       expect(hint).not.toBeNull();
       expect(hint.nativeElement.textContent).toContain(
-        'Video assembly is preparing',
+        'The video part of Sethlans is not ready yet.',
       );
-      expect(hint.nativeElement.textContent).toContain('refresh in a moment');
     });
 
     it('reflects assemblyReady=false into the section component instance', () => {

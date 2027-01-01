@@ -78,19 +78,19 @@ X, Y, PERCENT = 'render.resolution_x', 'render.resolution_y', 'render.resolution
 SCENE = {'resolution_x': 1920, 'resolution_y': 1080, 'resolution_percentage': 50}
 
 
-@pytest.mark.parametrize('scene, settings', [
+@pytest.mark.parametrize('scene, own', [
     *((None, {'unreal.resolution': value}) for value in (5, None, [1])),
     (SCENE, {X: '800'}), (SCENE, {X: None}), (SCENE, {Y: [600]}), (SCENE, {X: 800.5}), (SCENE, {X: True}),
     (SCENE, {PERCENT: '50'}), (SCENE, {PERCENT: {}}), (SCENE, {X: 10, Y: 10, PERCENT: 1}),
     (SCENE, [1]), ({**SCENE, 'resolution_x': 'wide'}, {}), ({**SCENE, 'resolution_percentage': 0}, {}), ([1], {}), ('x', {}),
 ], ids=str)
-def test_a_size_of_an_odd_type(admin_client, asset, scene, settings):
+def test_a_size_of_an_odd_type(admin_client, asset, scene, own):
     """#867: values nobody checked, and a side that rounds down to 0: no size, and the list still answers."""
     Asset.objects.filter(pk=asset.pk).update(scene_info=scene)
-    single(asset, 'QUEUED', name='Image', render_settings=settings)
-    Animation.objects.filter(pk=animation(asset, name='Film').pk).update(render_settings=settings)
+    single(asset, 'QUEUED', name='Image', render_settings=own)
+    Animation.objects.filter(pk=animation(asset, name='Film').pk).update(render_settings=own)
     sizes = {row['name']: row['size'] for row in _renders(admin_client, asset)['results']}
-    without = None if settings != [1] else {'width': 960, 'height': 540}  # settings that are no object say nothing
+    without = None if own != [1] else {'width': 960, 'height': 540}  # settings that are no object say nothing
     assert sizes == {'Image': without, 'Film': without}
 
 

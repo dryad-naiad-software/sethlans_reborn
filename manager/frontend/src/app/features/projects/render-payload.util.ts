@@ -67,17 +67,17 @@ export const RENDER_ENGINES = [
 
 /** Render device options for the form dropdown. */
 export const RENDER_DEVICES = [
-  { value: 'CPU', label: 'CPU Only' },
-  { value: 'GPU', label: 'GPU Only' },
-  { value: 'ANY', label: 'Any Available' },
+  { value: 'CPU', label: 'CPU only' },
+  { value: 'GPU', label: 'GPU only' },
+  { value: 'ANY', label: 'Any available' },
 ];
 
 /** Tiling options for tiled jobs (excludes NONE). */
 export const TILING_OPTIONS = [
-  { value: '2x2', label: '2x2 (4 Tiles)' },
-  { value: '3x3', label: '3x3 (9 Tiles)' },
-  { value: '4x4', label: '4x4 (16 Tiles)' },
-  { value: '5x5', label: '5x5 (25 Tiles)' },
+  { value: '2x2', label: '2x2 (4 tiles)' },
+  { value: '3x3', label: '3x3 (9 tiles)' },
+  { value: '4x4', label: '4x4 (16 tiles)' },
+  { value: '5x5', label: '5x5 (25 tiles)' },
 ];
 
 /** Tiling options for animations (includes NONE). */
@@ -109,7 +109,7 @@ export const HDR_FORMATS = new Set(['OPEN_EXR', 'OPEN_EXR_MULTILAYER', 'HDR']);
 /** Video preset configurations for animation video assembly. */
 export const VIDEO_PRESETS: Record<string, { label: string; container: string; codec: string; crf: number }> = {
   'web_h264': { label: 'Web (MP4/H.264)', container: 'mp4', codec: 'libx264', crf: 23 },
-  'hq_h265': { label: 'High Quality (MP4/H.265)', container: 'mp4', codec: 'libx265', crf: 28 },
+  'hq_h265': { label: 'High quality (MP4/H.265)', container: 'mp4', codec: 'libx265', crf: 28 },
   'archive_prores': { label: 'Archive (MOV/ProRes)', container: 'mov', codec: 'prores_ks', crf: 0 },
   'web_vp9': { label: 'Web (WebM/VP9)', container: 'webm', codec: 'libvpx-vp9', crf: 31 },
 };

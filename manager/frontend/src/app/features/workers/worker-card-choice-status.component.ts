@@ -3,17 +3,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {
-  Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, LOCALE_ID, OnChanges, Output,
+  Component, DestroyRef, ElementRef, EventEmitter, Injector, Input, OnChanges, Output,
   afterNextRender, inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { formatDate } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { finalize } from 'rxjs';
 import { WorkerService, Worker } from '../../core/services/worker.service';
 import { CardChoiceOutcome, CardChoiceRequest, CardChoiceSendResponse } from '../../core/services/worker-cards.model';
-import { actionErrorText, validTime } from './worker-cards.util';
+import { dayAndTime } from '../../shared/time-text.util';
+import { actionErrorText } from './worker-cards.util';
 import {
   WithdrawMark, ageText, hasOutcome, hasPending, outcomeLine, readOnlyReason, withdrawnEnds,
 } from './worker-card-choice.util';
@@ -44,7 +44,7 @@ export const WITHDRAWN_TEXT =
       @if (outcome; as o) {
         <p class="outcome" [class.refused]="o.result === 'refused'">{{ outcomeText(o) }}</p>
         @if (o.requested_by) {
-          <p class="requested">Requested by {{ o.requested_by }}{{ at(o.requested_at) }}.</p>
+          <p class="requested">Requested by {{ o.requested_by }}{{ at(o.requested_at, ', ') }}.</p>
         }
       }
       @if (error) {
@@ -73,7 +73,6 @@ export class WorkerCardChoiceStatusComponent implements OnChanges {
 
   private readonly workerService = inject(WorkerService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly locale = inject(LOCALE_ID);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   /** Set by a Withdraw; cleared when another request or a new outcome arrives. */
@@ -106,9 +105,9 @@ export class WorkerCardChoiceStatusComponent implements OnChanges {
 
   age(request: CardChoiceRequest): string { return ageText(request.requested_at, this.now); }
 
-  at(value: string | null | undefined): string {
-    const time = validTime(value);
-    return time ? ` at ${formatDate(time, 'medium', this.locale)}` : '';
+  at(value: string | null | undefined, before = ' '): string {
+    const time = dayAndTime(value);
+    return time && before + time;
   }
 
   outcomeText(outcome: CardChoiceOutcome): string { return outcomeLine(outcome, this.at(outcome.finished_at)); }

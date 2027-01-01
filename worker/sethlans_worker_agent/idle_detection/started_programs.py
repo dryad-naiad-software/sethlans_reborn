@@ -19,6 +19,7 @@ A process that ends while it is looked at, or cannot be read, does not count.
 """
 import logging
 import os
+import re
 from typing import Iterable, Optional, Sequence, Set
 
 import psutil
@@ -30,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 # Linux name service: "systemd-resolved" (also cut to "systemd-resolve") and its tool are not DaVinci Resolve.
 _SYSTEM_PREFIXES = ('systemd-', 'resolvectl')
+
+# Valid pattern for creative app names (FR-4b validation).
+_APP_NAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 
 
 def _is_own(proc: psutil.Process) -> bool:
@@ -102,3 +106,23 @@ class StartedPrograms:
             except (psutil.Error, OSError):
                 continue
         return False
+
+
+def validated_names(raw_list):
+    """Validate and normalize creative app names (FR-4b)."""
+    if not raw_list:
+        return []
+    validated = []
+    for name in raw_list:
+        name = str(name).strip()
+        if not name:
+            continue
+        if not _APP_NAME_RE.match(name):
+            logger.warning(
+                "Rejecting creative_app_names entry %r: "
+                "contains characters outside [a-zA-Z0-9._-].",
+                name,
+            )
+            continue
+        validated.append(name.lower())
+    return validated

@@ -9,6 +9,7 @@ reads it and a fake ``config_store.set_many`` records each write and applies
 it, so a refused save is seen as "no write".
 """
 import copy
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +17,9 @@ import pytest
 from sethlans_worker_agent import config_compute, config_store
 from sethlans_worker_agent.cards import store
 from sethlans_worker_agent.cards.in_use import COMBINE_TEXT, record_of
+from sethlans_worker_agent.setup_cli import apply_fields
+from sethlans_worker_agent.setup_cli.apply_fields import CliError
+from sethlans_worker_agent.web_ui import cards_view
 from tests.unit.worker._card_choice import (
     KEY_IGPU, KEY_RTX_A, KEY_RTX_B, KEY_XT_03, KEY_XT_23, card, igpu, inv, rtx_a, rtx_b, xt_03, xt_23,
 )
@@ -197,8 +201,25 @@ class TestRefused:
         saved.compute['alerts'] = [{'id': 'b' * 32, 'kind': kind, 'key': KEY_XT_23, 'name': 'x'}]
         with pytest.raises(store.CardHeld) as caught:
             store.save('gpu', 'split', [KEY_XT_03, KEY_XT_23], [KEY_XT_03, KEY_XT_23], full, 0)
-        assert (caught.value.key, caught.value.name) == (KEY_XT_23, 'AMD Radeon RX 7900 XT')
+        assert (caught.value.key, caught.value.name) == (KEY_XT_23, 'AMD Radeon RX 7900 XT (PCI 23:00.0)')
         assert saved.writes == []
+
+    @pytest.mark.parametrize('cards, name', [
+        ((xt_03(), xt_23()), 'AMD Radeon RX 7900 XT (PCI 23:00.0)'),
+        ((rtx_a(), xt_23()), 'AMD Radeon RX 7900 XT'),
+    ], ids=['twins', 'one-of-its-name'])
+    def test_every_text_about_a_held_card_says_which_card(self, saved, cards, name):
+        """#893: the worker page, the setup and the refusal the manager shows, all with the same name."""
+        saved.compute['alerts'] = [{'id': 'b' * 32, 'kind': 'card_lost', 'key': KEY_XT_23, 'name': 'x'}]
+        found, shown = inv(*cards), [one.key for one in cards]
+        with pytest.raises(store.CardHeld) as refused:
+            store.save('gpu', 'split', [KEY_XT_23], shown, found, 0)
+        assert str(refused.value) == f'{name} has an open alert; dismiss it first'
+        fields = {'method': 'gpu', 'gpu_mode': 'split', 'cards': [KEY_XT_23], 'shown': shown, 'revision': 0}
+        assert cards_view.save(fields, cards_view.Probe(found, None), 'test') == (
+            400, {'error': f'Dismiss the alert for {name} first.'})
+        with pytest.raises(CliError, match=re.escape(f'{name} has an open alert; dismiss it on the worker page first.')):
+            apply_fields.card_pairs(config_compute.load(), 'gpu', False, [KEY_XT_23], found)
 
     def test_adapter_mismatch_holds_nothing(self, saved, full):
         saved.compute['alerts'] = [{'id': 'b' * 32, 'kind': 'adapter_mismatch', 'key': KEY_XT_23, 'name': 'x'}]

@@ -26,20 +26,20 @@ import { VIDEO_PRESETS, HDR_FORMATS, VIDEO_FRAMERATES, sameFramerate } from './r
   ],
   template: `
     <div class="video-section">
-      <h4><mat-icon>videocam</mat-icon> Video Output</h4>
+      <h4><mat-icon>videocam</mat-icon> Video output</h4>
       @if (isHdrFormat()) {
         <p class="hdr-hint">Video output is not available for HDR formats.
           Download images as ZIP instead.</p>
       }
       <mat-checkbox [formControl]="generateVideoCtrl">
-        Generate Video
+        Generate video
       </mat-checkbox>
       @if (!assemblyReady()) {
         <div class="assembly-hint">
           @if (assemblyLoading) {
             <mat-progress-spinner diameter="16" mode="indeterminate"></mat-progress-spinner>
           }
-          <mat-hint>Video assembly is preparing &mdash; refresh in a moment</mat-hint>
+          <mat-hint>The video part of Sethlans is not ready yet. This page looks again by itself.</mat-hint>
         </div>
       }
       @if (generateVideoCtrl.value) {
@@ -56,7 +56,7 @@ import { VIDEO_PRESETS, HDR_FORMATS, VIDEO_FRAMERATES, sameFramerate } from './r
               </mat-select>
             </mat-form-field>
             <mat-form-field>
-              <mat-label>Framerate (fps)</mat-label>
+              <mat-label>Frame rate (fps)</mat-label>
               <mat-select [formControl]="framerateCtrl" [compareWith]="sameFramerate">
                 @for (r of framerates; track r.label) {
                   <mat-option [value]="r.value">{{ r.label }}</mat-option>
@@ -66,7 +66,7 @@ import { VIDEO_PRESETS, HDR_FORMATS, VIDEO_FRAMERATES, sameFramerate } from './r
           </div>
           <mat-expansion-panel [expanded]="presetCtrl.value === 'custom'">
             <mat-expansion-panel-header>
-              <mat-panel-title>Advanced Settings</mat-panel-title>
+              <mat-panel-title>Advanced settings</mat-panel-title>
             </mat-expansion-panel-header>
             <div class="form-row">
               <mat-form-field>

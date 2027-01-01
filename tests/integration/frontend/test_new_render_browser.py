@@ -128,7 +128,7 @@ def test_advanced_on_one_page_and_render_again(manager, ui_page):
     project = Project.objects.get()
     ui_page.locator('.group-machines').get_by_role('button', name='Change').click()
     ui_page.locator('mat-select[formcontrolname=renderDevice]').click()
-    ui_page.get_by_role('option', name='CPU Only').click()
+    ui_page.get_by_role('option', name='CPU only').click()
     ui_page.get_by_role('button', name='Start rendering 25 frames').click()
     expect(ui_page).to_have_url(f'{manager}/projects/{project.pk}')
     assert Animation.objects.get().render_device == 'CPU'
@@ -149,7 +149,7 @@ def test_advanced_on_one_page_and_render_again(manager, ui_page):
         f'{manager}/projects/{project.pk}/new-render?from=animation-{Animation.objects.get().pk}&step=what')
     _button(ui_page, 'Advanced mode').click()
     ui_page.locator('.group-machines').get_by_role('button', name='Change').click()
-    expect(ui_page.locator('mat-select[formcontrolname=renderDevice]')).to_contain_text('CPU Only')
+    expect(ui_page.locator('mat-select[formcontrolname=renderDevice]')).to_contain_text('CPU only')
 
 
 def test_always_start_here_is_stored_and_shown_on_the_account_page(manager, ui_page):

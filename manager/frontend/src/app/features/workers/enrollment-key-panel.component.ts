@@ -23,7 +23,7 @@ import { RegenerateKeyDialogComponent } from './regenerate-key-dialog.component'
       @if (summary) {
         <ol>
           <li>Install Sethlans on the new machine and open its setup page.</li>
-          <li>Choose "Worker only", pick this manager or type its address, and enter the enrollment key.</li>
+          <li>Choose "Only render", pick this manager or type its address, and enter the enrollment key.</li>
           <li>The machine then appears on this page with a code. Accept it if that machine shows the same code.</li>
         </ol>
         <dl>

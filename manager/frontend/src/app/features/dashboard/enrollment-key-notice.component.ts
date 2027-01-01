@@ -26,7 +26,7 @@ import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-n
     @if (key(); as value) {
       <mat-card class="notice">
         <mat-card-header>
-          <mat-card-title>Worker enrollment key</mat-card-title>
+          <mat-card-title>Enrollment key for new machines</mat-card-title>
         </mat-card-header>
         <mat-card-content>
           <p>Other machines need this key to join this manager.
@@ -42,7 +42,7 @@ import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-n
     }
   `,
   styles: [`
-    .notice { margin-bottom: 26px; max-width: 600px; }
+    .notice { margin-bottom: 26px; }
     mat-card-title { font-size: 16px; line-height: 1.4; }
     p { margin: 4px 0 12px; color: var(--dim); }
     .key {

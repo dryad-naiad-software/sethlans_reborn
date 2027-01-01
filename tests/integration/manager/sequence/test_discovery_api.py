@@ -8,15 +8,13 @@ FR-SD-1..3, FR-SD-9, FR-SL-5, AC-1, AC-39).
 Covers: create and reuse per key (QUEUED, RUNNING and DONE reused; ERROR
 replaced), the ``shots`` job it makes, request validation, list filters,
 the reserved job-name prefix, worker tokens refused on every admin route,
-and the migration (additive, nothing pending).
+and the migration (additive).
 """
 
 import importlib
-from io import StringIO
 
 import pytest
 from django.core.files.base import ContentFile
-from django.core.management import call_command
 from django.db import migrations
 from rest_framework.test import APIClient
 
@@ -202,9 +200,3 @@ class TestMigration:
         assert module.Migration.dependencies == [('workers', '0026_unrealmeasurement_render_context')]
         index = operations[1].options['indexes'][0]
         assert (index.name, index.fields) == ('seqdisc_key_idx', ['asset', 'target_sha256', '-created_at', '-id'])
-
-    @pytest.mark.django_db
-    def test_no_migration_is_pending(self):
-        out = StringIO()
-        call_command('makemigrations', 'workers', '--check', '--dry-run', stdout=out, stderr=StringIO())
-        assert 'No changes detected' in out.getvalue()

@@ -18,7 +18,9 @@ Unreal **project** failure is ERROR at once.  Pilots and ``shots`` jobs keep
 their own handling: their failure row records ``machine`` and the report is
 stored as sent.  An Unreal job the machine **refused** is no failed try: it
 is handled first, by ``job_refusal``; so is a render that filled the graphics
-card and whose machine tests its memory again (#788).
+card and whose machine tests its memory again (#788).  A graphics card that
+stopped answering (``card_fault``) is a machine failure here; ``card_hold``
+counts it after the commit (#785).
 
 **Another machine (RT-5):** an eligible worker with no failure row for the
 job.  ``available=True`` (the moment of the failure) also needs it online
@@ -46,7 +48,7 @@ from ..renderers.unreal_machine import (
     DOES_NOT_FIT, FAILED, could_serve_build, eligible_kinds, pair_state_case, refuses_asset, serves_build, worker_kinds,
 )
 from ..worker_states import available_q, eligible_q
-from . import benchmark_gate
+from . import benchmark_gate, card_hold
 from .failure_records import key_target, refused_test, stale_reference_records
 from .id_slices import id_slices
 from .job_refusal import give_back, stored_kind
@@ -67,15 +69,15 @@ _RETRY = ". Retry {n} of {max} on another machine."
 
 
 def failure_kind_of(raw):
-    """Normalise a worker-reported ``failure_kind`` (RT-12): ``'project'``, ``'refused'`` and ``'card_full'`` stay.
+    """Normalise a worker-reported ``failure_kind`` (RT-12): every ``FailureKind`` stays.
 
     ``None`` and ``'machine'`` are ``machine``; anything else is ``machine`` and logs a
     WARNING with the value cut short.  Never raises, so a status report is never refused for it.
     """
-    for kind in (FailureKind.PROJECT, *UNCOUNTED):
+    for kind in FailureKind:
         if raw == kind:
             return kind
-    if raw is not None and raw != FailureKind.MACHINE:
+    if raw is not None:
         logger.warning("Ignoring unknown failure_kind %.*r from a worker; treated as machine.",
                        _LOGGED_VALUE_LENGTH, raw if isinstance(raw, str) else repr(raw))
     return FailureKind.MACHINE
@@ -262,11 +264,13 @@ def record_failure(job, worker, changes, failure_kind=None):
         give_back(job, worker, changes, kind)
         return None
     retryable = is_retryable(job)
-    if retryable and job.renderer == Renderer.UNREAL and kind == FailureKind.MACHINE:
+    if retryable and job.renderer == Renderer.UNREAL and kind != FailureKind.PROJECT:
         lock_workers()  # Job rows, then Workers, then the failure row (a claim holds the Job and waits on a Worker)
         stale_reference_records(job, worker)  # then the records, by pk
     error = (changes.get('error_message') or '')[:MAX_ERROR_LENGTH]
     JobFailure.objects.create(job=job, worker=worker, worker_name=worker.name, kind=kind, error=error)
+    if kind == FailureKind.CARD_FAULT:
+        card_hold.check_on_commit(job.asset_id)
     if not retryable:
         return changes
     names = list(job.failures.filter(COUNTED_TRY).order_by('failed_at', 'pk').values_list('worker_name', flat=True))

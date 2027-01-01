@@ -23,6 +23,7 @@ import uuid
 from pathlib import Path
 
 from sethlans_worker_agent.enrollment_key import compute_proof, normalize, proof_message
+from tests._farm_state import mask
 from tests.e2e import blender_cache, scratch_home
 from tests.e2e.helpers import admin_login
 from tests.e2e.process_manager import (
@@ -122,7 +123,7 @@ def wait_for_worker_config(config_path: Path, timeout: float = 60, worker_proc=N
         time.sleep(1)
     raise TimeoutError(
         f"Worker config at {config_path} did not populate "
-        f"within {timeout}s. Last content: {last_data!r}"
+        f"within {timeout}s. Last content: {mask(repr(last_data))}"
     )
 
 
