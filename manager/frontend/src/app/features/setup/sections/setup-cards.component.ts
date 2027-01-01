@@ -93,8 +93,6 @@ const TOGETHER: Choice<boolean>[] = [
 export class SetupCardsComponent {
   @Input({ required: true }) form!: SetupForm;
   @Input() errors: FieldErrors = {};
-  /** Brand and address of each card as well. */
-  @Input() details = false;
 
   readonly ways = TOGETHER;
 
@@ -123,8 +121,7 @@ export class SetupCardsComponent {
   about(card: SetupCard): string {
     const twins = this.form.cards.filter(other => other.name === card.name).length > 1;
     const screen = card.primary_screen ? 'shows your main screen' : card.screen ? 'shows a screen' : '';
-    return [this.details ? card.brand : '', this.details || twins ? addressLabel(card.key) : '', screen]
-      .filter(text => text).join(', ');
+    return [twins ? addressLabel(card.key) : '', screen].filter(text => text).join(', ');
   }
 
   /** The first card in use that shows a screen, the main one first. */

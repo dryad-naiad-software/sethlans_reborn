@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { setupCard, setupForm } from './setup.fixtures';
-import { SetupStepId, passwordMismatch, placeOfErrors, stepNeeds, stepsFor } from './setup-steps';
+import { SetupStepId, passwordMismatch, placeOfErrors, stepNeeds, stepRefused, stepsFor } from './setup-steps';
 import { PasswordConfirm, SetupForm, SetupMode } from './setup.types';
 
 describe('setup-steps (#882)', () => {
@@ -23,13 +23,13 @@ describe('setup-steps (#882)', () => {
     { keys: ['worker.ui_password'], mode: 'worker', place: 'password' },
     { keys: ['manager.enrollment_key'], mode: 'worker', place: 'manager' },
     { keys: ['launcher.start_at_login'], mode: 'manager', place: 'computer' },
-    { keys: ['data_folder.path'], mode: 'worker', place: 'advanced' },
-    { keys: ['worker.name'], mode: 'worker', place: 'advanced' },
-    { keys: ['server.port'], mode: 'manager', place: 'advanced' },
-    // Everything that was refused is then on one page.
-    { keys: ['admin.username', 'database.host'], mode: 'manager', place: 'advanced' },
+    { keys: ['data_folder.path'], mode: 'worker', place: 'check' },
+    { keys: ['worker.name'], mode: 'worker', place: 'check' },
+    { keys: ['server.port'], mode: 'manager', place: 'check' },
+    { keys: ['admin.username', 'database.host'], mode: 'manager', place: 'account' },
     // Left from an answer in another mode.
     { keys: ['server.port'], mode: 'worker', place: null },
+    { keys: ['worker.name'], mode: 'manager', place: null },
     { keys: ['non_field_errors'], mode: 'manager', place: null },
   ];
   for (const c of places) {
@@ -37,6 +37,11 @@ describe('setup-steps (#882)', () => {
       expect(placeOfErrors(Object.fromEntries(c.keys.map(key => [key, ['No.']])), c.mode)).toBe(c.place as never);
     });
   }
+
+  it('#936 knows that the last step has refused fields too when an earlier one comes first', () => {
+    const errors = { 'admin.username': ['No.'], 'database.host': ['No.'] };
+    expect((['computer', 'account', 'check'] as const).map(step => stepRefused(errors, step, 'manager'))).toEqual([false, true, true]);
+  });
 
   it('leaves a key with no message alone', () => {
     expect(placeOfErrors({ 'admin.username': [] }, 'manager')).toBeNull();

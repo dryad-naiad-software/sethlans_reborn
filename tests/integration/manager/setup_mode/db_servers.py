@@ -65,7 +65,7 @@ class Server:
         return "postgres" if self.kind == "postgres" else "mysql"
 
     def answers(self, name: str, **extra) -> dict:
-        """The Advanced database section a person would submit for this server."""
+        """The database settings a person would submit for this server."""
         return {"engine": FORM_ENGINES[self.kind], "name": name, "host": self.host, "port": self.port,
                 "user": self.user, "password": self.password, "tls": False, **extra}
 

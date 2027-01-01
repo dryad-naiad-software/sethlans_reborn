@@ -1,34 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
-<div class="mode-row">
-  <button mat-stroked-button type="button" class="mode-switch" (click)="switchMode()">
-    {{ advanced ? 'Guided' : 'Advanced mode' }}
-  </button>
-</div>
-@if (advanced || place === 'computer') { <app-setup-intro [form]="form" /> }
+@if (place === 'computer') { <app-setup-intro [form]="form" /> }
 @if (note && place === firstPlace) { <p class="setup-note kept" role="status">{{ note }}</p> }
 
-@if (advanced) {
-  <app-setup-advanced-view [form]="form" [errors]="errors" [codes]="codes" [confirm]="confirm" [proposed]="proposed" />
-  <ng-container [ngTemplateOutlet]="messages" />
-  <div class="form-foot">
-    <button mat-flat-button type="button" class="finish-setup" [disabled]="submitting" (click)="submit()">Finish setup</button>
-  </div>
-} @else {
-  <app-setup-guided-view [form]="form" [errors]="errors" [codes]="codes" [confirm]="confirm" [proposed]="proposed"
-                         [step]="step" [seen]="seen" [submitting]="submitting"
-                         (placeChange)="placeChange.emit($event)" (placeCorrected)="correct($event)" (finish)="submit()">
-    <ng-container [ngTemplateOutlet]="messages" />
-  </app-setup-guided-view>
-}
-<p class="setup-note saving" role="status">
-  @if (submitting) {
-    <mat-spinner diameter="20" aria-hidden="true" />
-    Checking and saving. A database test, or joining the manager, can take a while.
-  }
-</p>
-
-<ng-template #messages>
+<app-setup-steps-view [form]="form" [errors]="errors" [codes]="codes" [confirm]="confirm" [proposed]="proposed"
+                      [step]="place" [submitting]="submitting" [more]="more" (moreChange)="moreChange.emit($event)"
+                      (placeChange)="placeChange.emit($event)" (placeCorrected)="correct($event)" (finish)="submit()">
   @if (message) {
     <p #summary class="setup-error" role="alert" tabindex="-1">{{ message }}</p>
   }
@@ -37,12 +14,13 @@
   }
   @if (!message && (refusedHere() || others().length)) {
     <p #summary class="setup-error" role="alert" tabindex="-1">
-      @if (refusedHere()) {
-        {{ forced ? 'Setup needs another look at a setting that only the advanced mode has, so it is open now.' : '' }}
-        Some fields need a change; see the messages at the fields.
-      } @else {
-        Nothing was finished. The reason is above.
-      }
+      {{ refusedHere() ? 'Some fields need a change; see the messages at the fields.' : 'Nothing was finished. The reason is above.' }}
     </p>
   }
-</ng-template>
+</app-setup-steps-view>
+<p class="setup-note saving" role="status">
+  @if (submitting) {
+    <mat-spinner diameter="20" aria-hidden="true" />
+    Checking and saving. A database test, or joining the manager, can take a while.
+  }
+</p>

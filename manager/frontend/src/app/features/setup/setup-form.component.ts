@@ -2,34 +2,28 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { NgTemplateOutlet } from '@angular/common';
 import {
   Component, ElementRef, EventEmitter, Injector, Input, OnChanges, Output, SimpleChanges, ViewChild,
   afterNextRender, inject,
 } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { focusFirstRefused } from './focus-field.util';
-import { SetupAdvancedViewComponent } from './setup-advanced-view.component';
 import { SetupApiService } from './setup-api.service';
-import { otherErrors, sectionHasErrors, sectionsFor } from './setup-errors';
-import { SetupGuidedViewComponent } from './setup-guided-view.component';
+import { otherErrors } from './setup-errors';
 import { SetupIntroComponent } from './setup-intro.component';
-import { SetupPlace, SetupStepId, passwordMismatch, placeOfErrors, sharesPassword } from './setup-steps';
+import { SetupStepId, placeOfErrors, sharesPassword, stepRefused } from './setup-steps';
+import { SetupStepsViewComponent } from './setup-steps-view.component';
 import {
   FieldCodes, FieldErrors, FinishInfo, PasswordConfirm, SetupFailure, SetupForm, SetupProposed,
 } from './setup.types';
 
-/** The one form, in steps or all on one page, sent once: both ways change and send the same entries. */
+/** The one form, asked in steps and sent once, at the end. */
 @Component({
   selector: 'app-setup-form',
   standalone: true,
-  imports: [NgTemplateOutlet, MatButtonModule, MatProgressSpinnerModule,
-    SetupAdvancedViewComponent, SetupGuidedViewComponent, SetupIntroComponent],
+  imports: [MatProgressSpinnerModule, SetupIntroComponent, SetupStepsViewComponent],
   templateUrl: './setup-form.component.html',
   styles: [`
-    /* Beside the page's heading, which the page draws above this. */
-    .mode-row { display: flex; justify-content: flex-end; margin: -58px 0 24px; }
     .saving { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-top: 12px; }
   `],
 })
@@ -41,13 +35,16 @@ export class SetupFormComponent implements OnChanges {
   @Input({ required: true }) form!: SetupForm;
   @Input({ required: true }) confirm!: PasswordConfirm;
   @Input({ required: true }) proposed!: SetupProposed;
-  /** The step the address names, or everything on one page. */
-  @Input({ required: true }) place!: SetupPlace;
+  /** The step the address names. */
+  @Input({ required: true }) place!: SetupStepId;
+  /** "More settings" in the last step is open. */
+  @Input() more = false;
+  @Output() moreChange = new EventEmitter<boolean>();
   /** Something to say above the place that is shown first. */
   @Input() note = '';
-  @Output() placeChange = new EventEmitter<SetupPlace>();
+  @Output() placeChange = new EventEmitter<SetupStepId>();
   /** Another step has to be shown than the address names. */
-  @Output() placeCorrected = new EventEmitter<SetupPlace>();
+  @Output() placeCorrected = new EventEmitter<SetupStepId>();
   @Output() finished = new EventEmitter<FinishInfo>();
   /** The session expired or was replaced: the page asks for the token again. */
   @Output() sessionLost = new EventEmitter<string>();
@@ -56,42 +53,22 @@ export class SetupFormComponent implements OnChanges {
   codes: FieldCodes = {};
   message = '';
   submitting = false;
-  /** The advanced mode was opened for a refused field that no step has. */
-  forced = false;
-  /** The step to come back to from the advanced mode. */
-  step: SetupStepId = 'computer';
-  firstPlace?: SetupPlace;
-  readonly seen = new Set<SetupStepId>();
-  /** Where the focus goes once the next place is shown. */
-  private focusNext: 'heading' | 'field' | 'stay' = 'heading';
+  firstPlace?: SetupStepId;
+  /** The next place is shown for a refused field, which then takes the focus. */
+  private focusField = false;
 
   /** The one alert line after a failed submit: the message, or the "need a change" line. */
   @ViewChild('summary') private summary?: ElementRef<HTMLElement>;
-  @ViewChild(SetupGuidedViewComponent) private guided?: SetupGuidedViewComponent;
-
-  get advanced(): boolean { return this.place === 'advanced'; }
+  @ViewChild(SetupStepsViewComponent, { static: true }) private readonly steps!: SetupStepsViewComponent;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['place']) return;
     this.firstPlace ??= this.place;
-    if (this.place !== 'advanced') {
-      this.step = this.place;
-      this.forced = false;
-    }
-    const focus = this.focusNext;
-    this.focusNext = 'heading';
-    if (focus === 'stay') return;
+    const field = this.focusField;
+    this.focusField = false;
     afterNextRender(() => {
-      if (focus === 'field' && focusFirstRefused(this.host)) return;
-      if (this.guided) this.guided.focusHeading();
-      else this.host.querySelector<HTMLElement>('.mode-switch')?.focus();
+      if (!field || !focusFirstRefused(this.host)) this.steps.focusHeading();
     }, { injector: this.injector });
-  }
-
-  /** The button stays where it is and keeps the focus. */
-  switchMode(): void {
-    this.focusNext = 'stay';
-    this.placeChange.emit(this.advanced ? this.step : 'advanced');
   }
 
   correct(step: SetupStepId): void {
@@ -105,19 +82,14 @@ export class SetupFormComponent implements OnChanges {
 
   /** A refused field is among the ones shown now. */
   refusedHere(): boolean {
-    if (this.advanced) return sectionsFor(this.form.mode).some(section => sectionHasErrors(this.errors, section));
-    return placeOfErrors(this.errors, this.form.mode) === this.place;
+    return stepRefused(this.errors, this.place, this.form.mode);
   }
 
   submit(): void {
     if (this.submitting) return;
     this.errors = {};
     this.codes = {};
-    this.message = passwordMismatch(this.form, this.confirm);
-    if (this.message) {
-      this.focusSummary();
-      return;
-    }
+    this.message = '';
     this.submitting = true;
     this.api.submit(this.answers()).subscribe({
       next: info => {
@@ -148,20 +120,16 @@ export class SetupFormComponent implements OnChanges {
     // message on one); 409, 500 and a field-less 400 show the message.
     const hasFields = Object.keys(failure.fields).length > 0;
     this.message = hasFields ? '' : failure.message;
-    const place = this.advanced ? this.place : placeOfErrors(failure.fields, this.form.mode);
+    // Also when an earlier step comes first: its message is in sight once the last step is back.
+    if (stepRefused(failure.fields, 'check', this.form.mode)) this.moreChange.emit(true);
+    const place = placeOfErrors(failure.fields, this.form.mode);
     if (place && place !== this.place) {
-      this.forced = place === 'advanced';
-      this.focusNext = 'field';
+      this.focusField = true;
       this.placeChange.emit(place);
     } else {
       afterNextRender(() => {
         if (!focusFirstRefused(this.host)) this.summary?.nativeElement.focus();
       }, { injector: this.injector });
     }
-  }
-
-  /** Moves the focus to the summary line once it is drawn. */
-  private focusSummary(): void {
-    afterNextRender(() => this.summary?.nativeElement.focus(), { injector: this.injector });
   }
 }

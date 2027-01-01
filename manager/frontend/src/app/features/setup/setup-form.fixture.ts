@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { SetupApiService } from './setup-api.service';
 import { SetupFormComponent } from './setup-form.component';
-import { SetupPlace } from './setup-steps';
+import { SetupStepId } from './setup-steps';
 import { setupForm } from './setup.fixtures';
 import { FieldErrors, PasswordConfirm, SetupFailure, SetupForm } from './setup.types';
 
@@ -20,7 +20,7 @@ export class FormHarness {
   readonly component: SetupFormComponent;
   readonly form: SetupForm = setupForm();
   readonly confirm: PasswordConfirm = { admin: 'pw-admin', worker: '', same: true };
-  readonly places: SetupPlace[] = [];
+  readonly places: SetupStepId[] = [];
 
   constructor(api: Partial<SetupApiService>) {
     TestBed.configureTestingModule({
@@ -36,6 +36,7 @@ export class FormHarness {
         this.fixture.componentRef.setInput('place', place);
       });
     }
+    this.component.moreChange.subscribe(more => this.fixture.componentRef.setInput('more', more));
     this.fixture.componentRef.setInput('form', this.form);
     this.fixture.componentRef.setInput('confirm', this.confirm);
     this.fixture.componentRef.setInput('proposed', { workerName: this.form.worker.name, dataPath: this.form.data_folder.path });
@@ -51,7 +52,7 @@ export class FormHarness {
     this.fixture.detectChanges();
   }
 
-  show(place: SetupPlace): void {
+  show(place: SetupStepId): void {
     this.fixture.componentRef.setInput('place', place);
     this.draw();
   }

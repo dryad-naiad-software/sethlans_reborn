@@ -126,21 +126,24 @@ def next_step(page, then: str) -> None:
     expect(heading(page, then)).to_be_focused()
 
 
-def advanced(page) -> None:
-    page.get_by_role('button', name='Advanced mode', exact=True).click()
-    heading(page, 'Data folder').wait_for()
+def last_step(page) -> None:
+    next_step(page, 'Is everything right?')
 
 
-def guided(page) -> None:
-    page.get_by_role('button', name='Guided', exact=True).click()
-    page.get_by_role('list', name='Steps').wait_for()
+def more_settings(page):
+    """The closed section of the last step."""
+    return page.locator('app-setup-more-settings')
 
 
-def data_folder_in_advanced(page, path: Path) -> None:
-    """The one field every run must set that the steps only name: over to the advanced mode and back."""
-    page.get_by_role('button', name='Change: where files go, in advanced mode').click()
+def toggle_more_settings(page) -> None:
+    more_settings(page).get_by_text('More settings:').click()
+
+
+def last_step_with_folder(page, path: Path) -> None:
+    """On to the last step, with the one field there that every saved run must set."""
+    last_step(page)
+    toggle_more_settings(page)
     fill_data_folder(page, path)
-    guided(page)
 
 
 def fill_admin(page) -> None:

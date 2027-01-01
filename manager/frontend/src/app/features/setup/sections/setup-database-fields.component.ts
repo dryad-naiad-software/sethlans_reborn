@@ -20,7 +20,7 @@ export function isLoopbackHost(host: string): boolean {
   return text === 'localhost' || text === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(text);
 }
 
-/** The database fields of Advanced (FR-WZ-5, FR-WZ-7b). */
+/** Which database the manager uses, and how it is reached. */
 @Component({
   selector: 'app-setup-database-fields',
   standalone: true,

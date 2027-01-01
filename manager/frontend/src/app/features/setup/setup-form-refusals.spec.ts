@@ -34,38 +34,45 @@ describe('SetupFormComponent, the submit', () => {
     expect(h.text('app-setup-form, form')).not.toContain('Some fields need a change');
   });
 
-  it('#882 opens the advanced mode for a refused field that no step has, and says so', () => {
+  it('#936 opens "More settings" for a refused field in it, with the message and the focus there', () => {
     api.submit.and.returnValue(throwError(() => failure(400, 'invalid', '', {
       'server.port': ['Port 8080 is in use.'], 'data_folder.path': ['Use an absolute path.'],
     })));
     h.show('check');
     h.click('.next-step');
-    expect(h.places).toEqual(['advanced']);
+    expect(h.places).toEqual([]);
+    expect((h.find('app-setup-more-settings details') as HTMLDetailsElement).open).toBeTrue();
     expect(h.text('app-setup-server-section')).toContain('Port 8080 is in use.');
     expect(h.text('app-setup-data-folder-section')).toContain('Use an absolute path.');
-    expect(h.text('[role=alert]')).toContain('only the advanced mode has');
+    expect(h.text('[role=alert]')).toContain('Some fields need a change');
     // S4: field messages are not alerts; the one summary line is.
     expect(h.fixture.nativeElement.querySelectorAll('app-setup-field-errors [role=alert]').length).toBe(0);
     expect(h.find('app-setup-data-folder-section')!.contains(document.activeElement)).toBeTrue();
   });
 
   /** Review S4: a failure that belongs to no field moves the focus to the one role="alert" line. */
-  const summaries: { why: string; edit: () => void; line: string }[] = [
-    { why: 'a 409', line: 'Setup is already being saved',
-      edit: () => api.submit.and.returnValue(throwError(() => failure(409, 'conflict',
-        'Setup is already being saved, or was saved.'))) },
-    { why: 'a password mismatch', line: 'The admin passwords are not the same.', edit: () => { h.confirm.admin = 'other'; } },
-  ];
-  for (const c of summaries) {
-    it(`focuses the alert after ${c.why}`, () => {
-      c.edit();
-      h.show('advanced');
-      h.click('.finish-setup');
-      const focused = document.activeElement as HTMLElement;
-      expect(focused.getAttribute('role')).toBe('alert');
-      expect(focused.textContent).toContain(c.line);
-    });
-  }
+  it('focuses the alert after a 409', () => {
+    api.submit.and.returnValue(throwError(() => failure(409, 'conflict', 'Setup is already being saved, or was saved.')));
+    h.show('check');
+    h.click('.next-step');
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.getAttribute('role')).toBe('alert');
+    expect(focused.textContent).toContain('Setup is already being saved');
+  });
+
+  it('#936 goes to an earlier refused step first, and has "More settings" open when the last one is back', () => {
+    api.submit.and.returnValue(throwError(() => failure(400, 'invalid', '', {
+      'admin.username': ['Not allowed.'], 'database.host': ['No answer.'],
+    })));
+    h.form.database.engine = 'mysql';
+    h.show('check');
+    h.click('.next-step');
+    expect(h.places).toEqual(['account']);
+    h.click('.next-step');
+    expect((h.find('app-setup-more-settings details') as HTMLDetailsElement).open).toBeTrue();
+    expect(h.text('app-setup-database-fields')).toContain('No answer.');
+    expect(h.text('[role=alert]')).toContain('Some fields need a change');
+  });
 
   it('#882 does not send anybody to a field when the reason belongs to none', () => {
     api.submit.and.returnValue(throwError(() => failure(400, 'invalid', '', { non_field_errors: ['The disk is full.'] })));
@@ -79,13 +86,17 @@ describe('SetupFormComponent, the submit', () => {
   /** FR-WZ-3: errors left from a section the mode now hides are not shown. */
   it('does not show stale errors of a hidden section', () => {
     api.submit.and.returnValue(throwError(() => failure(400, 'invalid', '', {
-      'admin.username': ['This field is required.'],
+      'server.port': ['Port 8080 is in use.'],
     })));
-    h.show('advanced');
-    h.click('.finish-setup');
+    h.show('check');
+    h.click('.next-step');
+    expect(h.fixture.nativeElement.textContent).toContain('Port 8080 is in use.');
+    Object.assign(h.form.manager, { url: 'https://m:8080', enrollment_key: 'KEY-1' });
+    h.form.worker.ui_password_set = true;
     h.form.mode = 'worker';
     h.fixture.detectChanges();
-    expect(h.fixture.nativeElement.textContent).not.toContain('This field is required.');
+    expect(h.find('app-setup-more-settings')).not.toBeNull();
+    expect(h.fixture.nativeElement.textContent).not.toContain('Port 8080 is in use.');
     expect(h.fixture.nativeElement.textContent).not.toContain('Some fields need a change');
   });
 
