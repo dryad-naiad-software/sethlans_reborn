@@ -204,6 +204,7 @@ def test_one_locked_row_does_not_stop_the_startup_reset(tiled_job, animation, mo
         return real(model, pk, error)
 
     mocker.patch.object(assembly_recovery, 'fail_assembly', side_effect=_locked_first)
+    mocker.patch('workers.video_retry.wait')
 
     assert reset_interrupted_image_assemblies() == 1
     assert animation.frames.get().status == AnimationFrameStatus.ERROR

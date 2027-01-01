@@ -32,6 +32,9 @@ for management commands, tests and the reloader's parent.  It:
    (``sequence_previews.queue_missing``, #861).
 
 Each step logs and swallows its own failure, so the server still starts.
+Steps 2 and 6 are tried again after a database error (#911): nothing else
+would move those items before the next start.  A discovery left by step 3
+is settled when it is read.
 The manager runs one serving process; several would need a lease.
 """
 
@@ -42,6 +45,7 @@ from django.db.models import Q
 
 from . import video_queue
 from .constants_video import VideoStatus
+from .video_retry import DATABASE_ERRORS, repeat_at_start
 
 logger = logging.getLogger(__name__)
 
@@ -75,15 +79,25 @@ def pending_submissions():
 
 
 def queue_pending():
-    """Step 5: advance every submission with a PENDING item; returns how many were advanced."""
+    """Step 6: advance every submission with a PENDING item, again after a database error; returns how many."""
+    return repeat_at_start(_advance_pending)
+
+
+def _advance_pending():
+    """One try of :func:`queue_pending`; the last database error is raised after every submission had its turn."""
     from .services.sequence_assembly import advance
-    advanced = 0
+    advanced, error = 0, None
     for submission_id in pending_submissions():
         try:
             advance(submission_id)
             advanced += 1
+        except DATABASE_ERRORS as exc:
+            logger.warning("Queuing the builds of sequence submission %s failed: %s", submission_id, exc)
+            error = exc
         except Exception:  # noqa: BLE001 -- one bad row must not stop the others
             logger.exception("Queuing the builds of sequence submission %s failed.", submission_id)
+    if error is not None:
+        raise error
     return advanced
 
 
@@ -103,7 +117,7 @@ def on_server_start():
     from .services.sequence_discovery import settle_open_discoveries
     from .services.sequence_previews import queue_missing
     boot = str(uuid.uuid4())
-    reset = _step("resetting interrupted builds", reset_stale, boot)
+    reset = _step("resetting interrupted builds", repeat_at_start, lambda: reset_stale(boot))
     settled = _step("settling shot discoveries", settle_open_discoveries)
     _step("sweeping the media folder", sweep_at_start)
     video_queue.start(boot)
