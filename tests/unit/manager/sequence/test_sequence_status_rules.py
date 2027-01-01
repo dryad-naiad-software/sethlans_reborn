@@ -47,9 +47,11 @@ def _all_mixes():
 
 class TestShotState:
 
-    @pytest.mark.parametrize('statuses', list(_all_mixes()), ids=lambda s: '-'.join(s))
-    def test_every_mix_follows_the_table(self, statuses):
-        assert shot_state(statuses) == _table_shot(statuses)
+    def test_every_mix_follows_the_table(self):
+        mixes = list(_all_mixes())
+        assert len(mixes) == 5 + 25 + 125
+        wrong = {mix: state for mix in mixes if (state := shot_state(mix)) != _table_shot(mix)}
+        assert wrong == {}
 
     @pytest.mark.parametrize('statuses, expected', [
         (['DONE', 'DONE'], 'DONE'),
@@ -94,21 +96,23 @@ SHOT_MIXES = list(product(FINAL_SHOT, repeat=3))
 class TestSubmissionState:
     """AC-34: every mix of final shots and items ends in the listed state."""
 
-    @pytest.mark.parametrize('shots', SHOT_MIXES, ids=lambda s: '-'.join(s))
     @pytest.mark.parametrize('open_items', [False, True], ids=['no-open-item', 'open-item'])
-    def test_nothing_active(self, shots, open_items):
-        state = submission_state(_counts(list(shots), open_items=open_items))
-        if open_items:
-            assert state == SequenceStatus.ASSEMBLING
-        else:
-            assert state == _settled(shots)
-            assert state in FINAL_SEQUENCE_STATUSES
+    def test_nothing_active(self, open_items):
+        wrong = {}
+        for shots in SHOT_MIXES:
+            state = submission_state(_counts(list(shots), open_items=open_items))
+            if state != (SequenceStatus.ASSEMBLING if open_items else _settled(shots)):
+                wrong[shots] = state
+        assert wrong == {}
 
-    @pytest.mark.parametrize('shots', SHOT_MIXES, ids=lambda s: '-'.join(s))
-    @pytest.mark.parametrize('open_items', [False, True])
-    def test_cancel_requested_and_nothing_active_is_canceled(self, shots, open_items):
-        counts = _counts(list(shots), open_items=open_items, cancel_requested=True)
-        assert submission_state(counts) == SequenceStatus.CANCELED
+    @pytest.mark.parametrize('open_items', [False, True], ids=['no-open-item', 'open-item'])
+    def test_cancel_requested_and_nothing_active_is_canceled(self, open_items):
+        wrong = {}
+        for shots in SHOT_MIXES:
+            state = submission_state(_counts(list(shots), open_items=open_items, cancel_requested=True))
+            if state != SequenceStatus.CANCELED:
+                wrong[shots] = state
+        assert wrong == {}
 
     @pytest.mark.parametrize('cancel_requested', [False, True])
     @pytest.mark.parametrize('open_items', [False, True])

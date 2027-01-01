@@ -32,7 +32,6 @@ ROUTES = [
     ('get', 'sub', '{s}/shots/1/download-sound/'), ('get', 'sub', '{s}/shots/1/download-frames/'),
     ('get', 'disc', ''), ('post', 'disc', 'create'), ('get', 'disc', '{d}/'),
 ]
-ROUTE_IDS = [f"{method}-{base}-{path or 'list'}".replace('/', '_').replace('?', '_') for method, base, path in ROUTES]
 
 
 @pytest.fixture
@@ -63,11 +62,15 @@ def _call(client, method, base, path, asset, submission):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('kind', ['anonymous', 'non-staff', 'worker'])
-@pytest.mark.parametrize('method, base, path', ROUTES, ids=ROUTE_IDS)
-def test_refused(setup, worker_with_token, kind, method, base, path):
+def test_refused(setup, worker_with_token, kind, subtests):
     asset, submission = setup
-    resp = _call(_caller(kind, worker_with_token), method, base, path, asset, submission)
+    client = _caller(kind, worker_with_token)
     allowed = (401, 403) if kind == 'anonymous' else (403,)
-    assert resp.status_code in allowed
-    assert SequenceSubmission.objects.filter(pk=submission.pk, status='DISCOVERING', cancel_requested=False).exists()
-    assert SequenceSubmission.objects.count() == 1 and SequenceDiscovery.objects.count() == 1
+    for method, base, path in ROUTES:
+        with subtests.test(method=method, base=base, path=path or 'list'):
+            resp = _call(client, method, base, path, asset, submission)
+            assert resp.status_code in allowed
+            unchanged = SequenceSubmission.objects.filter(
+                pk=submission.pk, status='DISCOVERING', cancel_requested=False)
+            assert unchanged.exists()
+            assert SequenceSubmission.objects.count() == 1 and SequenceDiscovery.objects.count() == 1
