@@ -70,7 +70,7 @@ RequestExecutionLevel admin
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
-; Custom page: data-removal opt-in checkbox (interactive uninstall only).
+; Custom page: keep or remove the data (interactive uninstall only).
 ; Skipped on silent uninstalls; the silent path reads /REMOVE_DATA=1
 ; from the command line in un.onInit instead.
 UninstPage custom un.RemoveDataPage un.RemoveDataPageLeave
@@ -120,14 +120,15 @@ UninstPage custom un.RemoveDataPage un.RemoveDataPageLeave
 Var SETUP_FILE
 Var REMOVE_DATA
 Var UPGRADE
-Var RemoveDataCheckbox
+Var KeepDataRadio
+Var RemoveDataRadio
 Var ExecCode
 
 ; StrContains and RunForOutput.
 !include "installer_helpers.nsh"
 ; IsSystemAccount, REFUSE_SETUP, CHECK_SETUP_FILE and RunUnattendedSetup.
 !include "unattended_setup.nsh"
-; un.RemoveDataPage(Leave) and un.RemoveSethlansData.
+; un.RemoveDataPage, its callbacks and un.RemoveSethlansData.
 !include "remove_data.nsh"
 ; un.RemoveLoginStartEntries (FR-AL-7).
 !include "login_start.nsh"
@@ -397,7 +398,7 @@ Section "Uninstall"
   !insertmacro SETHLANS_STOP_PROCESSES
 
   ; User data: kept unless asked (silent: /REMOVE_DATA=1 in un.onInit;
-  ; interactive: the checkbox page). Runs before bin\ goes, since it
+  ; interactive: the keep-or-remove page). Runs before bin\ goes, since it
   ; needs the launcher.
   ${If} $REMOVE_DATA == "1"
     Call un.RemoveSethlansData
