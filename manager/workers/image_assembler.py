@@ -32,6 +32,7 @@ from .image_utils import generate_thumbnail
 from .parent_status import lock_parent
 from .parent_status_rules import AssemblyError, assembly_failure_reason
 from .plain_join import join_plain
+from .signal_helpers import _write_file_column
 from .tile_images import frame_resolution, probe_tile, tile_positions
 from .tile_kind import tile_kind
 
@@ -147,7 +148,8 @@ def _thumbnail_and_cleanup(obj, completed_jobs, label):
             thumb_content = generate_thumbnail(obj.output_file)
             if thumb_content:
                 obj.thumbnail.save(thumb_content.name, thumb_content, save=False)
-                _save_status(obj, ['thumbnail'])
+                # A render deleted or queued again meanwhile: the file goes again (#929).
+                _write_file_column(obj, 'thumbnail', obj.thumbnail.name, {'output_file': obj.output_file.name})
         logger.info(f"Successfully assembled and saved final image and thumbnail for {label}.")
 
         logger.info(f"Cleaning up {completed_jobs.count()} tile files for {label}.")

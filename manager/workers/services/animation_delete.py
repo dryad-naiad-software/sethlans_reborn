@@ -17,7 +17,8 @@ therefore takes, in one transaction and before the collector runs:
 3. the Animation row (``lock_parent``); gone means nothing to delete;
 
 then refuses with 409 while one of its videos is ``ASSEMBLING`` (as the
-project delete does, ``project_delete``), and deletes.  Every row the collector
+project delete does, ``project_delete``), and deletes; the files of the rows go
+on commit (``deleted_files``, #929).  Every row the collector
 deletes is then already held by this transaction, in the shared order.
 """
 
@@ -27,6 +28,7 @@ from ..constants_video import VideoStatus
 from ..models import Animation, AnimationFrame, AnimationVideo, Job, RecordResult
 from ..parent_status import lock_parent, take_write_lock
 from .animation_video_writes import Refused
+from .deleted_files import remove_animations
 from .render_records import record_exits
 from .row_locks import lock_own_rows
 
@@ -53,6 +55,7 @@ def _delete(animation):
     if with_a_build([animation.pk]):
         return Refused(409, VIDEO_BUILDING)
     record_exits(jobs, RecordResult.CANCELED)
+    remove_animations(Animation.objects.filter(pk=animation.pk), jobs)
     animation.delete()
     return None
 

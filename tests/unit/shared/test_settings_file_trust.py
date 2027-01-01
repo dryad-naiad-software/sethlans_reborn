@@ -86,6 +86,8 @@ class TestForeignOwner:
             settings_file.read_settings(ini)
         assert settings_file.setup_finished(ini) is None
         assert settings_file.configured_data_root(ini) is None
+        mode, problem = settings_file.setup_status(ini)  # #928: not "not finished", but why it is refused
+        assert mode is None and "is not owned by the current user; refusing to trust it" in problem
 
     def test_write_refuses_folder_owned_by_someone_else(self, ini, mocker):
         ini.parent.mkdir(parents=True)

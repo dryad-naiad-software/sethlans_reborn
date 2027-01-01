@@ -140,24 +140,3 @@ def test_a_lost_race_on_the_asset_name_is_the_same_400(admin_client, scene_roots
     assert Asset.objects.filter(project=project).count() == 1
     stored = [path for path in scene_roots[0].rglob('*') if path.is_file()]
     assert [path.name for path in stored] == [Asset.objects.get(project=project).blend_file.name.rsplit('/', 1)[-1]]
-
-
-def test_an_asset_cannot_move_to_a_project_of_another_owner(admin_client, scene_roots):
-    """UR-OW-5: moving an asset to a project of another owner is refused; the same owner's project is fine."""
-    ann, bob = make_user('ann'), make_user('bob')
-    mine, also_mine, theirs = make_project(ann, 'Alpha'), make_project(ann, 'Bravo'), make_project(bob, 'Alpha')
-    asset_id = upload(admin_client, mine).json()['id']
-    refused = admin_client.patch(f'/api/assets/{asset_id}/', {'project': str(theirs.pk)}, format='multipart')
-    assert refused.status_code == 400 and 'project' in refused.json()
-    assert admin_client.patch(f'/api/assets/{asset_id}/', {'project': str(also_mine.pk)}, format='multipart'
-                              ).status_code == 200
-
-
-def test_moving_an_asset_onto_a_taken_name_is_the_taken_400(admin_client, scene_roots):
-    """UR-OW-5: a move whose name is taken in the target project is the same 400 under name."""
-    owner = make_user('ann')
-    first, second = make_project(owner, 'Alpha'), make_project(owner, 'Bravo')
-    moving = upload(admin_client, first).json()['id']
-    upload(admin_client, second)
-    response = admin_client.patch(f'/api/assets/{moving}/', {'project': str(second.pk)}, format='multipart')
-    assert (response.status_code, response.json()) == (400, {'name': TAKEN_ASSET})

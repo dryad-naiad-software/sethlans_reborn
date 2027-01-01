@@ -15,6 +15,7 @@ from launcher.component_state import START_TIMEOUT_SECONDS
     pytest.param(rp.WORKER, 0, rp.STOPPED, id="worker-0-asked-to-stop"),
     pytest.param(rp.WORKER, 4, rp.NOT_RESTARTABLE, id="worker-4-enrollment-failed"),
     pytest.param(rp.WORKER, 5, rp.NOT_RESTARTABLE, id="worker-5-page-password"),
+    pytest.param(rp.WORKER, 13, rp.NOT_RESTARTABLE, id="worker-13-data-folder"),  # #928
     pytest.param(rp.MANAGER, 11, rp.NOT_RESTARTABLE, id="manager-11-first-start"),
     pytest.param(rp.MANAGER, 13, rp.NOT_RESTARTABLE, id="manager-13-data-folder"),
     pytest.param(rp.MANAGER, 12, rp.NO_ADMIN, id="manager-12-no-admin"),

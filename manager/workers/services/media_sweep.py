@@ -26,6 +26,10 @@ process is in flight.  Steps:
 5. ``sequence_delete.remove_orphan_folders`` (version folders whose
    submission was deleted).
 
+Steps 3-5 remove only what is more than ``media_sweep_age.KEEP_UNKNOWN_DAYS``
+old, so an older copy of the database put back does not cost the newer files
+(#927); one WARNING counts what is kept for that reason.
+
 Whatever step 2 decided, ``FILE_UPLOAD_TEMP_DIR`` is created and emptied
 (SC-UP-2, SC-UP-10): no upload of this process is in flight yet.
 
@@ -44,6 +48,7 @@ import stat
 from django.conf import settings
 
 from . import media_sweep_files, media_sweep_folders, media_sweep_scenes
+from .media_sweep_age import KEEP_UNKNOWN_DAYS, SweepBudget
 
 logger = logging.getLogger(__name__)
 
@@ -161,12 +166,21 @@ def _sweep_projects(root, budget):
     return folders + scene_folders, files + scene_files
 
 
+def _warn_about_kept(folders, files):
+    """#927: one line when unknown entries were too young to go, none when there were none."""
+    if folders or files:
+        logger.warning("Start sweep: %s folders and %s files are not known to this database; each is kept until it is "
+                       "%s days old. They are left from interrupted work or were in use when they were "
+                       "deleted, or an older copy of the database was put back.", folders, files, KEEP_UNKNOWN_DAYS)
+
+
 def _sweep_owned(root):
     """Steps 3-5; ``(folders, files, versions, left)``."""
     from . import sequence_delete
-    budget = media_sweep_folders.SweepBudget(SWEEP_SECONDS)
+    budget = SweepBudget(SWEEP_SECONDS)
     folders, files = _guarded("sweeping deleted projects", _sweep_projects, root, budget) or (0, 0)
     versions = _guarded("removing the files of deleted versions", sequence_delete.remove_orphan_folders, budget)
+    _warn_about_kept(len(budget.kept_folders), budget.kept_files)
     return folders, files, versions, budget.left
 
 

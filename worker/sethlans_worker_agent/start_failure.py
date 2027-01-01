@@ -8,6 +8,6 @@ The launcher shows it as the reason the worker stopped, on setup mode's
 health answer too (summarized there). So the text is fixed and holds no
 secret (no key, password or token); the detail stays in the CRITICAL log line.
 """
-from shared.start_failure import report
+from shared.start_failure import DATA_FOLDER, REASON_FILE_ENV, report
 
-__all__ = ["report"]
+__all__ = ["DATA_FOLDER", "REASON_FILE_ENV", "report"]

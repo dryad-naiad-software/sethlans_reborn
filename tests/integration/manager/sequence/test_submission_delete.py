@@ -7,13 +7,14 @@ hook's folder sweep (Unreal sequence spec FR-SS-7, AC-22).
 
 Covers: 409 while a piece renders or an item is assembling; otherwise the
 rows and the storage folder are removed; a folder in use is left, the
-manifest still refreshed, and the sweep removes it later; the sweep skips
+manifest still refreshed, and the sweep removes it once it is 30 days old; the sweep skips
 names that are not ASCII digits, logs each removal with the folder's ids,
 never runs on a database without submissions, and runs from the start
 hook.
 """
 
 import os
+import time
 from unittest import mock
 
 import pytest
@@ -21,6 +22,7 @@ import pytest
 from workers import video_startup
 from workers.models import Job, SequenceFrame, SequenceShot, SequenceSubmission
 from workers.services import sequence_delete
+from workers.services.media_sweep_age import SweepBudget
 
 from ..unreal_helpers import unreal_asset
 from .build_helpers import finish_pieces, version
@@ -38,6 +40,14 @@ def media(settings, tmp_path):
 @pytest.fixture
 def asset(db, media):
     return unreal_asset()
+
+
+def _month_old(folder):
+    """31 days back, for ``folder`` and everything in it."""
+    stamp = time.time() - 31 * 86400
+    for path, _folders, files in os.walk(folder):
+        for name in (*files, '.'):
+            os.utime(os.path.join(path, name), (stamp, stamp))
 
 
 class TestDelete:
@@ -78,9 +88,9 @@ class TestDelete:
         assert Job.objects.filter(pk=pilot.pk).exists()
         assert admin_client.delete(f'{SUBMISSIONS}{submission.pk}/').status_code == 404
 
-    def test_folder_in_use_is_left_and_removed_at_the_next_start(self, admin_client, asset, worker_with_token, media,
-                                                                 django_capture_on_commit_callbacks):
-        """Review item 2: an open file (Windows) leaves the folder; the manifest is still refreshed."""
+    def test_folder_in_use_is_left_and_removed_a_month_later(self, admin_client, asset, worker_with_token, media,
+                                                             django_capture_on_commit_callbacks):
+        """Review item 2, #927: an open file (Windows) leaves the folder; the manifest is still refreshed."""
         worker, client = worker_with_token
         kept = version(admin_client, asset, worker, client, sound=False)
         finish_pieces(client, worker, kept)
@@ -93,11 +103,13 @@ class TestDelete:
                 django_capture_on_commit_callbacks(execute=True):
             assert admin_client.delete(f'{SUBMISSIONS}{deleted.pk}/').status_code == 204
         manifest.assert_called_once_with(deleted.project_id)
+        assert sequence_delete.remove_orphan_folders(SweepBudget(60)) == 0
         assert os.path.isdir(folder)
-        assert sequence_delete.remove_orphan_folders() == 1
+        _month_old(folder)
+        assert sequence_delete.remove_orphan_folders(SweepBudget(60)) == 1
         assert not os.path.exists(folder)
         assert os.path.isdir(os.path.join(root, str(kept.project_id), str(kept.pk)))
-        assert sequence_delete.remove_orphan_folders() == 0
+        assert sequence_delete.remove_orphan_folders(SweepBudget(60)) == 0
 
     def test_sweep_skips_odd_names_and_logs_each_removal(self, admin_client, asset, worker_with_token, media):
         """Gatekeeper: a non-ASCII digit name must not abort the sweep; removals are logged with ids."""
@@ -106,8 +118,9 @@ class TestDelete:
         project_dir = os.path.join(media, 'sequences', str(asset.project_id))
         for name in ('²', 'abc', '987654', str(kept.pk)):
             os.makedirs(os.path.join(project_dir, name), exist_ok=True)
+            _month_old(os.path.join(project_dir, name))
         with mock.patch.object(sequence_delete, 'logger') as log:
-            assert sequence_delete.remove_orphan_folders() == 1
+            assert sequence_delete.remove_orphan_folders(SweepBudget(60)) == 1
         assert sorted(os.listdir(project_dir)) == sorted(['²', 'abc', str(kept.pk)])
         log.info.assert_any_call(
             "Start sweep removed the folder of deleted sequence submission %s (project %s).",
@@ -117,7 +130,8 @@ class TestDelete:
         """Gatekeeper: a swapped or empty database must not wipe the version folders."""
         folder = os.path.join(media, 'sequences', 'some-project', '12')
         os.makedirs(folder)
-        assert sequence_delete.remove_orphan_folders() == 0
+        _month_old(folder)
+        assert sequence_delete.remove_orphan_folders(SweepBudget(60)) == 0
         assert os.path.isdir(folder)
 
     def test_start_hook_runs_the_sweep(self, db, media):

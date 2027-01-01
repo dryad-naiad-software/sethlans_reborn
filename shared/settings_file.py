@@ -34,7 +34,7 @@ import datetime
 import os
 import platform
 from pathlib import Path
-from typing import Callable, Mapping, Optional
+from typing import Callable, Mapping, Optional, Tuple
 
 from shared import frozen_paths, owner_only_acl
 from shared.file_lock import file_lock
@@ -46,6 +46,7 @@ from shared.settings_parse import (  # noqa: F401 - SettingsFileError, new_parse
     new_parser,
     parse_settings_bytes,
     serialise,
+    unusable_reason,
 )
 
 SETTINGS_FILENAME = "sethlans.ini"
@@ -251,16 +252,34 @@ def start_at_login(parser=None) -> bool:
     return raw not in _FALSE_VALUES
 
 
+def setup_status(path=None) -> Tuple[Optional[str], Optional[str]]:
+    """``(mode, problem)`` from one read of the file. Never raises.
+
+    ``mode`` is the setup mode when setup is finished, else ``None``. ``problem`` is why a file that
+    exists cannot be used (``read_settings``), as a sentence for people: such a file says nothing
+    about setup, so whoever would open setup must show it instead (#928).
+    """
+    try:
+        return _finished_mode(read_settings(path)), None
+    except OSError as exc:  # SettingsFileError is an OSError
+        return None, unusable_reason(exc)
+    except Exception:  # noqa: BLE001 - any other failure means "not finished"
+        return None, None
+
+
 def setup_finished(path=None) -> Optional[str]:
     """Return the setup mode when setup is finished, else ``None``. Never raises.
 
     Finished means ``[setup] version = 1``, a ``mode`` in ``SETUP_MODES``
     and a ``completed_at`` that ``datetime.fromisoformat`` parses. A
     missing, unreadable or unparsable file, or any other value, is not
-    finished.
+    finished; :func:`setup_status` tells these apart.
     """
+    return setup_status(path)[0]
+
+
+def _finished_mode(parser: configparser.RawConfigParser) -> Optional[str]:
     try:
-        parser = read_settings(path)
         if not parser.has_section(SECTION_SETUP):
             return None
         setup = parser[SECTION_SETUP]
@@ -271,5 +290,5 @@ def setup_finished(path=None) -> Optional[str]:
             return None
         datetime.datetime.fromisoformat(setup.get(KEY_SETUP_COMPLETED_AT, "").strip())
         return mode
-    except Exception:  # noqa: BLE001 - any failure means "not finished"
+    except ValueError:  # completed_at is no time
         return None

@@ -17,9 +17,10 @@ for management commands, tests and the reloader's parent.  It:
 3. settles shot discoveries whose ``shots`` job ended while no callback ran
    (``sequence_discovery.settle_open_discoveries``);
 4. sweeps the media folder (``media_sweep.sweep_at_start``, video-output
-   VO-DEL-6): ``.video-build/`` whole (VO-ENC-7: what stopped builds
-   left), the folders of deleted projects, orphan files of live projects
-   and the storage folders of deleted versions
+   VO-DEL-6): ``.video-build/`` whole at every start (VO-ENC-7: what
+   stopped builds left); and, each only once it is 30 days old
+   (``media_sweep_age``, #927), the folders of deleted projects, orphan
+   files of live projects and the storage folders of deleted versions
    (``sequence_delete.remove_orphan_folders``).  It runs before any build of
    this process can start: the queue does not accept work yet (the
    parts-check thread queues builds as soon as it does) and animation

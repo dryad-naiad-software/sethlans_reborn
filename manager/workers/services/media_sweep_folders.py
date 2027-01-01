@@ -8,15 +8,15 @@ The direct children of ``MEDIA_ROOT/assets/`` and ``MEDIA_ROOT/sequences/``
 are listed first (``os.scandir``), then the Project ids are read, so a
 project created during the listing is never mistaken for a deleted one.  A
 child whose name is a canonical UUID (``str(uuid.UUID(name)) == name``),
-that matches no Project id and whose own ``lstat`` mtime is more than an
-hour old is checked once more with ``Project.objects.filter(pk=name)
-.exists()`` just before it is removed through ``media_remove`` (a link
-entry is removed as a link only).  Other names (the old 8-character
+that matches no Project id and that is old with everything in it
+(``media_sweep_age.may_remove_folder``, #927) is checked once more with
+``Project.objects.filter(pk=name).exists()`` just before it is removed
+through ``media_remove`` (a link entry is removed as a link only).  Other names (the old 8-character
 folders, stray files) are left alone and listed once at INFO.  A storage
 folder (``assets`` or ``sequences``) that is itself a link or junction is
 not listed at all.
 
-Steps 3-5 share one :class:`SweepBudget` (``media_sweep.SWEEP_SECONDS``):
+Steps 3-5 share one :class:`~.media_sweep_age.SweepBudget` (``media_sweep.SWEEP_SECONDS``):
 once it is spent, each entry not yet looked at is counted in
 ``budget.left`` and left for the next start, so a large media folder never
 holds the server start past the launcher's health wait.
@@ -32,26 +32,11 @@ import time
 import uuid
 
 from . import media_remove
+from .media_sweep_age import may_remove_folder
 
 logger = logging.getLogger(__name__)
 
 ROOT_NAMES = ('assets', 'sequences')
-MIN_AGE_SECONDS = 3600
-
-
-class SweepBudget:
-    """A time limit for steps 3-5; ``left`` counts the entries skipped once it is spent."""
-
-    def __init__(self, seconds, clock=time.monotonic):
-        self._clock = clock
-        self._end = clock() + seconds
-        self.left = 0
-
-    def spent(self):
-        return self._clock() >= self._end
-
-    def skip(self, count=1):
-        self.left += count
 
 
 def is_canonical_uuid(name):
@@ -59,10 +44,6 @@ def is_canonical_uuid(name):
         return str(uuid.UUID(name)) == name
     except ValueError:
         return False
-
-
-def is_old(status, now):
-    return now - status.st_mtime > MIN_AGE_SECONDS
 
 
 def _is_link(path, status):
@@ -115,7 +96,7 @@ def unknown_project_folders(root):
     return sum(1 for name in listed if is_canonical_uuid(name) and name not in project_ids)
 
 
-def _sweep_root(root_name, children, project_ids, budget):
+def _sweep_root(root, root_name, children, project_ids, budget):
     """Step 3 in one storage folder; ``(removed, live children)``."""
     now = time.time()
     removed, live = 0, []
@@ -124,11 +105,8 @@ def _sweep_root(root_name, children, project_ids, budget):
             continue
         if name in project_ids:
             live.append((name, status))
-        elif not is_old(status, now):
-            continue
-        elif budget.spent():
-            budget.skip()
-        elif _remove(root_name, name):
+        elif (may_remove_folder(os.path.join(root, root_name, name), f'{root_name}/{name}', status, now, budget)
+                and _remove(root_name, name)):
             removed += 1
     return removed, live
 
@@ -146,7 +124,7 @@ def remove_deleted_projects(root, budget):
         others = [name for name, _status in children if not is_canonical_uuid(name)]
         if others:
             logger.info("Start sweep leaves %s in %s alone (not a project id).", ', '.join(others), root_name)
-        gone, alive = _sweep_root(root_name, children, project_ids, budget)
+        gone, alive = _sweep_root(root, root_name, children, project_ids, budget)
         removed += gone
         if root_name == 'assets':
             live = alive

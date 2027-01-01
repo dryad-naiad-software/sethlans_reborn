@@ -78,8 +78,7 @@ def _handle_requests(ctx: LoopContext, markers: tuple) -> Optional[ld.Decision]:
         raise QuitRequested()
     if reset_t is not None:
         _log_dropped(restart_manager=restart_t, restart_worker=worker_t)
-        reset_setup.reset_running(ctx)
-        return ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH)
+        return reset_setup.reset_and_decide(ctx)
     if restart_t is not None:
         nxt = _restart(ctx, restart_t)
         if nxt is not None:

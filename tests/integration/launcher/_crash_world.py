@@ -50,7 +50,7 @@ class World:
         mocker.patch.object(port_wait, "is_free_on_loopback", return_value=True)
         mocker.patch.object(health_probe, "probe_health_once", return_value=True)
         mocker.patch.object(health_probe, "wait_for_health", return_value=True)
-        mocker.patch.object(settings_file, "setup_finished", return_value=mode)
+        mocker.patch.object(settings_file, "setup_status", return_value=(mode, None))
         mocker.patch.object(setup_state, "write_launcher_state",
                             side_effect=lambda state, port=None, reason=None: self.written.append((state, reason)))
         mocker.patch.object(setup_state, "delete_token")

@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""UR-SC-4: an edit of a scene writes only what was sent, and a job or scene moves only between projects of one owner."""
+"""UR-SC-4: an edit of a scene writes only what was sent. #930: no scene or job leaves its project."""
 import pytest
 from rest_framework.exceptions import NotFound, ValidationError
 
 from tests.integration.manager.scene_helpers import ASSETS_URL, scene_asset
 from workers.models import Asset, Job, Project
-from workers.serializers import AssetSerializer, assets
-from workers.services.scene_limit import PROJECT_GONE
+from workers.serializers import AssetSerializer
 
 from .helpers import make_project
 
@@ -31,16 +30,15 @@ def _admins_scene(project, name='SceneA'):
     return Asset.objects.get(pk=asset.pk)
 
 
-@pytest.mark.parametrize('moved', [False, True], ids=['rename', 'rename and move'])
-def test_an_edit_does_not_write_back_a_cleared_uploader(world, moved):
+@pytest.mark.parametrize('same_project', [False, True], ids=['name', 'name and its own project'])
+def test_an_edit_does_not_write_back_a_cleared_uploader(world, same_project):
     """UR-SC-4: the scene was read before the flag was cleared; the edit saves the new name, not the old flag."""
-    stale = _admins_scene(world.ann_rows.project)
+    project = world.ann_rows.project
+    stale = _admins_scene(project)
     Asset.objects.filter(pk=stale.pk).update(uploaded_by_admin=False)
-    target = make_project(world.users['ann'], 'AnnSecond')
-    _edit(stale, name='Renamed', **({'project': str(target.pk)} if moved else {}))
+    _edit(stale, name='Renamed', **({'project': str(project.pk)} if same_project else {}))
     row = Asset.objects.get(pk=stale.pk)
-    assert (row.name, row.uploaded_by_admin) == ('Renamed', False)
-    assert row.project == (target if moved else world.ann_rows.project)
+    assert (row.name, row.uploaded_by_admin, row.project) == ('Renamed', False, project)
 
 
 def test_an_edit_of_a_scene_deleted_meanwhile_is_404_and_does_not_bring_it_back(world):
@@ -51,51 +49,40 @@ def test_an_edit_of_a_scene_deleted_meanwhile_is_404_and_does_not_bring_it_back(
     assert not Asset.objects.filter(pk=asset.pk).exists()
 
 
-def test_a_scene_move_locks_both_projects_in_pk_order(world, monkeypatch):
-    """UR-SC-4: the old and the new Project row are locked before the save, lowest pk first.
-
-    The database says which pk is lowest: MariaDB orders a UUID differently from Python. The query has to ask for
-    the order, because without it the rows may come in pk order by chance.
-    """
+def test_a_rename_that_loses_a_race_is_the_taken_name_400(world):
+    """UR-OW-5: the name was taken after the check: the 400 under name, not a 500."""
     asset = _admins_scene(world.ann_rows.project)
-    target = make_project(world.users['ann'], 'AnnSecond')
-    old_pk = world.ann_rows.project.pk
-    in_pk_order = list(Project.objects.filter(pk__in=[old_pk, target.pk]).order_by('pk').values_list('pk', flat=True))
-    locked = []
-    real = assets.lock_own_rows
-
-    def spy(queryset):
-        project_now = Asset.objects.get(pk=asset.pk).project_id
-        locked.append((queryset.query.order_by, [row.pk for row in queryset], project_now))
-        return real(queryset)
-    monkeypatch.setattr(assets, 'lock_own_rows', spy)
-    _edit(asset, project=str(target.pk))
-    assert locked == [(('pk',), in_pk_order, old_pk)]
-
-
-@pytest.mark.parametrize('change, text', [
-    (lambda target, bob: Project.objects.filter(pk=target.pk).delete(), PROJECT_GONE),
-    (lambda target, bob: Project.objects.filter(pk=target.pk).update(owner=bob), assets.OTHER_OWNER),
-], ids=['gone', 'other owner'])
-def test_a_scene_move_is_checked_again_under_the_lock(world, change, text):
-    """UR-SC-4: the new project was deleted or changed its owner after the first check: 400, nothing moves."""
-    asset = _admins_scene(world.ann_rows.project)
-    target = make_project(world.users['ann'], 'AnnSecond')
     with pytest.raises(ValidationError) as refused:
-        _edit(asset, project=str(target.pk), change=lambda: change(target, world.users['bob']))
-    assert refused.value.detail == {'project': [text]}
-    assert Asset.objects.get(pk=asset.pk).project == world.ann_rows.project
+        _edit(asset, name='Wanted', change=lambda: scene_asset(world.ann_rows.project, 'Wanted'))
+    assert refused.value.detail == {'name': ['asset with this name already exists.']}
 
 
-def test_a_job_moves_only_to_a_scene_of_the_same_owner(world):
-    """UR-SC-4: an admin may move a job inside its project, not to another owner's scene, whose rules differ."""
+@pytest.mark.parametrize('owner', ['ann', 'bob'])
+def test_a_scene_stays_in_its_project(world, owner):
+    """#930: its file and its pictures lie in the project's folders and go with that project: 400, whoever owns
+    the other project, and nothing is written; its own project may be sent."""
+    asset, project = world.ann_rows.asset, world.ann_rows.project
+    other = make_project(world.users[owner], 'OtherProject')
+    url = f'{ASSETS_URL}{asset.pk}/'
+    refused = world.admin.patch(url, {'name': 'Renamed', 'project': str(other.pk)}, format='multipart')
+    assert (refused.status_code, refused.json()) == (400, {'project': ["Cannot move an asset to another project."]})
+    row = Asset.objects.get(pk=asset.pk)
+    assert (row.name, row.project) == (asset.name, project)
+    accepted = world.admin.put(url, {'name': 'Renamed', 'project': str(project.pk)}, format='multipart')
+    assert (accepted.status_code, accepted.json()['name']) == (200, 'Renamed')
+
+
+@pytest.mark.parametrize('owner', ['ann', 'boss'])
+def test_a_job_changes_its_scene_only_inside_its_project(world, owner):
+    """#930: its pictures lie in the project's folders. UR-SC-4: another owner's scene has other rules."""
     job = world.ann_rows.job
-    own = _admins_scene(make_project(world.boss, 'BossProject'))
+    user = world.boss if owner == 'boss' else world.users[owner]
+    other = _admins_scene(make_project(user, 'OtherProject'))
     sibling = scene_asset(world.ann_rows.project, 'Sibling')
     url = f'/api/jobs/{job.pk}/'
-    refused = world.admin.patch(url, {'asset_id': own.pk}, format='json')
+    refused = world.admin.patch(url, {'asset_id': other.pk}, format='json')
     assert (refused.status_code, refused.json()) == (
-        400, {'asset_id': ["Cannot move a job to a scene of another owner."]})
+        400, {'asset_id': ["Cannot move a job to an asset of another project."]})
     assert Job.objects.get(pk=job.pk).asset == world.ann_rows.asset
     assert world.admin.patch(url, {'asset_id': sibling.pk}, format='json').status_code == 200
     assert Job.objects.get(pk=job.pk).asset == sibling

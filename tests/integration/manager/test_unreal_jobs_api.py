@@ -132,7 +132,7 @@ class TestPatch:
                                      blend_file=ContentFile(b'BLENDER' + b'\x00' * 57, name='a.blend'))
         job = Job.objects.create(name='BlenderJob', asset=blend, output_file_pattern='//r/f.png')
         resp = admin_client.patch(f'{URL}{job.pk}/', {'asset_id': asset.pk}, format='json')
-        assert resp.data == {'asset_id': ["Cannot move a job to an asset of a different renderer."]}
+        assert resp.data == {'asset_id': ["Cannot move a job to an asset of another project."]}
 
     def test_rename_is_allowed(self, admin_client, asset):
         job = _job(asset)
