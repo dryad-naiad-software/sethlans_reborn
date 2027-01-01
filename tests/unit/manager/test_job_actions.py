@@ -2,12 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for job action helpers: requeue status validation,
-cancel status validation, and upload_output CANCELED guard.
-
-Covers AC-1, AC-2, AC-3, AC-7a, AC-23: status transition rules
-for requeue and cancel actions, field resets on requeue, and
-upload_output rejection for canceled jobs.
+Unit tests: which job statuses may be requeued (AC-1, AC-2, AC-3) and which
+may be canceled. The fields a requeue resets and the refused upload of a
+canceled job are integration tests.
 """
 
 from workers.models.jobs import JobStatus
@@ -84,63 +81,3 @@ class TestValidStatusTransitionsCompleteness:
     def test_done_is_terminal(self):
         """DONE has no valid outgoing transitions."""
         assert VALID_STATUS_TRANSITIONS[JobStatus.DONE] == []
-
-
-class TestRequeueFieldResets:
-    """AC-1 field resets: verify which fields the requeue action clears.
-
-    These tests check the expected reset values against the spec,
-    using the VALID_STATUS_TRANSITIONS map to confirm the transition
-    is allowed, then documenting the expected field values.
-    """
-
-    def test_requeue_resets_status_to_queued(self):
-        """After requeue, status must be QUEUED."""
-        # This is a documentation test -- the actual DB mutation is
-        # tested in integration. Here we verify the transition is legal.
-        allowed = VALID_STATUS_TRANSITIONS[JobStatus.ERROR]
-        assert JobStatus.QUEUED in allowed
-
-    def test_requeue_expected_cleared_fields(self):
-        """Document the fields that requeue must clear per FR-2."""
-        expected_cleared = {
-            'status': JobStatus.QUEUED,
-            'assigned_worker': None,
-            'started_at': None,
-            'completed_at': None,
-            'error_message': '',
-            'last_output': '',
-            'auto_requeue_count': 0,
-        }
-        # Verify the keys match what the spec requires
-        assert 'status' in expected_cleared
-        assert 'assigned_worker' in expected_cleared
-        assert 'started_at' in expected_cleared
-        assert 'completed_at' in expected_cleared
-        assert 'error_message' in expected_cleared
-        assert 'last_output' in expected_cleared
-        assert 'auto_requeue_count' in expected_cleared
-        assert len(expected_cleared) == 7
-
-
-class TestJobStatusValues:
-    """Verify JobStatus enum values used in action logic."""
-
-    def test_queued_value(self):
-        assert JobStatus.QUEUED == 'QUEUED'
-
-    def test_rendering_value(self):
-        assert JobStatus.RENDERING == 'RENDERING'
-
-    def test_done_value(self):
-        assert JobStatus.DONE == 'DONE'
-
-    def test_error_value(self):
-        assert JobStatus.ERROR == 'ERROR'
-
-    def test_canceled_value(self):
-        assert JobStatus.CANCELED == 'CANCELED'
-
-    def test_all_statuses_count(self):
-        """Five statuses in the lifecycle."""
-        assert len(JobStatus.choices) == 5

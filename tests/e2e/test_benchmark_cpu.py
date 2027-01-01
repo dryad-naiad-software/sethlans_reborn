@@ -110,7 +110,8 @@ class TestCpuBenchmarkWithoutSeed(CoreWorkflowsHarness):
         job_id = resp.json()["id"]
         assert self._job(job_id)["status"] == "QUEUED"
 
-        pending = wait_for_worker(self.session, self.base_url, timeout=ENROLL_TIMEOUT, accept=False)
+        pending = wait_for_worker(self.session, self.base_url, timeout=ENROLL_TIMEOUT, accept=False,
+                                  worker_proc=self.worker_proc, manager_proc=self.manager_proc)
         worker_id = pending["id"]
         accepted = accept_pending_workers(self.session, self.base_url)
         assert [w["id"] for w in accepted] == [worker_id], accepted

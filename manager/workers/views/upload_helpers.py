@@ -10,7 +10,7 @@ import os
 import re
 
 from ..constants import FORMAT_EXTENSIONS, PILLOW_OPEN_FORMATS
-from ..jpeg_work import open_picture
+from ..picture_work import Refused, open_picture
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,9 @@ def validate_upload(file_obj):
         with open_picture(file_obj, PILLOW_OPEN_FORMATS) as img:
             img.verify()
         file_obj.seek(0)
+    except Refused as reason:
+        logger.warning("An uploaded image is not accepted: %s.", reason)
+        return "Uploaded file is not a valid image."
     except Exception:
         return "Uploaded file is not a valid image."
 

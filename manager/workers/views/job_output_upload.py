@@ -16,8 +16,8 @@ leaves no orphan file behind.
 import logging
 
 from ..constants import PILLOW_OPEN_FORMATS
-from ..jpeg_work import open_picture
 from ..models import Job
+from ..picture_work import Refused, open_picture
 from ..services.worker_job_writes import (
     attach_worker_output, ensure_worker_can_write,
 )
@@ -52,6 +52,9 @@ def store_worker_thumbnail(job, thumb_file):
         try:
             with open_picture(thumb_file, PILLOW_OPEN_FORMATS) as img:
                 img.verify()
+        except Refused as reason:
+            logger.warning("Worker-provided thumbnail for job %s is not read: %s. Saving output without it.", job.id, reason)
+            return None
         except Exception:
             logger.warning(
                 "Worker-provided thumbnail for job %s failed "

@@ -19,10 +19,6 @@ pytestmark = pytest.mark.django_db
 
 class TestHealthResponse:
 
-    def test_returns_200(self):
-        resp = APIClient().get("/api/health/")
-        assert resp.status_code == 200
-
     def test_body_shape(self):
         resp = APIClient().get("/api/health/")
         body = resp.json()

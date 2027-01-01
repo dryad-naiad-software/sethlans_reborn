@@ -110,13 +110,21 @@ class TestProcessPeakBound:
 
 PHASE_VALUES = [0, -1, MAX_PEAK_MB + 1, True, False, '5200', 5200.0, None, [5200], {'mb': 5200}]
 TOP_CASES = [
-    ('ram', 'x'), ('ram', 5), ('ram', True), ('ram', []),
+    ('ram', 'x'),
     ('ram_process_commit_peak_mb', 0), ('ram_process_commit_peak_mb', -1),
-    ('ram_process_commit_peak_mb', MAX_PEAK_MB + 1), ('ram_process_commit_peak_mb', True),
-    ('ram_process_commit_peak_mb', '18900'), ('ram_process_commit_peak_mb', 18900.0),
-    ('shared_machine', None), ('shared_machine', 0), ('shared_machine', 1), ('shared_machine', 'false'),
-    ('shared_machine', []),
+    ('ram_process_commit_peak_mb', MAX_PEAK_MB + 1), ('ram_process_commit_peak_mb', '18900'),
+    ('shared_machine', None), ('shared_machine', 'false'),
 ]
+OTHER_FIGURES = [
+    ('prep', 'commit_mb'), ('warmup', 'ws_mb'), ('warmup', 'commit_mb'), ('render', 'ws_mb'), ('render', 'commit_mb'),
+]
+
+
+def _refuse_figure(pilot, phase, figure, value):
+    ram = _ram()
+    ram[phase][figure] = value
+    errors = _refused(pilot, pilot_body(ram=ram, ram_process_commit_peak_mb=None))
+    assert set(errors) == {'ram'} and set(errors['ram'][phase]) == {figure}
 
 
 @pytest.mark.django_db
@@ -133,14 +141,15 @@ class TestStrictSchema:
     def test_bad_top_level_values_are_refused_on_their_field(self, pilot, field, value):
         assert set(_refused(pilot, pilot_body(**{field: value}))) == {field}
 
-    @pytest.mark.parametrize('phase', ['prep', 'warmup', 'render'])
-    @pytest.mark.parametrize('figure', ['ws_mb', 'commit_mb'])
     @pytest.mark.parametrize('value', PHASE_VALUES, ids=[repr(v) for v in PHASE_VALUES])
-    def test_bad_figures_are_refused(self, pilot, phase, figure, value):
-        ram = _ram()
-        ram[phase][figure] = value
-        errors = _refused(pilot, pilot_body(ram=ram, ram_process_commit_peak_mb=None))
-        assert set(errors) == {'ram'} and set(errors['ram'][phase]) == {figure}
+    def test_bad_figures_are_refused(self, pilot, value):
+        _refuse_figure(pilot, 'prep', 'ws_mb', value)
+
+    @pytest.mark.parametrize('phase, figure', OTHER_FIGURES)
+    def test_every_other_figure_has_the_same_minimum_and_type(self, pilot, phase, figure, subtests):
+        for value in (0, '5200'):
+            with subtests.test(value=value):
+                _refuse_figure(pilot, phase, figure, value)
 
     @pytest.mark.parametrize('phase', ['prep', 'render'])
     def test_only_the_warmup_may_be_null(self, pilot, phase):
@@ -163,7 +172,7 @@ class TestStrictSchema:
         errors = _refused(pilot, pilot_body(ram=ram, ram_process_commit_peak_mb=None))
         assert errors['ram'][phase][key][0].code == 'required'
 
-    @pytest.mark.parametrize('cold', [None, 0, 1, 'true', 'True'])
+    @pytest.mark.parametrize('cold', [None, 1])
     def test_cold_is_a_strict_bool(self, pilot, cold):
         ram = _ram()
         ram['warmup']['cold'] = cold

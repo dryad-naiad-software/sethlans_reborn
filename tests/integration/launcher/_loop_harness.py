@@ -20,6 +20,7 @@ the loop thread has ended. :meth:`LoopRun.stop` asks for a quit, joins
 the thread, then ends every child the loop started that is still alive,
 by its PID and its descendants only.
 """
+import contextlib
 import datetime as _dt
 import json
 import os
@@ -65,6 +66,7 @@ class LoopRun:
         self._thread = None
         self._poll_thread = None
         self._stopped = False
+        self.extra_logs = []  # callables: the log text of a program beside the loop, such as another manager
         self._environment(monkeypatch)
         self._seed_settings()
 
@@ -208,12 +210,25 @@ class LoopRun:
                 parts.append(f"--- {path.name}\n{_tail(path)}")
         parts.extend(self._manager_logs())
         parts.extend(self._worker_logs())
+        parts.extend(redact(_text_of(read)) for read in self.extra_logs)
         return "\n".join(part for part in parts if part)
+
+    @contextlib.contextmanager
+    def explained(self):
+        """Add the logs to a failure of a wait that is not this class's own (#468, #669)."""
+        try:
+            yield
+        except Exception as error:
+            error.add_note(_text_of(self.logs))
+            raise
+
+    def manager_log_folder(self) -> Path:
+        return self.manager_data / "logs"
 
     def _manager_logs(self) -> list:
         """The tail of the manager's own ``manager.log`` (and rotated ``manager.log.N``) under its data
         folder; the launcher's start-up files hold only a filtered view of it (#468)."""
-        folder = self.manager_data / "logs"
+        folder = self.manager_log_folder()
         try:
             paths = sorted(path for path in folder.glob("manager.log*") if path.is_file())
         except OSError:
@@ -245,6 +260,13 @@ class LoopRun:
                 label = path.as_posix()
             parts.append(f"--- worker log {label}\n{_tail(path)}")
         return parts
+
+
+def _text_of(read) -> str:
+    try:
+        return read()
+    except Exception as failure:  # noqa: BLE001 - diagnostics only, never raise
+        return f"(a further log could not be read: {failure!r})"
 
 
 def _worker_log_files(base) -> list:

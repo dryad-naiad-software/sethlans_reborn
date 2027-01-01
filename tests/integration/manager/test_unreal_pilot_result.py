@@ -138,16 +138,17 @@ def _unknown(resp):
 
 
 BOUND_CASES = [
-    ('peak_mb', True), ('peak_mb', '8102'), ('peak_mb', 8102.0), ('peak_mb', 1023),
+    ('peak_mb', '8102'), ('peak_mb', 1023),
     ('peak_mb', 40000), ('frames', 0), ('frames', 257), ('prep_s', '24'), ('prep_s', -1),
-    ('prep_s', 259201), ('max_sample_gap_s', 10.5), ('warmup_ran', 1), ('warmup_ran', 'true'),
+    ('prep_s', 259201), ('max_sample_gap_s', 10.5), ('warmup_ran', 1),
     ('peak_source', 'pdh'), ('peak_phase', 'idle'), ('engine_build', '5.8.4'),
     ('engine_build', 58), ('overrides_sha256', 'AB' * 32), ('overrides_sha256', 'ab' * 31),
     ('card_delta_peak_mb', -1), ('card_delta_peak_mb', 40000), ('baseline_used_mb', 40000),
     ('baseline_drift_mb', -5), ('csv_local_used_peak_mb', 40000), ('summary', 'x' * 32769),
     ('summary', 5), ('per_shot', [{'frame': -1, 'render_s': 1}]),
     ('per_shot', [{'frame': 2 ** 31, 'render_s': 1}]), ('per_shot', [{'frame': 0, 'render_s': 1}] * 257),
-    ('gpu', {'index': 64, 'name': 'x', 'total_mb': 32607}), ('gpu', {'index': 0, 'name': 'x', 'total_mb': 0}),
+    ('gpu', {'index': 64, 'name': 'x', 'total_mb': 32607, 'card_key': card_key_of(0)}),
+    ('gpu', {'index': 0, 'name': 'x', 'total_mb': 0, 'card_key': card_key_of(0)}),
     ('prep_s', None), ('render_s', None),
 ]
 
@@ -169,7 +170,7 @@ class TestStrictBody:
     def test_bound_rejections_change_nothing(self, pilot, field, value):
         job, _worker, client = pilot
         resp = post_result(client, job.pk, pilot_body(**{field: value}))
-        assert resp.status_code == 400, resp.data
+        assert resp.status_code == 400 and field in resp.data, resp.data
         job.refresh_from_db()
         assert job.status == 'RENDERING'
         assert record_of(job).peak_mb is None

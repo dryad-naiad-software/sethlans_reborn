@@ -8,7 +8,7 @@ FR-SQ-1, FR-SS-1, FR-SS-2; additive migration).
 Covers: forward from 0027 keeps existing projects and jobs and gives the
 new columns their defaults (piece length 30 s, lead-in 1000 ms, sound on,
 no lead-in frames, no submission); backward removes the columns and the
-new tables; ``makemigrations --check`` finds nothing to do.
+new tables. ``test_makemigrations_is_clean`` is the one check of its kind, for all apps.
 """
 
 import pytest
@@ -51,9 +51,21 @@ def _seed(apps):
 @pytest.mark.django_db(transaction=True)
 class TestMigration:
 
-    def test_forward_gives_defaults(self, at_0027):
+    def test_forward_gives_defaults_and_backward_removes_everything(self, at_0027, subtests):
+        """One trip through the migration serves all three parts."""
         project_pk, job_pk = _seed(at_0027)
         apps = migrate_to(AFTER)
+        with subtests.test('forward gives defaults'):
+            self._check_defaults(apps, project_pk, job_pk)
+        with subtests.test('the lead-in column refuses a negative number'):
+            # SQLite and PostgreSQL: the CHECK constraint (IntegrityError); MySQL and MariaDB: the
+            # UNSIGNED column in strict mode (DataError 1264). Either way the row is refused.
+            with pytest.raises((IntegrityError, DataError)), transaction.atomic():
+                apps.get_model('workers', 'Job').objects.filter(pk=job_pk).update(unreal_lead_in_frames=-1)
+        with subtests.test('backward removes the columns and tables'):
+            self._check_backward(project_pk, job_pk)
+
+    def _check_defaults(self, apps, project_pk, job_pk):
         project = apps.get_model('workers', 'Project').objects.get(pk=project_pk)
         job = apps.get_model('workers', 'Job').objects.get(pk=job_pk)
         assert (project.unreal_piece_seconds, project.unreal_lead_in_ms, project.unreal_sound) == (30, 1000, True)
@@ -61,9 +73,7 @@ class TestMigration:
         assert (job.unreal_lead_in_frames, job.sequence_submission_id, job.name) == (0, None, 'MigrationStill')
         assert apps.get_model('workers', 'SequenceSubmission').objects.count() == 0
 
-    def test_backward_removes_columns_and_tables(self, at_0027):
-        project_pk, job_pk = _seed(at_0027)
-        migrate_to(AFTER)
+    def _check_backward(self, project_pk, job_pk):
         assert 'unreal_lead_in_frames' in _columns('workers_job')
         apps = migrate_to(BEFORE)
         assert not {'unreal_lead_in_frames', 'sequence_submission_id'} & _columns('workers_job')
@@ -72,14 +82,6 @@ class TestMigration:
         assert 'workers_sequencesubmission' not in connection.introspection.table_names()
         assert apps.get_model('workers', 'Job').objects.filter(pk=job_pk).exists()
         assert apps.get_model('workers', 'Project').objects.filter(pk=project_pk).exists()
-
-    def test_lead_in_column_refuses_negative(self, at_0027):
-        _project_pk, job_pk = _seed(at_0027)
-        apps = migrate_to(AFTER)
-        # SQLite and PostgreSQL: the CHECK constraint (IntegrityError); MySQL and MariaDB: the
-        # UNSIGNED column in strict mode (DataError 1264). Either way the row is refused.
-        with pytest.raises((IntegrityError, DataError)), transaction.atomic():
-            apps.get_model('workers', 'Job').objects.filter(pk=job_pk).update(unreal_lead_in_frames=-1)
 
 
 @pytest.mark.django_db

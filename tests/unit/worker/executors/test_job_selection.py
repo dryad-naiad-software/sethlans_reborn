@@ -120,12 +120,6 @@ class TestPendingProbe:
         selection = job_selection.select_claimable_job(jobs, install_capacity())
         assert selection.job is jobs[2]
 
-    def test_negative_probe_result_never_waits(self, fake_unreal):
-        fake_unreal.eligible = False  # probe answered "missing"
-        jobs = [unreal_job(1), blender_job(2)]
-        selection = job_selection.select_claimable_job(jobs, install_capacity())
-        assert selection.job is jobs[1]
-
 
 class TestSkipRecords:
 

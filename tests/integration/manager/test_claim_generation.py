@@ -43,10 +43,17 @@ def _writes(client, job_id, generation):
     }
 
 
+# Every write reads the header the same way, so the unusable values are tried on one of them.
+STALE_WRITES = {
+    'status-earlier-claim': ('status', 1), 'status-no-header': ('status', None), 'status-text': ('status', 'abc'),
+    'status-negative': ('status', '-1'), 'status-empty': ('status', ''), 'status-too-long': ('status', '9999999999'),
+    'upload-earlier-claim': ('upload', 1), 'upload-no-header': ('upload', None),
+    'yield-earlier-claim': ('yield', 1), 'yield-no-header': ('yield', None),
+}
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize('write', ['status', 'upload', 'yield'])
-@pytest.mark.parametrize('stale', [1, None, 'abc', '-1', '', '9999999999'],
-                         ids=['earlier-claim', 'no-header', 'text', 'negative', 'empty', 'too-long'])
+@pytest.mark.parametrize('write, stale', list(STALE_WRITES.values()), ids=list(STALE_WRITES))
 def test_same_worker_reclaim_refuses_the_old_attempts_write(
     media_root, admin_client, worker_with_token, asset, write, stale,
 ):

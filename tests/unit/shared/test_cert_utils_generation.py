@@ -4,29 +4,26 @@
 
 """Cert-generation tests for ``shared/cert_utils.py``.
 
-Covers ``CertificateError``, ``generate_self_signed_cert``,
-hostname/CN truncation (issues #62 and #121),
-``load_and_validate_cert``, and ``get_cert_fingerprint``. The atomic
-write helper and ``generate_self_signed_cert`` atomicity wiring live
-in ``test_cert_utils_atomic_writes.py``; SANs / NIC / expiry tests
-in ``test_cert_utils_sans.py``.
+Covers ``CertificateError``, ``generate_self_signed_cert`` and the
+hostname/CN truncation (issues #62 and #121). The atomic write helper and
+``generate_self_signed_cert`` atomicity wiring live in
+``test_cert_utils_atomic_writes.py``; SANs / NIC / expiry tests in
+``test_cert_utils_sans.py``; loading and the fingerprint in
+``test_cert_utils_loading.py``. The manager imports the same module under
+another name (``sethlans_manager.cert_utils``).
 """
-import hashlib
+import logging
+import subprocess
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.x509.oid import NameOID
 
-from shared.cert_utils import (
-    CertificateError,
-    generate_self_signed_cert,
-    get_cert_fingerprint,
-    load_and_validate_cert,
-)
-
-from ._cert_utils_helpers import _quick_cert, _quick_key, _write_pem
+from shared.cert_utils import CertificateError, generate_self_signed_cert
 
 
 class TestCertificateError:
@@ -39,59 +36,54 @@ class TestCertificateError:
         assert str(err) == "bad cert"
 
 
-class TestGenerateSelfSignedCert:
+@pytest.fixture(scope='module')
+def generated(tmp_path_factory):
+    """One real certificate, in a folder that did not exist; the tests only read it."""
+    folder = tmp_path_factory.mktemp('generated') / 'deep' / 'nested' / 'tls'
+    cert_path, key_path = folder / 'cert.pem', folder / 'key.pem'
+    made_at = datetime.now(timezone.utc)
+    with patch('shared.cert_utils._collect_nic_addresses', return_value={'10.0.0.1'}), \
+            patch('shared.cert_utils.socket.gethostname', return_value='testhost'), \
+            patch('shared.cert_utils.platform.system', return_value='Linux'):
+        generate_self_signed_cert(cert_path, key_path)
+    return SimpleNamespace(
+        cert=x509.load_pem_x509_certificate(cert_path.read_bytes()),
+        key=serialization.load_pem_private_key(key_path.read_bytes(), password=None),
+        made_at=made_at,
+    )
+
+
+class TestGeneratedCert:
+
+    def test_key_is_rsa_4096(self, generated):
+        assert generated.key.key_size == 4096
+
+    def test_cert_valid_10_years(self, generated):
+        delta = abs(generated.cert.not_valid_after_utc - (generated.made_at + timedelta(days=3650)))
+        assert delta < timedelta(minutes=5)
+
+    def test_cert_backdated_1_hour(self, generated):
+        delta = abs(generated.cert.not_valid_before_utc - (generated.made_at - timedelta(hours=1)))
+        assert delta < timedelta(minutes=5)
+
+    def test_subject_cn_is_hostname(self, generated):
+        [cn] = generated.cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+        assert cn.value == 'testhost'
+
+    def test_san_has_the_loopback_the_network_and_the_hostname(self, generated):
+        san = generated.cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        assert {str(ip) for ip in san.get_values_for_type(x509.IPAddress)} == {'127.0.0.1', '10.0.0.1'}
+        assert set(san.get_values_for_type(x509.DNSName)) == {'localhost', 'testhost', 'testhost.local'}
+
+
+@pytest.mark.usefixtures('small_generated_key')
+class TestFilePermissions:
 
     @pytest.fixture(autouse=True)
     def _mock_env(self, mocker):
-        mocker.patch(
-            'shared.cert_utils._collect_nic_addresses',
-            return_value={'10.0.0.1'},
-        )
-        mocker.patch(
-            'shared.cert_utils.socket.gethostname',
-            return_value='testhost',
-        )
-        mocker.patch(
-            'shared.cert_utils.platform.system',
-            return_value='Linux',
-        )
-
-    def test_creates_cert_and_key_files(self, tmp_path):
-        c = tmp_path / 'tls' / 'cert.pem'
-        k = tmp_path / 'tls' / 'key.pem'
-        generate_self_signed_cert(c, k)
-        assert c.exists() and k.exists()
-
-    def test_key_is_rsa_4096(self, tmp_path):
-        c = tmp_path / 'tls' / 'cert.pem'
-        k = tmp_path / 'tls' / 'key.pem'
-        generate_self_signed_cert(c, k)
-        key = serialization.load_pem_private_key(
-            k.read_bytes(), password=None,
-        )
-        assert key.key_size == 4096
-
-    def test_cert_valid_10_years(self, tmp_path):
-        c = tmp_path / 'tls' / 'cert.pem'
-        k = tmp_path / 'tls' / 'key.pem'
-        generate_self_signed_cert(c, k)
-        cert = x509.load_pem_x509_certificate(c.read_bytes())
-        now = datetime.now(timezone.utc)
-        delta = abs(cert.not_valid_after_utc - (now + timedelta(days=3650)))
-        assert delta < timedelta(hours=2)
-
-    def test_san_includes_localhost_and_127(self, tmp_path):
-        c = tmp_path / 'tls' / 'cert.pem'
-        k = tmp_path / 'tls' / 'key.pem'
-        generate_self_signed_cert(c, k)
-        cert = x509.load_pem_x509_certificate(c.read_bytes())
-        san = cert.extensions.get_extension_for_class(
-            x509.SubjectAlternativeName,
-        )
-        ips = [str(v) for v in san.value.get_values_for_type(x509.IPAddress)]
-        dns = san.value.get_values_for_type(x509.DNSName)
-        assert '127.0.0.1' in ips
-        assert 'localhost' in dns
+        mocker.patch('shared.cert_utils._collect_nic_addresses', return_value={'10.0.0.1'})
+        mocker.patch('shared.cert_utils.socket.gethostname', return_value='testhost')
+        self.system = mocker.patch('shared.cert_utils.platform.system', return_value='Linux')
 
     def test_key_file_permissions_posix(self, mocker, tmp_path):
         # Atomic write chmods the tempfile BEFORE rename so the final
@@ -111,7 +103,28 @@ class TestGenerateSelfSignedCert:
         assert chmod_path != str(k)
         assert str(k.parent) in chmod_path
 
+    def test_windows_icacls_called(self, mocker, tmp_path):
+        self.system.return_value = 'Windows'
+        mocker.patch('shared.cert_utils.os.getlogin', return_value='testuser')
+        mock_run = mocker.patch('shared.cert_utils.subprocess.run')
+        generate_self_signed_cert(tmp_path / 'tls' / 'cert.pem', tmp_path / 'tls' / 'key.pem')
+        mock_run.assert_called_once_with(
+            ['icacls', str(tmp_path / 'tls'), '/inheritance:r', '/grant:r', 'testuser:F'],
+            check=True, capture_output=True,
+        )
 
+    def test_windows_icacls_failure_logs_warning(self, mocker, tmp_path, caplog):
+        self.system.return_value = 'Windows'
+        mocker.patch('shared.cert_utils.os.getlogin', return_value='testuser')
+        mocker.patch('shared.cert_utils.subprocess.run', side_effect=subprocess.CalledProcessError(1, 'icacls'))
+        cert_path = tmp_path / 'tls' / 'cert.pem'
+        caplog.set_level(logging.WARNING)
+        generate_self_signed_cert(cert_path, tmp_path / 'tls' / 'key.pem')
+        assert any('TLS dir ACL' in r.message for r in caplog.records)
+        assert cert_path.exists()
+
+
+@pytest.mark.usefixtures('small_generated_key')
 class TestHostnameCNTruncation:
     """Issue #62: hostnames over 64 chars must not crash cert generation."""
 
@@ -212,56 +225,3 @@ class TestHostnameCNTruncation:
         matched = [d for d in dns if d == long_hostname]
         assert len(matched) == 1
         assert len(matched[0]) == 100
-
-
-class TestLoadAndValidateCert:
-
-    def test_valid_cert_loads(self, tmp_path):
-        key = _quick_key()
-        cert = _quick_cert(key)
-        _write_pem(cert, key, tmp_path / 'c.pem', tmp_path / 'k.pem')
-        loaded = load_and_validate_cert(
-            tmp_path / 'c.pem', tmp_path / 'k.pem',
-        )
-        assert isinstance(loaded, x509.Certificate)
-
-    def test_expired_cert_raises(self, tmp_path):
-        key = _quick_key()
-        cert = _quick_cert(key, days_valid=-1, backdate_hours=48)
-        _write_pem(cert, key, tmp_path / 'c.pem', tmp_path / 'k.pem')
-        with pytest.raises(CertificateError, match='expired'):
-            load_and_validate_cert(
-                tmp_path / 'c.pem', tmp_path / 'k.pem',
-            )
-
-    def test_mismatched_key_raises(self, tmp_path):
-        key1 = _quick_key()
-        key2 = _quick_key()
-        cert = _quick_cert(key1)
-        cp = tmp_path / 'c.pem'
-        kp = tmp_path / 'k.pem'
-        cp.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-        kp.write_bytes(key2.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.TraditionalOpenSSL,
-            encryption_algorithm=serialization.NoEncryption(),
-        ))
-        with pytest.raises(CertificateError, match='(?i)key.*match'):
-            load_and_validate_cert(cp, kp)
-
-
-class TestGetCertFingerprint:
-
-    def test_returns_64_char_lowercase_hex(self):
-        key = _quick_key()
-        cert = _quick_cert(key)
-        fp = get_cert_fingerprint(cert)
-        assert len(fp) == 64
-        assert fp == fp.lower()
-        assert all(c in '0123456789abcdef' for c in fp)
-
-    def test_matches_manual_sha256(self):
-        key = _quick_key()
-        cert = _quick_cert(key)
-        der = cert.public_bytes(serialization.Encoding.DER)
-        assert get_cert_fingerprint(cert) == hashlib.sha256(der).hexdigest()

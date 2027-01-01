@@ -22,8 +22,8 @@ IGNORED = (P + "LogConsoleManager: Warning: Setting the console variable 'r.Stre
 DP_SET = P + 'LogInit: Setting CommandLine Device Profile CVar: [[r.Streaming.PoolSize:9000]]'
 
 
-def test_version_is_6():
-    assert lv.LOG_RULES_VERSION == 6
+def test_version_is_7():
+    assert lv.LOG_RULES_VERSION == 7
 
 
 def test_commandlet_class_missing_ignores_an_unrelated_line():

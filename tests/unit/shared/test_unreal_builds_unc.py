@@ -56,7 +56,8 @@ class TestValidateUncDir:
         (r'\\nas\share' + 'x' * 1100, 'rule 1'),
         (r'\\?\C:\share', 'rule 2'), (r'\\.\pipe\x', 'rule 2'), (r'\\\nas\share', 'rule 2'),
         (r'\\-nas\share', 'rule 2'), (r'\\nas', 'rule 3'), (r'\\nas\share\\x', 'rule 3'),
-        (r'\\nas\share\a:b', 'rule 4'), (r'\\nas\share\..', 'rule 4'), (r'\\nas\share\x.', 'rule 4'),
+        (r'\\nas\share\a:b', 'rule 4'), (r'\\nas\share\..', 'rule 4'),
+        (r'\\nas\share\..\x', 'rule 4'), (r'\\nas\share\x.', 'rule 4'),
         ('\\\\nas\\share\\x ', 'rule 4'), ('\\\\nas\\share\\ x', 'rule 4'), (r'\\nas\PROGRA~1', 'rule 4'),
         ('\\\\nas\\share\\a\u202eb', 'rule 4'), ('\\\\nas\\share\\a\u200bb', 'rule 4'),
         ('\\\\nas\\share\\e\u0301', 'rule 4'),
@@ -82,7 +83,7 @@ class TestComparisons:
         (r'\\fileserver\s', r'\\fileserver.example\s', False),
         (r'\\nas\s', r'\\nas\s\x', False),
         ('', r'\\nas\s', False), (r'\\nas\s', '', False),
-        (r'\\nas\C$', r'\\nas\C$', False),
+        (r'\\nas\C$', r'\\nas\C$', False), (r'\\nas\s', 'C:\\s', False),
         ('\\\\nas\\Straße', '\\\\nas\\STRASSE', False),   # NTFS: ß is not ss
         ('\\\\nas\\Straße', '\\\\nas\\STRAßE', True),
         ('\\\\nas\\Ärger', '\\\\nas\\ärger', True),

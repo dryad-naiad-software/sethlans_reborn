@@ -29,13 +29,13 @@ import logging
 import os
 
 from django.db import IntegrityError, transaction
-from PIL import Image
 
 from sethlans_manager.body_limits import FRAME_FILE_CAP
 
 from ..constants_sequence import FRAME_EXTENSIONS, OUTPUT_SIZE_KEY, PIECE_SHOTS_KEY, FrameFormat
 from ..models import Job, JobStatus, SequenceFrame, SequenceShot
 from ..models.upload_paths_sequence import checked_path, frame_name
+from ..picture_work import Refused, open_picture
 from ..renderers.unreal_settings import OUTPUT_FORMAT
 from .claim_generation import holds_claim
 from .job_kind_rules import is_piece
@@ -87,9 +87,12 @@ def shot_index_for(job, frame):
 def _check_png(file_obj, output_size):
     try:
         file_obj.seek(0)
-        with Image.open(file_obj, formats=('PNG',)) as image:  # PNG's reader only (#660)
+        with open_picture(file_obj, ('PNG',)) as image:  # PNG's reader only (#660)
             size = list(image.size)
             image.verify()
+    except Refused as reason:
+        logger.warning("An uploaded frame is not accepted: %s.", reason)
+        raise FrameRefused(400, "The file is not a valid PNG image.") from None
     except Exception:
         raise FrameRefused(400, "The file is not a valid PNG image.") from None
     finally:
