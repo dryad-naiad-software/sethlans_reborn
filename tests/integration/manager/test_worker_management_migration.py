@@ -91,9 +91,10 @@ def test_existing_workers_are_filled_and_the_migrations_reverse(at_0040, subtest
         _check_own_uuid_and_unique_name(_rows(apps, named))
     with subtests.test('existing rows stay accepted, first_seen is last_seen'):
         _check_old_row_accepted_and_first_seen_is_last_seen(_rows(apps, [old])[0], last_seen)
-    if cased:
-        with subtests.test('WM-NM-3: names that differ only in case get a suffix'):
-            assert [row.name for row in _rows(apps, cased)] == ['Render', 'render (2)']
+    with subtests.test('WM-NM-3: names that differ only in case get a suffix'):
+        if not cased:
+            pytest.skip('SQLite only: MySQL and MariaDB cannot hold two hostnames that differ only in case')
+        assert [row.name for row in _rows(apps, cased)] == ['Render', 'render (2)']
 
     with subtests.test('WM-ST-1: backwards keeps the hostname, forwards again fills the rows again'):
         [row] = _rows(migrate_to(BEFORE), [old])

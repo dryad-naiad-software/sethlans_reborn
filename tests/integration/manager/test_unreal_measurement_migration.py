@@ -100,16 +100,17 @@ def test_forward_fills_the_hashes_and_reverse_is_refused_while_results_exist(at_
         assert apps.get_model('workers', 'Project').objects.filter(pk=project_pk).exists()
         assert 'unreal_overrides_sha256' not in _project_columns()
 
-    if connection.vendor == 'sqlite':
-        with subtests.test('SQLite < 3.35.5: the column is dropped by rebuilding the table'):
-            migrate_to(AFTER)
-            with monkeypatch.context() as patch:
-                patch.setattr(connection.features, 'can_alter_table_drop_column', False)
-                apps = migrate_to(BEFORE)
-            project = apps.get_model('workers', 'Project').objects.get(pk=project_pk)
-            assert project.unreal_cvar_overrides == {'r.Streaming.PoolSize': '3000'}
-            columns = _project_columns()
-            assert 'unreal_overrides_sha256' not in columns and 'engine_build' in columns
+    with subtests.test('SQLite < 3.35.5: the column is dropped by rebuilding the table'):
+        if connection.vendor != 'sqlite':
+            pytest.skip('only SQLite can lack DROP COLUMN')
+        migrate_to(AFTER)
+        with monkeypatch.context() as patch:
+            patch.setattr(connection.features, 'can_alter_table_drop_column', False)
+            apps = migrate_to(BEFORE)
+        project = apps.get_model('workers', 'Project').objects.get(pk=project_pk)
+        assert project.unreal_cvar_overrides == {'r.Streaming.PoolSize': '3000'}
+        columns = _project_columns()
+        assert 'unreal_overrides_sha256' not in columns and 'engine_build' in columns
 
 
 def test_guard_is_the_last_forward_operation():

@@ -64,7 +64,7 @@ class TestCreateAllowed:
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_supported_on_5x_project(self, admin_client, asset52, kind):
-        pk = created_pk(post(admin_client, kind, asset52, cycles_feature_set='SUPPORTED'))
+        pk = created_pk(post(admin_client, kind, asset52, cycles_feature_set='SUPPORTED', blender_version=None))
         assert KINDS[kind][2].objects.get(pk=pk).cycles_feature_set == 'SUPPORTED'
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
