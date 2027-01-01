@@ -18,7 +18,7 @@ from rest_framework.response import Response
 
 from ..constants import UnrealKind
 from ..constants_worker import WorkerApproval
-from ..models import Job, JobFailure, JobStatus, Worker
+from ..models import Job, JobFailure, JobStatus, QueueSetting, Worker
 from ..models.job_failures import KEEPS_AWAY
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..services.claim_device import device_of_claim
@@ -39,6 +39,7 @@ OTHER_MACHINE_MESSAGE = "This memory test is for another machine."
 NO_MACHINE_MESSAGE = "This memory test has no machine."
 FAILED_HERE_MESSAGE = "This job failed on this machine; it is retried on another one."
 PROJECT_PAUSED_MESSAGE = "Project is paused and its jobs cannot be claimed."
+QUEUE_PAUSED_MESSAGE = "The queue is paused and no job can be claimed."
 
 
 def _claim_outcome(job, worker, claim_key=''):
@@ -149,7 +150,8 @@ class JobWorkerActionsMixin:
             200 on success with updated job data.
             400 if worker_id is missing or invalid.
             404 if job not found.
-            409 if job is already claimed or not in QUEUED status, or the
+            409 if job is already claimed or not in QUEUED status, the job,
+                its project or the whole queue is paused, or the
                 renderer strategy rejects this worker.
         """
         worker, error_response = _claiming_worker(request)
@@ -171,6 +173,8 @@ class JobWorkerActionsMixin:
                 worker = lock_own_rows(Worker.objects).filter(pk=worker.pk).first()
                 claim_key = claim_key_of(request.data)
                 outcome = _worker_refusal(worker) or _claim_outcome(job, worker, claim_key)
+                if outcome is None and QueueSetting.paused_now():  # #900: as the poll, for every new claim
+                    outcome = QUEUE_PAUSED_MESSAGE
                 # Fail closed: only ``None`` claims; anything other than
                 # ``_RECLAIM`` (whatever its type) is a rejection.
                 if outcome is None:

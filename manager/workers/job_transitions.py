@@ -1,13 +1,16 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Which status a job may take next."""
+"""Which status a job may be given by a change through the API.
+
+RENDERING is in no list: only a claim starts a job, because only the claim names its machine (#900).
+"""
 
 from .models import JobStatus
 
-# QUEUED->RENDERING->DONE/ERROR/CANCELED
+# QUEUED->(claim) RENDERING->DONE/ERROR/CANCELED
 VALID_STATUS_TRANSITIONS = {
-    JobStatus.QUEUED: [JobStatus.RENDERING, JobStatus.CANCELED],
+    JobStatus.QUEUED: [JobStatus.CANCELED],
     JobStatus.RENDERING: [JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELED],
     JobStatus.ERROR: [JobStatus.QUEUED],
     JobStatus.DONE: [],

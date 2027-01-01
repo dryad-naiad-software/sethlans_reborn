@@ -239,13 +239,11 @@ class TestLockedDelete:
         assert locked.model is Job and locked.query.order_by == ('pk',)
         assert not Job.objects.filter(asset_id=asset.pk).exists()
 
-    def test_blender_deletes_take_no_lock(self, admin_client, asset_on_blender, mocker):
-        from workers.services import delete_locks
+    def test_a_blender_job_delete_takes_no_lock_of_a_pilot(self, admin_client, asset_on_blender, mocker):
+        """The locks of a Blender scene's delete are in ``test_delete_lock_order.py`` (#899)."""
         from workers.views import job_pilot_actions
         first, _second = asset_on_blender
         job = Job.objects.create(name='BlendDel', asset=first, output_file_pattern='//r/b.png')
         job_spy = mocker.spy(job_pilot_actions, 'lock_own_rows')
-        asset_spy = mocker.spy(delete_locks, 'lock_own_rows')
         assert admin_client.delete(f'{JOBS}{job.pk}/').status_code == 204
-        assert admin_client.delete(f'/api/assets/{first.pk}/').status_code == 204
-        assert job_spy.call_count == 0 and asset_spy.call_count == 0
+        assert job_spy.call_count == 0
