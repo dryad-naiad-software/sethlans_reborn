@@ -6,7 +6,7 @@ The summary values ``job_run.JobRun`` sets before the job starts and after its p
 (Unreal foundation FR-UE-2; render per card FR-PC-SLOT-8, FR-PC-RAM-3, FR-PC-ATT-2; per-machine memory test
 FR-MT-S-2's spill keys).
 """
-from sethlans_worker_agent.unreal_executor import card_watch, job_memory, spill, user_state
+from sethlans_worker_agent.unreal_executor import card_watch, job_memory, pip_failure, spill, user_state
 
 
 def start(summary, reservation) -> None:
@@ -31,5 +31,5 @@ def from_runner(summary, runner) -> None:
     summary.update(card_watch.summary_values(runner.runs))
     summary.update(job_memory.summary_values(runner.runs))
     summary.update(spill.summary_values(runner.runs))  # per-machine memory test FR-MT-S-2
-    for text in spill.card_full_warnings(runner.runs):
+    for text in (*spill.card_full_warnings(runner.runs), *pip_failure.warnings(runner.runs)):
         summary.warn(text)

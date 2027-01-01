@@ -4,7 +4,7 @@
 """
 Unreal log rules, as data (Unreal foundation FR-UE-12, FR-UE-13, FR-UE-15).
 
-``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 6``.
+``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 7``.
 Lines carry a ``[timestamp][frame]`` prefix, so rules search anywhere in a
 line. Severities: ``fatal`` (the runner terminates at once; the job fails
 without retry), ``retry`` (FR-UE-10), ``warn`` and ``info``.
@@ -32,10 +32,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Pattern, Tuple
 
-from sethlans_worker_agent.unreal_executor import missing_plugin
+from sethlans_worker_agent.unreal_executor import missing_plugin, pip_failure
 from sethlans_worker_agent.unreal_executor.log_tail import MB, iter_log_lines
 
-LOG_RULES_VERSION = 6
+LOG_RULES_VERSION = 7
 SEVERITIES = ('fatal', 'retry', 'warn', 'info')
 LOG_FLOOD = 'log_flood'
 MAX_CAPTURES_PER_RULE = 256
@@ -125,6 +125,8 @@ LOG_RULES: Tuple[LogRule, ...] = (
           literals=('NumberOfLoadsInFlight',)),
     # v5 (issue #482): the project's plugins do not load the commandlet's plugin; UE exits at once (missing_plugin).
     _rule(missing_plugin.RULE_NAME, re.escape(missing_plugin.SIGNATURE), 'warn', literals=(missing_plugin.SIGNATURE,)),
+    # v7 (#801): the steps of Unreal's install of the plugins' Python packages (pip_failure).
+    *pip_failure.rules(_rule),
     _rule(LOG_FLOOD, None, 'fatal'),
 )
 
