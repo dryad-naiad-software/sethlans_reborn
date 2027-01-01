@@ -8,7 +8,7 @@ import pytest
 from workers.models import Job, JobStatus, QueueSetting
 
 from .unreal_helpers import unreal_asset
-from .unreal_pilot_helpers import claim, measure_key, ready_worker
+from .unreal_pilot_helpers import measure_key, ready_worker
 
 pytestmark = pytest.mark.django_db
 JOBS_URL = '/api/jobs/'
@@ -38,8 +38,9 @@ def test_900_the_pause_does_not_refuse_the_repeat_of_a_claim_that_was_made(worke
     ready_worker(worker)
     job = Job.objects.create(name='LostAnswer', asset=unreal_asset(), output_file_pattern='//r/u.png')
     measure_key(job, worker=worker)
-    assert claim(client, job, worker).status_code == 200
+    sent = {'worker_id': worker.pk, 'claim_key': 'a' * 32}  # the worker repeats a claim with its key (#898)
+    assert client.post(f'{JOBS_URL}{job.pk}/claim/', sent, format='json').status_code == 200
     QueueSetting.objects.update_or_create(pk=1, defaults={'queue_paused': True})
-    assert claim(client, job, worker).status_code == 200
+    assert client.post(f'{JOBS_URL}{job.pk}/claim/', sent, format='json').status_code == 200
     job.refresh_from_db()
     assert (job.status, job.claim_generation) == (JobStatus.RENDERING, 1)
