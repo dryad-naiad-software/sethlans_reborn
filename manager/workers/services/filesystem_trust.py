@@ -15,7 +15,7 @@ identity accessor uses).
 
 **FR-FT3** — Durable write: ``json.dump`` to a temp file in the same
 folder, ``os.fsync()`` it, then ``os.replace()`` (retried on Windows while
-a reader holds the file), ``0600`` on POSIX; all under the worker's
+a reader holds the file), owner-only from birth of the temp file; all under the worker's
 cross-process config lock.
 """
 

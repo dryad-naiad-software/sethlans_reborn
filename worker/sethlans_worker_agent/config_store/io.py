@@ -9,9 +9,9 @@ I/O primitives for the worker config store:
     and the reads are retried briefly while another handle holds the file
     (``shared.settings_file_io.replace_with_retry`` and ``read_limited``,
     the same retry as the shared settings file).
-  * Restrictive file and directory permissions (``chmod 0o600`` /
-    ``icacls /inheritance:r``) — best-effort with errors logged
-    (FR-26).
+  * Owner-only file and directory permissions: the file from birth of its
+    temp file (``shared.settings_file_io.create_temp_for``), a new folder
+    through ``shared.restrict_folder``; best-effort, failures logged (FR-26).
   * Cross-process advisory file lock on a sidecar file: ``shared.config_lock``
     (the manager takes the same lock), here with the folder permissions.
   * JSON read/merge helpers (whole-file reads are lock-free per
@@ -21,15 +21,13 @@ I/O primitives for the worker config store:
 import json
 import logging
 import os
-import platform
 import stat
-import tempfile
 from pathlib import Path
 from typing import Optional
 
 from shared.restrict_folder import ensure_restricted_dir
 from shared.config_lock import ConfigLockTimeoutError, CrossProcessLock  # noqa: F401 - re-exported
-from shared.settings_file_io import read_limited, replace_with_retry
+from shared.settings_file_io import create_temp_for, read_limited, replace_with_retry
 
 from .paths import SYSTEM_CONFIG_PATH
 
@@ -43,21 +41,9 @@ def ensure_parent_dir(path: Path) -> None:
     ensure_restricted_dir(path.parent)
 
 
-def restrict_file_permissions(path: Path) -> None:
-    if platform.system() == "Windows":
-        return  # Parent directory ACL already restricts the file.
-    try:
-        os.chmod(path, 0o600)
-    except OSError as e:
-        logger.error("Failed to chmod config file %s: %s", path, e)
-
-
 def atomic_write(path: Path, data: dict) -> None:
     ensure_parent_dir(path)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=".config_", suffix=".tmp",
-    )
-    tmp_path = Path(tmp_name)
+    fd, tmp_path = create_temp_for(path)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2, sort_keys=True)
@@ -74,7 +60,6 @@ def atomic_write(path: Path, data: dict) -> None:
         except OSError:
             pass
         raise
-    restrict_file_permissions(path)
 
 
 def parse_json_file(path: Path):

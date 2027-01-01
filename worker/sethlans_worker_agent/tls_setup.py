@@ -24,6 +24,7 @@ from shared.cert_utils import (
     get_cert_fingerprint,
     load_and_validate_cert,
 )
+from shared.owner_only_restore import restore_owner_only
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +132,7 @@ def setup_certificates():
     first_generation = not cert_path.exists()
     if first_generation:
         generate_self_signed_cert(cert_path, key_path)
+    restore_owner_only(key_path)  # copied back from a backup, it has only its folder's rights
 
     cert = load_and_validate_cert(cert_path, key_path)
     check_cert_expiry_warning(cert)
