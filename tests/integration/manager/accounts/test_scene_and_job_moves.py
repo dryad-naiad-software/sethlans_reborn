@@ -52,18 +52,25 @@ def test_an_edit_of_a_scene_deleted_meanwhile_is_404_and_does_not_bring_it_back(
 
 
 def test_a_scene_move_locks_both_projects_in_pk_order(world, monkeypatch):
-    """UR-SC-4: the old and the new Project row are locked before the save, lowest pk first."""
+    """UR-SC-4: the old and the new Project row are locked before the save, lowest pk first.
+
+    The database says which pk is lowest: MariaDB orders a UUID differently from Python. The query has to ask for
+    the order, because without it the rows may come in pk order by chance.
+    """
     asset = _admins_scene(world.ann_rows.project)
     target = make_project(world.users['ann'], 'AnnSecond')
+    old_pk = world.ann_rows.project.pk
+    in_pk_order = list(Project.objects.filter(pk__in=[old_pk, target.pk]).order_by('pk').values_list('pk', flat=True))
     locked = []
     real = assets.lock_own_rows
 
     def spy(queryset):
-        locked.append(([row.pk for row in queryset], Asset.objects.get(pk=asset.pk).project_id))
+        project_now = Asset.objects.get(pk=asset.pk).project_id
+        locked.append((queryset.query.order_by, [row.pk for row in queryset], project_now))
         return real(queryset)
     monkeypatch.setattr(assets, 'lock_own_rows', spy)
     _edit(asset, project=str(target.pk))
-    assert locked == [(sorted([world.ann_rows.project.pk, target.pk]), world.ann_rows.project.pk)]
+    assert locked == [(('pk',), in_pk_order, old_pk)]
 
 
 @pytest.mark.parametrize('change, text', [
