@@ -275,6 +275,7 @@ class JobRun:
                 outcome = pip_failure.explained(self._attempt(), self.runner)
             finally:
                 outcome, integrity_ok = self._confirm_and_finish(outcome)
+            outcome = job_outcome.with_card_fault(outcome, self.runner)
             if self.cancel.cause == 'reassigned' and api_auth.is_auth_failed():
                 logger.debug("Unreal job %s: the token is refused; the memory report is not posted.", self.params.job_id)
             elif outcome.failure_kind != REFUSED:  # a refusal says nothing about the memory

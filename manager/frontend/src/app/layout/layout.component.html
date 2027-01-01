@@ -42,7 +42,7 @@
         @if (phone()) {
           <a class="entry new-project" routerLink="/projects/new">New project</a>
         }
-        <a class="entry" routerLink="/plugins" routerLinkActive="on" ariaCurrentWhenActive="page">Plugins</a>
+        <a class="entry" routerLink="/plugins" [class.on]="at(pluginPages)" [attr.aria-current]="at(pluginPages) ? 'page' : null">Plugins</a>
       }
       @if (wide() && !mustChange()) {
         <app-notification-bell class="in-menu" />
@@ -53,8 +53,7 @@
         <a class="entry" routerLink="/users" routerLinkActive="on" ariaCurrentWhenActive="page">Users</a>
         <a class="entry" routerLink="/settings/blender" routerLinkActive="on" ariaCurrentWhenActive="page">Blender versions</a>
         <a class="entry" routerLink="/history" routerLinkActive="on" ariaCurrentWhenActive="page">History</a>
-        <a class="entry" routerLink="/settings" routerLinkActive="on" ariaCurrentWhenActive="page"
-           [routerLinkActiveOptions]="{ exact: true }">Settings</a>
+        <a class="entry" routerLink="/settings" [class.on]="at(settingsPages)" [attr.aria-current]="at(settingsPages) ? 'page' : null">Settings</a>
       }
       <div class="own">
         <h2 class="username">{{ username() }}</h2>

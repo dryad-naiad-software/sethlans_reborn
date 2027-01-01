@@ -35,12 +35,20 @@ function retestDueText(row: MachineRow): string {
   return 're-test due';
 }
 
+/** ", 256 of 800 shots tested" when the test did not see every shot, else "" (#841). */
+function untestedShotsText(row: MachineRow): string {
+  const { shots_tested: tested, shots_total: total } = row;
+  return tested !== null && total !== null && tested < total
+    ? `, ${megabytesText(tested)} of ${megabytesText(total)} shots tested`
+    : '';
+}
+
 function fitsText(row: MachineRow): string {
   if (row.reference_name) {
-    return `fits (from ${row.reference_name}'s test)`;
+    return `fits (from ${row.reference_name}'s test)${untestedShotsText(row)}`;
   }
   return `fits${row.with_streaming ? ' with texture streaming on' : ''}: `
-    + `${megabytesText(row.peak_mb)} of ${megabytesText(row.card_total_mb)} MB`;
+    + `${megabytesText(row.peak_mb)} of ${megabytesText(row.card_total_mb)} MB${untestedShotsText(row)}`;
 }
 
 /** With a reserve above 0, only that reserve made the test with streaming not fit (#732). */

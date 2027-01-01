@@ -11,7 +11,7 @@ import { howText, percentOf, progressText, spokenText, stateTone } from '../../s
 import { ProjectPictureComponent } from '../../shared/project-card/project-picture.component';
 import { renderKey } from './project-page.store';
 import { RenderButtonsComponent } from './render-buttons.component';
-import { aboutText, besideText } from './render-text.util';
+import { aboutText, besideText, reasonText } from './render-text.util';
 
 /** Another render of the project. Its name is a link over the whole row, which brings it to the top of the page. */
 @Component({
@@ -28,7 +28,7 @@ import { aboutText, besideText } from './render-text.util';
       </div>
       <div class="how">
         <div class="state" [style.color]="'var(--' + tone() + ')'">{{ state() }}</div>
-        <div class="small why" [title]="render().reason ?? ''">{{ note() }}</div>
+        <div class="small why" [title]="reason()">{{ note() }}</div>
       </div>
     </div>
     <app-progress-bar [percent]="percent()" [tone]="tone()" [name]="render().name" [spoken]="spoken()" />
@@ -47,13 +47,12 @@ import { aboutText, besideText } from './render-text.util';
     :host(:hover) .name { text-decoration: underline; }
     .small { color: var(--dim); font-size: 13px; }
     .state { font-weight: 600; }
-    .why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .why { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
     app-render-buttons { position: relative; z-index: 1; justify-content: flex-end; }
     @media (max-width: 1099.98px) { :host { grid-template-columns: 84px minmax(0, 1fr) 172px; } app-progress-bar { display: none; } }
     @media (max-width: 599.98px) {
       :host { grid-template-columns: 84px minmax(0, 1fr) auto; gap: 16px; }
       .words { grid-template-columns: minmax(0, 1fr); gap: 0; }
-      .why { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     }
   `],
 })
@@ -72,8 +71,9 @@ export class RenderRowComponent {
   protected readonly state = computed(() => howText(this.render()));
   protected readonly tone = computed(() => stateTone(this.render().state));
   protected readonly percent = computed(() => percentOf(this.render()));
+  protected readonly reason = computed(() => reasonText(this.render()));
   /** A failed render says why. */
-  protected readonly note = computed(() => this.render().reason ?? (besideText(this.render(), this.projectPaused())
+  protected readonly note = computed(() => this.reason() || (besideText(this.render(), this.projectPaused())
     || (this.percent() ? progressText(this.render()) : '')));
   protected readonly spoken = computed(() => spokenText(this.state(), progressText(this.render())));
 }

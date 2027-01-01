@@ -139,7 +139,7 @@ describe('AnimationService', () => {
 
     it('shows video_settings messages, with the FFmpeg code in words', () => {
       expect(animationVideoErrorText(refused(400, { video_settings: ['video_assembly_unavailable'] }), 'x'))
-        .toBe('Video assembly is preparing; try again in a moment.');
+        .toBe('The video part of Sethlans is not ready yet; try again in a moment.');
       expect(animationVideoErrorText(refused(400, { video_settings: ['Framerate must be ...'] }), 'x'))
         .toBe('Framerate must be ...');
     });

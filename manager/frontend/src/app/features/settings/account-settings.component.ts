@@ -51,7 +51,7 @@ function open(settings: AccountSettings): boolean {
                             disabledInteractive [checked]="now.signup_needs_approval" [disabled]="busy()" (change)="turnApproval($event.checked)" />
         }
       </app-setting-row>
-      <app-setting-row key="scene-limit" title="Scene space for each person" text="Leave it empty for no limit. Admins have no limit."
+      <app-setting-row key="scene-limit" title="Scene space for each person" [typed]="true" text="Leave it empty for no limit. Admins have no limit."
                        [state]="space" [unread]="unread()" (again)="load()">
         @if (saved(); as now) {
           <app-setting-field #field key="scene-limit" unit="GB" [busy]="busy()" [check]="checkLimit"

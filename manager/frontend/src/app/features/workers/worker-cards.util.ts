@@ -172,12 +172,6 @@ export function heldText(card: Pick<CardEntry, 'job_id' | 'renderer'>): string |
   return renderer === null ? null : `Render ${id} (${renderer})`;
 }
 
-/** The time text for `DatePipe`, or `null` when absent or not a date (the pipe would throw). */
-export function validTime(value: string | null | undefined): string | null {
-  return typeof value === 'string' && value !== '' && !Number.isNaN(Date.parse(value))
-    ? value : null;
-}
-
 /** The error text of a failed card action: its `detail`, else the HTTP status (R6). */
 export function actionErrorText(status: number, body: unknown): string {
   if (body !== null && typeof body === 'object') {

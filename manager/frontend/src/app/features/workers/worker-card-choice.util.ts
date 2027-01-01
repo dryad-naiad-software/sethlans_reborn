@@ -166,7 +166,7 @@ export function buildChoiceBody(
   };
 }
 
-/** "Applied<at>" or "Refused<at>: <reason>", where `at` is " at <time>" or ""; shown as text. */
+/** "Applied<at>" or "Refused<at>: <reason>", where `at` is " <day and time>" or ""; shown as text. */
 export function outcomeLine(outcome: CardChoiceOutcome, at: string): string {
   if (outcome.result === 'applied') return `Applied${at}`;
   const reason = typeof outcome.reason === 'string' && outcome.reason !== '' ? `: ${outcome.reason}` : '';

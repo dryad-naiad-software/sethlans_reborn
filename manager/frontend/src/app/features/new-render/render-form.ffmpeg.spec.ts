@@ -141,10 +141,7 @@ describe('Render form — FFmpeg video-assembly integration', () => {
       const hint = fixture.debugElement.query(By.css('.assembly-hint'));
       expect(hint).not.toBeNull();
       expect(hint.nativeElement.textContent).toContain(
-        'Video assembly is preparing',
-      );
-      expect(hint.nativeElement.textContent).toContain(
-        'refresh in a moment',
+        'The video part of Sethlans is not ready yet.',
       );
       expect(component.videoAssemblyReady()).toBeFalse();
     });

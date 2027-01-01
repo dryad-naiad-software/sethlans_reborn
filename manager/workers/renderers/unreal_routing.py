@@ -21,6 +21,7 @@ from rest_framework.exceptions import ValidationError
 from shared.unreal.builds import is_supported
 from shared.unreal.unc import shares_match
 
+from ..card_hold_rules import HOLD_NOTE, not_held_q, waits_for_admin
 from ..constants import Renderer, UnrealKind
 from ..models import FailureKind, JobStatus
 from ..models.accounts import AccountApproval
@@ -87,7 +88,7 @@ def unreal_poll_q(params, worker):
     render and audio jobs only of keys it has a ``fits`` result for, and
     only its own pilots; a worker without a live card reading gets only
     ``shots`` jobs.  Nothing of an asset the worker refuses until its
-    restart is offered.
+    restart is offered, and of a version on hold only its ``shots`` jobs (#785).
     """
     builds = parse_poll_builds(params)
     share = configured_share()
@@ -100,13 +101,20 @@ def unreal_poll_q(params, worker):
         builds &= reported_unreal_builds(caps)
         if not builds:
             return _no_jobs()
-    offered = Q(renderer=Renderer.UNREAL, engine_build__in=sorted(builds)) & machine_poll_q(worker) & owner_may_send_q()
+    offered = Q(renderer=Renderer.UNREAL, engine_build__in=sorted(builds)) & machine_poll_q(worker)
+    offered &= owner_may_send_q() & not_held_q()
     refused = () if worker is None else refused_assets(worker)
     return offered & ~Q(asset_id__in=refused) if refused else offered
 
 
 def unreal_claim_rejection(worker, job):
-    """Return why ``worker`` may not claim the Unreal ``job``, or ``None`` (FR-RT-4, FR-MS-5)."""
+    """Return why ``worker`` may not claim the Unreal ``job``, or ``None`` (FR-RT-4, FR-MS-5).
+
+    The hold of its version (#785) is read without a lock, like a project's pause: a claim that read it before
+    it was set still starts.
+    """
+    if waits_for_admin(job):
+        return HOLD_NOTE
     if not worker.has_unreal_build(job.engine_build):
         return f"Worker does not report Unreal Engine build {job.engine_build}."
     share = configured_share()
@@ -147,6 +155,8 @@ def unreal_routing_note(job, context):
     request = context.get('request')
     if request is not None and is_worker_request(request):
         return None
+    if waits_for_admin(job):
+        return HOLD_NOTE
     # Imported here: services import the renderer registry.
     from ..services.machine_rows import machine_cache
     cache = machine_cache(context)

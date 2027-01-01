@@ -112,8 +112,9 @@ def stored_kind(job, worker, reported):
     """The kind to handle the locked ``job``'s failure as, from the kind the worker ``reported``.
 
     A refusal counts for Unreal jobs only, a project failure only for its renders and sound, a full card only
-    for its renders.  A refusal and a full card lock the Worker rows (a pilot's refusal needs no lock: nothing but
-    its row is written), and the second one of one render by the same machine is ``machine``.
+    for its renders, a card fault for all but ``shots``, which opens no card (#785).  A refusal and a full card
+    lock the Worker rows (a pilot's refusal needs no lock: nothing but its row is written), and the second one of
+    one render by the same machine is ``machine``.
     """
     if job.renderer != Renderer.UNREAL:
         return FailureKind.MACHINE
@@ -127,8 +128,9 @@ def stored_kind(job, worker, reported):
         lock_workers()
         waits = _tests_again(job, worker) and not _marked(job, worker, reported)
         return FailureKind.CARD_FULL if waits else FailureKind.MACHINE
-    judged = reported == FailureKind.PROJECT and job.unreal_kind in (UnrealKind.RENDER, UnrealKind.AUDIO)
-    return FailureKind.PROJECT if judged else FailureKind.MACHINE
+    judged = {FailureKind.PROJECT: (UnrealKind.RENDER, UnrealKind.AUDIO),
+              FailureKind.CARD_FAULT: (UnrealKind.RENDER, UnrealKind.AUDIO, UnrealKind.PILOT)}
+    return reported if job.unreal_kind in judged.get(reported, ()) else FailureKind.MACHINE
 
 
 def give_back(job, worker, changes, kind=FailureKind.REFUSED):

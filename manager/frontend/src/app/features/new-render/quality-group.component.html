@@ -26,7 +26,7 @@
     }
     @if (advanced()) {
       @if (model().featureSetShown) {
-        <mat-form-field><mat-label>Cycles Feature Set</mat-label>
+        <mat-form-field><mat-label>Cycles feature set</mat-label>
           <mat-select formControlName="featureSet">
             @for (f of featureSets; track f.value) { <mat-option [value]="f.value">{{ f.label }}</mat-option> }
           </mat-select></mat-form-field>

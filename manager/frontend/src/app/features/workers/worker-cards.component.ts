@@ -8,6 +8,7 @@ import { Worker } from '../../core/services/worker.service';
 import { CardAlert, CardEntry, CardNotice, CardStatus } from '../../core/services/worker-cards.model';
 import { WorkerCardAlertsComponent } from './worker-card-alerts.component';
 import { WorkerCardChoiceStatusComponent } from './worker-card-choice-status.component';
+import { jobText } from './machine-devices.util';
 import { WorkerCardPatch } from './worker-row.util';
 import {
   addressLabel, alertsOf, cardName, cardsOf, hasCardStatus, heldText, noticeText, screenLabels,
@@ -102,6 +103,7 @@ import {
     .tone-good { color: var(--go); }
     .tone-bad { color: var(--bad); }
     .tone-amber { color: var(--hold); }
+    .cards .card-job { min-width: 160px; white-space: normal; }
     .cards .card-note { min-width: 180px; color: var(--dim); white-space: normal; }
     .screen-mark { margin-right: 8px; white-space: nowrap; }
     .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -132,8 +134,12 @@ export class WorkerCardsComponent {
 
   screen(card: CardEntry): string[] { return screenLabels(card); }
 
-  /** FR-PC-MGR-4: the job holding the card, empty when free. */
-  held(card: CardEntry): string { return heldText(card) ?? ''; }
+  /** FR-PC-MGR-4: what the card renders, in the words of the machine's own rows; empty when free. */
+  held(card: CardEntry): string {
+    const held = heldText(card);
+    const job = this.worker.running_jobs?.find(one => one.id === card.job_id);
+    return held && job ? jobText(job) : held ?? '';
+  }
 
   noticeLine(notice: CardNotice): string { return noticeText(notice, this.cards); }
 }

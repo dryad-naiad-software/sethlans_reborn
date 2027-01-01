@@ -41,6 +41,12 @@ h1:focus { outline: none; }
   p:last-child { margin: 0; }
 }
 
+// The buttons go below a long title.
+@media (max-width: 599.98px) {
+  .head { flex-wrap: wrap; }
+  .title { flex: 1 1 250px; }
+}
+
 // On a phone a new render is possible, but not what the page is for.
 @media (max-width: 599.98px) {
   .new-render:not(:disabled) {

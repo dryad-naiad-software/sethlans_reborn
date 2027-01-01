@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -43,6 +43,7 @@ describe('Size and samples as choices (#871)', () => {
     fixture = TestBed.createComponent(RenderFormHarness);
     form = fixture.componentInstance;
     fixture.detectChanges();
+    TestBed.inject(HttpTestingController).match('/api/ffmpeg-status/').forEach(request => request.flush({ video_assembly_ready: true }));
     form.form.patchValue({ name: 'Shot 010', frame: 1 });
     fixture.detectChanges();
     await fixture.whenStable(); // the closed select shows its value after its options exist

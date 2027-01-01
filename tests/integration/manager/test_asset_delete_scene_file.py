@@ -10,7 +10,7 @@ from unittest import mock
 import pytest
 
 from workers.models import Asset
-from workers.views import assets as asset_views
+from workers.services import asset_delete
 
 from .scene_helpers import files_under, scene_asset
 
@@ -47,7 +47,7 @@ def test_a_failed_removal_is_logged_and_never_raises(outcome, monkeypatch):
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
-    monkeypatch.setattr(asset_views.media_remove, 'remove_scene_file', remove)
-    with mock.patch.object(asset_views, 'logger') as logger:
-        asset_views.remove_deleted_scene('0a1b2c3d-0000-4000-8000-000000000000/abcd1234.blend')
+    monkeypatch.setattr(asset_delete.media_remove, 'remove_scene_file', remove)
+    with mock.patch.object(asset_delete, 'logger') as logger:
+        asset_delete.remove_deleted_scene('0a1b2c3d-0000-4000-8000-000000000000/abcd1234.blend')
     logger.warning.assert_called_once()

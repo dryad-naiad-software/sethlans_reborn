@@ -15,7 +15,10 @@ are queued after commit (:func:`enqueue_on_commit`) and a key already
 waiting is not queued twice.  Nothing in one iteration can end the thread;
 should it die anyway, the next :func:`enqueue` starts a new one; the task's compare-and-set claim (PENDING ->
 ASSEMBLING with the boot id) decides who builds, so a duplicate is
-harmless.
+harmless.  A key whose task raised (a database error, #899) is queued again
+after a pause by a timer, so the other keys go on meanwhile; after the tries
+of ``video_retry`` the item's error is recorded instead
+(``video_sequence.retry_task``), again and again until the database takes it.
 
 The thread is started only by the server start hook
 (``video_startup.on_server_start``), never by ``apps.ready()``.  In any
@@ -33,6 +36,8 @@ import threading
 
 from django.db import close_old_connections, connections, transaction
 
+from . import video_retry
+
 logger = logging.getLogger(__name__)
 
 ITEMS = ('video', 'sound', 'sound_video')
@@ -42,6 +47,8 @@ _STOP = object()
 _lock = threading.Lock()
 _tasks = queue.Queue()
 _queued = set()
+_failures = {}  # key -> how often its task raised; only the running thread touches it
+_timers = set()
 _state = {'boot': '', 'thread': None, 'accepting': False}
 
 
@@ -109,10 +116,43 @@ def _run(key):
             from .services.sequence_previews import make_preview
             make_preview(key[1])
             return
-        from .video_sequence import run_task
-        run_task(key, _state['boot'])
+        _run_build(key)
     except Exception:  # noqa: BLE001 -- one failed task must not stop the queue
         logger.exception("Build task %s failed.", key)
+
+
+def _run_build(key):
+    from .video_sequence import retry_task, run_task
+    failures = _failures.get(key, 0)
+    try:
+        if failures:
+            retry_task(key, _state['boot'], last=failures > len(video_retry.PAUSES))
+        else:
+            run_task(key, _state['boot'])
+    except Exception as exc:
+        if failures > len(video_retry.PAUSES) and not isinstance(exc, video_retry.DATABASE_ERRORS):
+            _failures.pop(key)  # recording the error fails for a reason that waiting does not change
+            raise
+        _failures[key] = failures + 1
+        _queue_later(key, video_retry.PAUSES[min(failures, len(video_retry.PAUSES) - 1)])
+        raise
+    _failures.pop(key, None)
+
+
+def _queue_later(key, seconds):
+    """Queue ``key`` again in ``seconds`` without holding up the other keys."""
+    def again():
+        with _lock:
+            _timers.discard(timer)
+        enqueue(key)
+
+    timer = threading.Timer(seconds, again)
+    timer.daemon = True
+    with _lock:
+        if not _state['accepting']:
+            return
+        _timers.add(timer)
+    timer.start()
 
 
 def _close_old():
@@ -162,6 +202,10 @@ def stop_for_tests(timeout=10.0):
     with _lock:
         thread = _state['thread']
         _state.update(boot='', thread=None, accepting=False)
+        timers = set(_timers)
+        _timers.clear()
+    for timer in timers:
+        timer.cancel()
     if thread is not None:
         _tasks.put(_STOP)
         thread.join(timeout)
@@ -172,3 +216,4 @@ def stop_for_tests(timeout=10.0):
             break
     with _lock:
         _queued.clear()
+        _failures.clear()

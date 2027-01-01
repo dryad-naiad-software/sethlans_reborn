@@ -51,15 +51,3 @@ def test_a_frame_of_an_earlier_claim_is_refused(admin_client, asset, worker_with
 
     assert resp.status_code == 409, resp.data
     assert not SequenceFrame.objects.exists()
-
-
-@pytest.mark.django_db
-def test_idempotent_reclaim_keeps_the_claim(admin_client, asset, worker_with_token):
-    """#224: a retried claim (lost answer) is the same attempt, so its number stays good."""
-    worker, client = worker_with_token
-    pilot = claimed_pilot(admin_client, asset, worker, client)
-
-    again = claim(client, pilot, worker)
-
-    assert (again.status_code, again.data['claim_generation']) == (200, 1)
-    assert _release(client, pilot.pk, 1).status_code == 200

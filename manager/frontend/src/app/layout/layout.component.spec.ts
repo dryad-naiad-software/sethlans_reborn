@@ -129,6 +129,17 @@ describe('LayoutComponent menu (UR-WEB-1)', () => {
     expect(Array.from(current).map(a => a.textContent?.trim())).toEqual(['Blender versions']);
   });
 
+  it('#902: a page that is reached through Plugins or Settings marks that entry', async () => {
+    setup();
+    show(user({ is_admin: true }));
+    for (const [url, entry] of [['/connect-blender', 'Plugins'], ['/connect-unreal?x=1', 'Plugins'], ['/admin/system-status', 'Settings']]) {
+      await TestBed.inject(Router).navigateByUrl(url);
+      fixture.detectChanges();
+      const current = (fixture.nativeElement as HTMLElement).querySelectorAll('[aria-current="page"]');
+      expect(Array.from(current).map(a => a.textContent?.trim())).withContext(url).toEqual([entry]);
+    }
+  });
+
   it('leads the keyboard past the menu to the page (#856)', () => {
     setup();
     show(user());

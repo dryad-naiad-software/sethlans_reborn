@@ -11,7 +11,7 @@ import { formatTime } from './part-text.util';
 import { formatOf } from './picture-dialog.component';
 import { prefillOf } from './render-again.util';
 import { RenderSettingsComponent, settingsOf } from './render-settings.component';
-import { aboutText, actionText, besideText, factsOf, headline, splitActions } from './render-text.util';
+import { aboutText, actionText, besideText, factsOf, headline, reasonText, splitActions } from './render-text.util';
 import { BlenderRecord } from './top-render.data';
 
 const NOW = new Date(2026, 5, 15, 14, 0);
@@ -53,6 +53,15 @@ describe('The words of a render (#869)', () => {
     expect([headline(short), howText(short)]).toEqual(['Done, 1 of 2 frames', 'Done, 1 of 2 frames']);
     expect(headline(render({ state: 'done', done: 2, total: 2 }))).toBe('Done');
     expect(spokenText('Done, 1 of 2 frames', '1 of 2 frames', '', 'finished today')).toBe('Done, 1 of 2 frames, finished today');
+  });
+
+  it('#902: the reason of a failed video is not taken for that of its render, and no count is said twice', () => {
+    const reason = '7 of 60 frames failed. Frame 1: no camera.';
+    expect(reasonText(render({ state: 'done', videos: 'failed', reason: 'FFmpeg failed.' }))).toBe('Video: FFmpeg failed.');
+    expect(reasonText(render({ state: 'failed', reason }))).toBe(reason);
+    expect(reasonText(render())).toBe('');
+    expect(besideText(render({ state: 'failed', failed: 7, total: 60, reason }), false)).toBe('');
+    expect(besideText(render({ state: 'failed', failed: 7, total: 60, reason: 'No camera.' }), false)).toBe('7 frames failed');
   });
 
   it('many machines are counted', () => {

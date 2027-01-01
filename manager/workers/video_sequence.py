@@ -30,6 +30,13 @@ claim, build, record, advance.
    SQLite lock errors (``run_with_lock_retry``), so a busy database does not
    leave the item ASSEMBLING until the next start.
 
+Any other database error ends the task with nothing settled, and the queue
+runs the key again after a pause (:func:`retry_task`, #899): an item still
+ASSEMBLING under this boot id goes back to PENDING first, since tasks run one
+at a time and so it is what the failed task left.  After the last try the
+item becomes ERROR, and ``advance`` always follows, so neither a lost claim
+nor a lost result leaves a version unfinished.
+
 Manager shutdown (video-output VO-ENC-9) is not a failure: once
 ``video_ffmpeg.stop_all`` has run, nothing is claimed (the item stays
 PENDING), and a build whose ffmpeg run was stopped (``FFmpegStopped``)
@@ -42,7 +49,9 @@ No Job row is ever locked here.  Writes are ``QuerySet.update()``.
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 
+from . import video_retry
 from .constants_video import VideoStatus
 from .models import SequenceShot, SequenceSubmission
 from .parent_status import lock_parent
@@ -151,6 +160,9 @@ def run_task(key, boot):
     except FFmpegStopped:
         stopped = True
         logger.info("Build %s stopped with the manager; the next start builds it again.", key)
+    except video_retry.DATABASE_ERRORS:
+        stopped = True  # the queue tries again (retry_task)
+        raise
     except BuildError as exc:
         message = str(exc) or INTERRUPTED
         logger.warning("Build %s failed: %s", key, message)
@@ -170,3 +182,30 @@ def _settle(key, boot, message):
     if message:
         run_with_lock_retry(lambda: fail_if_ours(key, boot, message), key)
     run_with_lock_retry(lambda: advance(key[0]), key)
+
+
+def _write_unfinished(key, boot, fields):
+    """Write ``fields`` to the item while it waits, or while a task of this process left it half done."""
+    submission_id, index, item = key
+    with transaction.atomic(durable=True):
+        if lock_parent(SequenceSubmission, submission_id) is not None:
+            _rows(submission_id, index).filter(
+                Q(**{f'{item}_status': VideoStatus.PENDING})
+                | Q(**{f'{item}_status': VideoStatus.ASSEMBLING, 'assembly_boot': boot})).update(**fields)
+
+
+def retry_task(key, boot, last):
+    """Run a task again that an error ended; ``last`` records the error instead of building once more (#899).
+
+    ``advance`` always follows: the failed task may have ended between the item's result and it.
+    """
+    from .services.sequence_assembly import advance
+    if stopping():
+        return  # the next start resets the item
+    status = f'{key[2]}_status'
+    if last:
+        _write_unfinished(key, boot, {status: VideoStatus.ERROR, f'{key[2]}_error': video_retry.GAVE_UP})
+    else:
+        _write_unfinished(key, boot, {status: VideoStatus.PENDING})
+        run_task(key, boot)
+    advance(key[0])

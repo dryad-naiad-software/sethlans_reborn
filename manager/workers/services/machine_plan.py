@@ -22,11 +22,11 @@ name its system is in no group):
 ``retest_due``; the covered record of the same machine, UP-5 step 1, is the
 caller's) one step: a **reference** (``REFERENCE_SHARE_PERCENT`` rule), a
 **pilot** (the lead, or a pair that cannot be derived or wait) or a **wait**
-for the lead's test (up to ``REFERENCE_WAIT_CAP_SECONDS``, never while the
-project is paused).  A pair whose next test streams (#732, ``streaming_retry``)
-always gets a pilot, and nobody waits for a lead's test that streams: its result
-never serves another pair.  The read takes no lock; the caller re-reads it under its
-locks before it writes anything.
+for the lead's test (up to ``REFERENCE_WAIT_CAP_SECONDS``, a clock that stands
+while the project is paused or its version is on hold, :func:`pause_of`).  A pair
+whose next test streams (#732, ``streaming_retry``) always gets a pilot, and nobody
+waits for a lead's test that streams: its result never serves another pair.  The
+read takes no lock; the caller re-reads it under its locks before it writes anything.
 """
 
 from collections import namedtuple
@@ -46,6 +46,7 @@ REFERENCE_SHARE_PERCENT = 60
 REFERENCE_WAIT_CAP_SECONDS = 3600
 REFERENCE_STEP, PILOT_STEP, WAIT_STEP = 'reference', 'pilot', 'wait'
 Step = namedtuple('Step', 'action record lead')
+Pause = namedtuple('Pause', 'is_paused pause_changed_at')
 _REFERENCE_SOURCES = ('pilot', 'covered')
 _NO_REFERENCE_REASONS = (STALE_NO_SPILL_CHECK, STALE_JOB_FAILED)
 _FIELDS = (
@@ -150,15 +151,18 @@ def _tests_for_others(lead_row):
     return lead_row['_pair_state'] == TESTING and not lead_row['streaming_forced']
 
 
-def _wait_clock(project, lead_row):
-    """The start of the wait: the lead's record's ``created_at``, or the project's later ``pause_changed_at``."""
-    start = lead_row['created_at']
-    if project.pause_changed_at is not None and project.pause_changed_at > start:
-        start = project.pause_changed_at
-    return start
+def pause_of(project, asset):
+    """The :class:`Pause` of a key: its project's own, or the hold of its version (#785), whichever ended last."""
+    changes = [at for at in (project.pause_changed_at, asset.card_hold_lifted_at) if at is not None]
+    return Pause(project.is_paused or asset.card_hold_since is not None, max(changes, default=None))
 
 
-def _waits(project, lead_pair, lead_row, steps, now, capped):
+def _wait_clock(pause, lead_row):
+    """The start of the wait: the lead's record's ``created_at``, or the later end of a pause."""
+    return max(lead_row['created_at'], pause.pause_changed_at or lead_row['created_at'])
+
+
+def _waits(pause, lead_pair, lead_row, steps, now, capped):
     """UP-5 step 4: whether the lead's test is live (a QUEUED or RENDERING pilot, or created in this call) and not too old.
 
     A lead whose worker is at the open-pilot cap (``capped``, worker pks) gets no pilot in this call.
@@ -168,12 +172,12 @@ def _waits(project, lead_pair, lead_row, steps, now, capped):
         return step.action == PILOT_STEP and lead_pair[0].pk not in capped and not next_test_streams(lead_row)
     if lead_row is None or not _tests_for_others(lead_row):
         return False
-    if project.is_paused:
+    if pause.is_paused:
         return True
-    return now - _wait_clock(project, lead_row) < timedelta(seconds=REFERENCE_WAIT_CAP_SECONDS)
+    return now - _wait_clock(pause, lead_row) < timedelta(seconds=REFERENCE_WAIT_CAP_SECONDS)
 
 
-def _step(project, pair, rows_by_pair, refs, lead_of, steps, now, capped):
+def _step(pause, pair, rows_by_pair, refs, lead_of, steps, now, capped):
     worker, kind = pair
     ref, lead = refs.get(pair_group(pair)), lead_of.get(pair_group(pair))
     own = rows_by_pair.get((worker.pk, kind))
@@ -191,7 +195,7 @@ def _step(project, pair, rows_by_pair, refs, lead_of, steps, now, capped):
     # A lead on P's own worker could never serve it (step 2 needs another worker's record): P pilots.
     if ref is None and capable and lead is not None and lead[0].pk != worker.pk:
         lead_row = rows_by_pair.get((lead[0].pk, lead[1]))
-        if _waits(project, lead, lead_row, steps, now, capped):
+        if _waits(pause, lead, lead_row, steps, now, capped):
             return Step(WAIT_STEP, None, lead[0])
     return Step(PILOT_STEP, None, None)
 
@@ -203,12 +207,12 @@ def _capped_leads(lead_of):
     return {pk for pk, count in counts.items() if count >= MAX_OPEN_PILOTS}
 
 
-def plan_steps(project, rows, all_pairs, needing, now=None):
+def plan_steps(pause, rows, all_pairs, needing, now=None):
     """``{(worker pk, kind): Step}`` for the ``needing`` pairs (UP-5 steps 2 to 5; step 1 is the caller's).
 
     ``rows`` are K's current records (:func:`key_rows`, read after any covered record was written);
     ``all_pairs`` are **all** eligible online pairs of the key's build, whatever workers the call is
-    narrowed to; ``project`` has ``is_paused`` and ``pause_changed_at``.  Leads come first, so a pair
+    narrowed to; ``pause`` is the key's :func:`pause_of`.  Leads come first, so a pair
     that waits sees whether the lead's pilot is created in this call; a lead at the open-pilot cap
     gets none, so the pair falls to its own pilot (the counts are read here: without locks in
     ``would_write``, under ``lock_workers()`` in the write path).
@@ -220,7 +224,7 @@ def plan_steps(project, rows, all_pairs, needing, now=None):
     is_lead = {(lead[0].pk, lead[1]) for lead in lead_of.values()}
     steps = {}
     for worker, kind in sorted(needing, key=lambda pair: (pair[0].pk, pair[1]) not in is_lead):
-        steps[worker.pk, kind] = _step(project, (worker, kind), rows_by_pair, refs, lead_of, steps, now, capped)
+        steps[worker.pk, kind] = _step(pause, (worker, kind), rows_by_pair, refs, lead_of, steps, now, capped)
     return steps
 
 
@@ -242,8 +246,8 @@ def tested_pairs(key, rows, all_pairs, uncovered):
 
     A pair derives from a reference or waits; a failed derivation gives a pilot.
     """
-    project, asset, target = key
-    steps = plan_steps(project, rows, all_pairs, uncovered)
+    project, asset, _target = key
+    steps = plan_steps(pause_of(project, asset), rows, all_pairs, uncovered)
     tested, derived = [], []
     for worker, kind in uncovered:
         step = steps[worker.pk, kind]

@@ -133,6 +133,9 @@ class UnrealMeasurement(models.Model):
     )
     base_target_sha256 = models.CharField(max_length=64, blank=True, default='')
     measured_ranges = models.JSONField(null=True, blank=True)
+    # The key's shots and how many of them the test saw (#841); null without shots and on older records.
+    shots_total = models.IntegerField(null=True, blank=True)
+    shots_tested = models.IntegerField(null=True, blank=True)
     shared_peak_mb = models.IntegerField(null=True, blank=True)
     job_peak_max_mb = models.IntegerField(null=True, blank=True)
     lower_bound_mb = models.IntegerField(null=True, blank=True)

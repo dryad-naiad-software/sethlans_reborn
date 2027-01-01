@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Asset } from '../../core/services/asset.service';
 import { blenderAssetFixture, unrealAssetFixture } from '../../core/services/asset.fixtures';
 import { PERSON_USER } from '../../core/services/auth.fixtures';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
+import { refusal } from '../project-page/fake-api.fixtures';
 import { job, render } from '../project-page/project-page.fixtures';
 import { ProjectPage, UNREAL } from './project-detail.harness.spec';
 import { shot, version } from './sequence.fixtures';
@@ -56,6 +58,29 @@ describe('A new render from the project page (#869)', () => {
     expect(page.find('app-project-about')).toBeNull();
   });
 
+  it('#902: a project left without a scene says so and leads to the page that adds one', () => {
+    const page = new ProjectPage([], []);
+    expect(page.text('.nothing')).toContain('This project has no scene yet.');
+    expect(page.find('.add-scene')!.getAttribute('href')).toBe('/projects/new?project=p1');
+    expect(page.find('.new-render') ?? page.find('.first-render')).toBeNull();
+  });
+  it('#902: an Unreal project gets its files from the editor, and no scene here', () => {
+    expect(new ProjectPage([], [], UNREAL).find('.add-scene')).toBeNull();
+  });
+  for (const [status, told] of [[400, 0], [404, 0], [503, 1]]) {
+    it(`#902: scenes refused with ${status} are ${told ? '' : 'not '}told as a fault, and never as no scene`, () => {
+      const open = spyOn(MatSnackBar.prototype, 'open');
+      const page = new ProjectPage([], refusal(status, null) as never);
+      expect(open).toHaveBeenCalledTimes(told);
+      expect(page.find('.add-scene')).toBeNull();
+    });
+  }
+  it('#902: a scene that could not be read is not asked to be chosen', () => {
+    const page = new ProjectPage([], [scene({ scene_status: 'failed', scene_info: null, scene_error: 'Not a Blender file.' })]);
+    expect(page.text('.nothing')).toContain('The scene could not be read.');
+    expect(page.find('.other-project')!.getAttribute('href')).toBe('/projects/new');
+    expect(page.find('.first-render')).toBeNull();
+  });
   it('a scene that needs nothing stays behind "Scene details"', () => {
     expect(new ProjectPage([render()], [scene()]).find('app-project-about')).toBeNull();
   });

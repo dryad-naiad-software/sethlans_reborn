@@ -17,7 +17,6 @@ from django.utils.translation import gettext_lazy
 
 from workers.models import Asset, Job, JobStatus, Project, TiledJob
 from workers.renderers.blender import BlenderStrategy
-from workers.renderers.unreal import UnrealStrategy
 
 JOBS_URL = '/api/jobs/'
 # BS-MGR-15: a worker poll gets a Blender job only for a version it reports
@@ -103,33 +102,6 @@ class TestClaimThroughStrategy:
         unreal.refresh_from_db()
         assert (unreal.status, unreal.assigned_worker_id) == (JobStatus.QUEUED, None)
 
-    def test_blender_reclaim_keeps_409(self, worker_with_token, mixed_jobs):
-        worker, client = worker_with_token
-        blender, _unreal = mixed_jobs
-        assert self._claim(client, blender, worker).status_code == 200
-        resp = self._claim(client, blender, worker)
-        assert resp.status_code == 409
-        assert resp.data == {'error': "Job is not available for claiming."}
-
-    def test_idempotent_reclaim_when_the_strategy_allows_it(
-        self, worker_with_token, make_worker_client, mixed_jobs,
-    ):
-        """The view honours ``idempotent_reclaim()`` (on for Unreal)."""
-        worker, client = worker_with_token
-        _blender, unreal = mixed_jobs
-        Job.objects.filter(pk=unreal.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
-        before = Job.objects.values().get(pk=unreal.pk)
-
-        resp = self._claim(client, unreal, worker)
-        other, other_client, _token = make_worker_client('route-other')
-        other_resp = self._claim(other_client, unreal, other)
-
-        assert resp.status_code == 200, resp.data
-        assert resp.data['status'] == 'RENDERING'
-        assert Job.objects.values().get(pk=unreal.pk) == before
-        assert other_resp.status_code == 409
-        assert other_resp.data == {'error': "Job is not available for claiming."}
-
     @pytest.mark.parametrize('rejection, body', [
         (gettext_lazy("Lazy rejection."), "Lazy rejection."),
         ({'reason': 'dict'}, "{'reason': 'dict'}"),
@@ -143,15 +115,6 @@ class TestClaimThroughStrategy:
         assert resp.data == {'error': body}
         blender.refresh_from_db()
         assert (blender.status, blender.assigned_worker_id, blender.started_at) == (JobStatus.QUEUED, None, None)
-
-    def test_reclaim_flag_off_keeps_409(self, worker_with_token, mixed_jobs):
-        worker, client = worker_with_token
-        _blender, unreal = mixed_jobs
-        Job.objects.filter(pk=unreal.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
-        with patch.object(UnrealStrategy, 'idempotent_reclaim', return_value=False):
-            resp = self._claim(client, unreal, worker)
-        assert resp.status_code == 409
-        assert resp.data == {'error': "Job is not available for claiming."}
 
 
 @pytest.mark.django_db

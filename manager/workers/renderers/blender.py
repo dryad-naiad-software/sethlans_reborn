@@ -236,9 +236,6 @@ class BlenderStrategy(RendererStrategy):
     def supports(self, feature):
         return feature in _SUPPORTED_FEATURES
 
-    def idempotent_reclaim(self):
-        return False
-
     def worker_patch_allowed_fields(self):
         return None
 

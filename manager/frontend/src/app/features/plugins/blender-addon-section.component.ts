@@ -2,12 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, OnDestroy, OnInit, inject, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/blender-client.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 
 /**
  * The Blender section of the Plugins page: the add-on's version, its
@@ -21,7 +23,7 @@ import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/ble
   imports: [RouterLink, MatButtonModule, MatIconModule],
   template: `
     <section class="plugin panel padded">
-      <h2>Blender add-on</h2>
+      <h2 #heading tabindex="-1">Blender add-on</h2>
       <p class="version">
         @if (loadingVersion) {
           Version: …
@@ -29,10 +31,15 @@ import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/ble
           Version: {{ version }}
         } @else if (unavailable) {
           The add-on is not available on this manager.
+        } @else if (failed) {
+          <span class="failed" role="alert">The add-on could not be read.</span>
         } @else {
           Version: unknown
         }
       </p>
+      @if (failed) {
+        <button mat-stroked-button type="button" class="try-again" (click)="load()">Try again</button>
+      }
       @if (version) {
         <a mat-raised-button color="primary" class="download" [href]="downloadUrl" download>
           <mat-icon>download</mat-icon>
@@ -53,6 +60,7 @@ import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/ble
     .plugin { max-width: 820px; box-sizing: border-box; }
     h2 { margin-top: 0; }
     .version { color: var(--dim); }
+    .failed { color: var(--bad); }
     .steps { margin-top: 16px; }
   `],
 })
@@ -63,20 +71,33 @@ export class BlenderAddonSectionComponent implements OnInit, OnDestroy {
   readonly downloadUrl = BLENDER_ADDON_URL;
   version: string | null = null;
   loadingVersion = true;
-  /** The manager refused the download (for example 503: the add-on is not part of this install). */
+  /** 503: the add-on is not part of this install. */
   unavailable = false;
+  /** No answer, or another refusal: asking again may help. */
+  failed = false;
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly keepFocus = focusKeeper(this.heading);
 
-  ngOnInit(): void {
+  ngOnInit(): void { this.load(); }
+
+  load(): void {
+    this.versionSub?.unsubscribe();
     this.versionSub = this.service.addonVersion().subscribe({
       next: version => {
+        this.settled();
         this.version = version;
-        this.loadingVersion = false;
       },
-      error: () => {
-        this.unavailable = true;
-        this.loadingVersion = false;
+      error: (error: unknown) => {
+        this.settled();
+        this.unavailable = error instanceof HttpErrorResponse && error.status === 503;
+        this.failed = !this.unavailable;
       },
     });
+  }
+
+  private settled(): void {
+    this.keepFocus();
+    this.loadingVersion = this.unavailable = this.failed = false;
   }
 
   ngOnDestroy(): void {

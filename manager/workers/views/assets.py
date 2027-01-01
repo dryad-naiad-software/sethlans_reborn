@@ -3,38 +3,24 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import logging
-from functools import partial
 
-from django.db import transaction
 from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.parsers import FileUploadParser, MultiPartParser
+from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
 from ..constants import AssetSourceType
-from ..models import Asset, Job, RecordResult
-from ..renderers import UnsupportedRendererError, strategy_for_source_type
-from ..services import media_remove
-from ..services.delete_locks import lock_for_delete
-from ..services.render_records import lock_and_record_deleted, record_exits
+from ..models import Asset
+from ..services.asset_delete import delete_asset
 from ..permissions import IsAdmin, IsPersonOrWorkerReadOnly
 from ..serializers import AssetSerializer
 from ..unreal_gate import require_unreal
+from .asset_card_hold import AssetCardHoldMixin
 from .asset_scene_actions import AssetSceneActionsMixin
 
 logger = logging.getLogger(__name__)
-
-
-def remove_deleted_scene(name):
-    """Remove a deleted asset's scene file (review D-M5); never raises, the start sweep is the fallback."""
-    try:
-        gone = media_remove.remove_scene_file(name)
-    except (OSError, ValueError) as exc:
-        logger.warning("Not removing a deleted asset's scene file: %s", exc.__class__.__name__)
-        return
-    if not gone:
-        logger.warning("A deleted asset's scene file stays until the next start sweep.")
 
 
 @extend_schema_view(
@@ -49,9 +35,14 @@ def remove_deleted_scene(name):
     }),
     update=extend_schema(tags=['Management UI']),
     partial_update=extend_schema(tags=['Management UI']),
-    destroy=extend_schema(tags=['Management UI']),
+    destroy=extend_schema(tags=['Management UI'], responses={
+        204: None,
+        409: OpenApiResponse(
+            description='{"error": "An image, video or sound file made from this scene is still being built; ..."}'),
+    }),
 )
-class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):
+class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, AssetCardHoldMixin,
+                   viewsets.ModelViewSet):
     """
     API endpoint for uploading and managing scene assets (a .blend or a .zip
     holding one, Blender scenes SC-UP) and shared-project assets.
@@ -72,42 +63,12 @@ class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsM
             return [IsAdmin()]
         return super().get_permissions()
 
-    def perform_destroy(self, instance):
-        """Take the delete's locks first, in lock order, then delete (FR-PM-10, issue #288).
-
-        The cascade deletes the asset's measurement records, jobs and
-        sequence rows.  For a renderer with measurement records: the
-        project's row, the asset's Job rows, the Worker rows of its records,
-        its records, discoveries and submissions, each by pk
-        (``delete_locks.lock_for_delete``), before Django's delete collector
-        runs.  An asset whose project was deleted meanwhile deletes nothing.
-        Assets without measurements lock only their Job rows.  A job that renders
-        gets its line in the render history first (#885).
-
-        A scene file (up to 10 GiB) is removed once the delete commits, not
-        only by the next start sweep (review D-M5); a failure, such as a file
-        in use on Windows, is logged and left to the sweep.
-        """
-        try:
-            strategy = strategy_for_source_type(instance.source_type)
-        except UnsupportedRendererError:
-            strategy = None
-        scene_name = instance.blend_file.name if instance.blend_file else ''
-        with transaction.atomic():
-            jobs = Job.objects.filter(asset=instance)
-            if strategy is None or not strategy.supports('pilot_measurement'):
-                lock_and_record_deleted(jobs)
-                instance.delete()
-            # ``project_id``, never the lazy ``instance.project``: a project
-            # deleted meanwhile is found under the lock (``lock_for_delete``).
-            elif lock_for_delete(strategy, instance.project_id, jobs, asset=instance):
-                record_exits(jobs, RecordResult.CANCELED)
-                instance.delete()
-            else:
-                return None
-            if scene_name:
-                transaction.on_commit(partial(remove_deleted_scene, scene_name), robust=True)
-        return None
+    def destroy(self, request, *args, **kwargs):
+        """Delete the scene with its rows locked in the shared order first (#288, #899); 409 while a build runs."""
+        refused = delete_asset(self.get_object())
+        if refused is not None:
+            return Response({'error': refused.message}, status=refused.status)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def create(self, request, *args, **kwargs):
         if request.data.get('source_type') == AssetSourceType.SHARED_PROJECT:

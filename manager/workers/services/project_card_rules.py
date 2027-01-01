@@ -53,7 +53,7 @@ def render_state(status, pieces, held_back=False, video_open=False):
     """The state of a render whose own row has ``status``.
 
     Args:
-        held_back: the project or the whole queue is paused.
+        held_back: the project or the whole queue is paused, or the version is on hold (#785).
         video_open: a video of the finished animation is waiting or being built.
     """
     if status in _OPEN:

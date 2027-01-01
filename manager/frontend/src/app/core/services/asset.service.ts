@@ -95,4 +95,9 @@ export class AssetService {
   readScene(id: number): Observable<Asset> {
     return this.http.post<Asset>(`${this.baseUrl}/${id}/read-scene/`, {});
   }
+
+  /** Let a version that stopped graphics cards go on (admins, #785); `detail` says what is left to do. */
+  releaseHold(id: number): Observable<{ detail: string }> {
+    return this.http.post<{ detail: string }>(`${this.baseUrl}/${id}/release-hold/`, {});
+  }
 }

@@ -47,11 +47,10 @@ from ..models import (
     Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Asset, Job, JobStatus, Project,
     SequenceShot, SequenceSubmission, TiledJob, TiledJobStatus,
 )
-from ..parent_status import take_write_lock
 from ..renderers import UnsupportedRendererError, get_strategy
 from . import media_remove
 from .animation_video_writes import Refused
-from .delete_locks import lock_for_delete
+from .delete_locks import lock_for_delete, lock_renders
 from .row_locks import lock_own_rows
 from .scene_folder_delete import remove_scene_folder
 from .sequence_delete import items_assembling
@@ -77,21 +76,11 @@ def _jobs(project_pk):
     return Job.objects.filter(asset_id__in=Asset.objects.filter(project_id=project_pk).values('pk'))
 
 
-def _lock_by_pk(queryset):
-    list(lock_own_rows(queryset).order_by('pk').values_list('pk', flat=True))
-
-
 def _lock_blender(project_pk):
     """Project, Job, TiledJob, AnimationFrame, Animation rows, each by pk; False if the project is gone."""
     if lock_own_rows(Project.objects.filter(pk=project_pk)).first() is None:
         return False
-    jobs = _jobs(project_pk)
-    take_write_lock(jobs)
-    _lock_by_pk(jobs)
-    _lock_by_pk(TiledJob.objects.filter(project_id=project_pk))
-    _lock_by_pk(AnimationFrame.objects.filter(
-        animation_id__in=Animation.objects.filter(project_id=project_pk).values('pk')))
-    _lock_by_pk(Animation.objects.filter(project_id=project_pk))
+    lock_renders(_jobs(project_pk), project_id=project_pk)
     return True
 
 

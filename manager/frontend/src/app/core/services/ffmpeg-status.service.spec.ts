@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import {
+  ASK_AGAIN_MS,
   FFmpegDetails,
   FFmpegStatusResponse,
   FFmpegStatusService,
@@ -84,6 +85,21 @@ describe('FFmpegStatusService', () => {
     req.flush({ video_assembly_ready: true } as FFmpegStatusResponse);
     expect(service.details()).toBeUndefined();
   });
+
+  it('#902: asks again until the video part is there, then no more', fakeAsync(() => {
+    let loadingAgain = false;
+    const sub = service.untilReady().subscribe({ complete: () => { loadingAgain = service.loading(); } });
+    httpMock.expectOne(URL).flush({ video_assembly_ready: false });
+    httpMock.expectNone(URL);
+    tick(ASK_AGAIN_MS);
+    expect(service.loading()).toBeFalse();
+    httpMock.expectOne(URL).flush({ video_assembly_ready: true });
+    expect(service.videoAssemblyReady()).toBeTrue();
+    expect(sub.closed).toBeTrue();
+    expect(loadingAgain).toBeFalse();
+    tick(ASK_AGAIN_MS);
+    httpMock.expectNone(URL);
+  }));
 
   describe('caching for the page lifetime', () => {
     it('does not issue a second HTTP request on a follow-up load()', () => {

@@ -21,7 +21,8 @@
 
 <div class="form-foot">
   @if (current !== 'scene') { <button mat-stroked-button type="button" class="back-step first" (click)="back()">Back</button> }
-  <p class="needs bad-text" id="guided-needs" role="status">{{ needs }}</p>
+  <!-- Without a scene nothing was done wrong yet. -->
+  <p class="needs" [class.bad-text]="!!model()" id="guided-needs" role="status">{{ needs }}</p>
   @if (current === 'check') {
     <button mat-flat-button type="button" class="start-render" aria-describedby="guided-needs" [disabled]="model()!.form.invalid || submitting()"
       (click)="start.emit()">{{ startText }}</button>

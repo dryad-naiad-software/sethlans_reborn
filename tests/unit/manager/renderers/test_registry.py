@@ -71,7 +71,7 @@ class TestInterface:
         assert RendererStrategy.__abstractmethods__ == {
             'validate_project', 'prepare_project_create', 'validate_asset',
             'validate_job', 'prepare_job_create', 'poll_q', 'claim_rejection',
-            'routing_note', 'describe_asset', 'supports', 'idempotent_reclaim',
+            'routing_note', 'describe_asset', 'supports',
             'worker_patch_allowed_fields', 'requeue_on_worker_restart',
             'supports_release',
         }

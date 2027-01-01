@@ -103,6 +103,12 @@ def refusal(params) -> str:
     return ''
 
 
+def refused_for_card(project: str) -> bool:
+    """Whether ``project`` (``project_key``) is refused because of a graphics card that stopped answering."""
+    with _lock:
+        return any((reason, project) in _refused for reason in (CARD_FAULT, CARD_HANG))
+
+
 def asset_ids() -> Tuple[int, ...]:
     """The ids of the assets this worker refuses, sorted."""
     with _lock:

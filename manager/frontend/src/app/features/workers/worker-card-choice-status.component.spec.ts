@@ -111,16 +111,16 @@ describe('WorkerCardChoiceStatusComponent', () => {
 
   it('says when a change was applied and who requested it', () => {
     render(makeWorker({ card_choice_outcome: makeOutcome() }));
-    expect(text('.outcome')).toMatch(/^Applied at .+$/);
+    expect(text('.outcome')).toMatch(/^Applied .+, \d\d:\d\d$/);
     expect(text('.outcome')).not.toContain(': ');
-    expect(text('.requested')).toMatch(/^Requested by user id=5 at .+\.$/);
+    expect(text('.requested')).toMatch(/^Requested by user id=5, .+\.$/);
   });
 
   it('says when a change was refused, with its reason as text', () => {
     render(makeWorker({ card_choice_outcome: makeOutcome({
       result: 'refused', code: 'card_held', reason: HOSTILE_TEXT,
     }) }));
-    expect(text('.outcome')).toMatch(/^Refused at .+: /);
+    expect(text('.outcome')).toMatch(/^Refused .+: /);
     expect(text('.outcome').endsWith(HOSTILE_TEXT)).toBeTrue();
     expect(HOSTILE_TEXT).toContain('<img src=x onerror=alert(1)>');
     expect(el.querySelector('.outcome')!.classList).toContain('refused');

@@ -73,7 +73,7 @@ def test_health_problems(status, payload, mode, problem):
 
 @pytest.mark.parametrize("status, body, problem", [
     (200, b'{"username": "smokeadmin", "is_staff": true}', None),
-    (401, b'{"detail": "Invalid credentials."}', "401"),
+    (401, b'{"detail": "Wrong username or password."}', "401"),
     (200, b"<html>", "not JSON"),
     (200, b'{"username": "other"}', "not 'smokeadmin'"),
 ], ids=["ok", "refused", "not-json", "other-user"])

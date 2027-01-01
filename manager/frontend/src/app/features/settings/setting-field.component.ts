@@ -44,6 +44,7 @@ import { MatButtonModule } from '@angular/material/button';
     .unit { margin-left: 6px; color: var(--dim); }
     .wrong { flex-basis: 100%; color: var(--bad); font-size: 13px; }
     .wrong:empty { display: none; }
+    @media (max-width: 599.98px) { .field { justify-content: flex-start; } }
     @media (pointer: coarse) { .box, .save { height: 44px; } }
   `],
 })

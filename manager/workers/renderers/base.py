@@ -89,10 +89,6 @@ class RendererStrategy(ABC):
         """Return whether a job type (``'tiled_job'``, ``'animation'``) is supported."""
 
     @abstractmethod
-    def idempotent_reclaim(self):
-        """Return whether a repeated claim by the assignee returns 200 (FR-RT-4)."""
-
-    @abstractmethod
     def worker_patch_allowed_fields(self):
         """Return the keys a worker PATCH may send before validation, or None.
 

@@ -75,27 +75,3 @@ class TestClaimChecks:
         job.refresh_from_db()
         assert (job.status, job.assigned_worker_id) == (JobStatus.RENDERING, worker.pk)
         assert resp.data['routing_note'] is None
-
-
-@pytest.mark.django_db
-class TestIdempotentReclaim:
-
-    def test_assignee_reclaim_is_200_with_no_change(self, worker_with_token, make_worker_client, job):
-        worker, client = worker_with_token
-        _ready(worker)
-        assert _claim(client, job, worker).status_code == 200
-        before = Job.objects.values().get(pk=job.pk)
-        resp = _claim(client, job, worker)
-        assert resp.status_code == 200, resp.data
-        assert Job.objects.values().get(pk=job.pk) == before
-        other, other_client, _token = make_worker_client('claim-other')
-        _ready(other)
-        resp = _claim(other_client, job, other)
-        assert (resp.status_code, resp.data) == (409, {'error': "Job is not available for claiming."})
-
-    def test_blender_reclaim_keeps_409(self, worker_with_token, asset):
-        worker, client = worker_with_token
-        blender = Job.objects.create(name='ClaimBlender', asset=asset, output_file_pattern='//r/b.png')
-        assert _claim(client, blender, worker).status_code == 200
-        resp = _claim(client, blender, worker)
-        assert (resp.status_code, resp.data) == (409, {'error': "Job is not available for claiming."})

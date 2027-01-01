@@ -20,6 +20,7 @@ import { AnimationVideoPlayerComponent } from './animation-video-player.componen
 import {
   AnimationVideoForm, animationVideoForm, listedFramerate, videoSettingsFromForm,
 } from './animation-video-form.util';
+import { ITEM_TEXTS } from '../project-page/render-text.util';
 import { VideoOutputSectionComponent } from './video-output-section.component';
 import { HDR_FORMATS, framerateText, sameFramerate } from './render-payload.util';
 
@@ -47,7 +48,7 @@ function building(videos: AnimationVideo[]): boolean {
       @for (v of videos; track v.id) {
         <div class="video-line" tabindex="-1">
           <span class="video-text">{{ v.settings.container }} ({{ v.settings.codec }}) {{ rateText(v) }} fps</span>
-          <span class="video-status">{{ v.status }}</span>
+          <span class="video-status">{{ statusText(v) }}</span>
           @switch (v.status) {
             @case ('DONE') {
               <button mat-stroked-button class="play-video" (click)="togglePlay(v)">
@@ -105,6 +106,8 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
   private next: () => HTMLElement | null | undefined = () => null;
   private readonly keepFocus = focusKeeper(this.heading, () => this.next() ?? undefined);
   private sub?: Subscription;
+  /** Asks whether videos can be made, while the form is open. */
+  private readiness?: Subscription;
   private readonly actions = new Subscription();
 
   @Input({ required: true }) animation!: Animation;
@@ -149,6 +152,8 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
     ).subscribe({ next: videos => this.show(videos), error: () => undefined });
   }
 
+  statusText(v: AnimationVideo): string { return ITEM_TEXTS[v.status]; }
+
   rateText(v: AnimationVideo): string { return framerateText(v.settings?.framerate); }
 
   shortError(error: string): string {
@@ -161,7 +166,9 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
     // The form itself: its first field cannot take the focus until FFmpeg is known to be ready.
     this.next = () => this.host.querySelector<HTMLElement>('.make-form');
     this.keepFocus();
-    this.actions.add(this.ffmpeg.load().subscribe({ error: () => undefined }));
+    this.readiness?.unsubscribe();
+    this.readiness = this.ffmpeg.untilReady().subscribe({ error: () => undefined });
+    this.actions.add(this.readiness);
     const source = this.videos.at(-1)?.settings;
     this.form = animationVideoForm(source);
     const chosen = listedFramerate(source?.framerate);
@@ -173,6 +180,7 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
   closeForm(): void {
     this.next = () => this.host.querySelector<HTMLElement>('.make-video');
     this.keepFocus();
+    this.readiness?.unsubscribe();
     this.form = null;
   }
 

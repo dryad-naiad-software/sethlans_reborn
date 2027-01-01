@@ -47,6 +47,7 @@ from .job_kind_rules import (  # noqa: F401  (the message helpers are re-exporte
 from .job_retry import fresh_start, record_failure
 from .lock_retry import run_with_lock_retry  # noqa: F401  (re-exported: other writers import it from here)
 from .render_records import RESULT_OF, record_exits
+from .requeue_files import delete_on_commit
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -247,7 +248,9 @@ def attach_worker_output(job_pk, worker, output_name, thumbnail_name=None):
 
     Writes only ``output_file`` (and ``thumbnail`` when given).  Both are
     written in one ``save()`` so the ``post_save`` handler sees a
-    worker-provided thumbnail and skips server-side generation.
+    worker-provided thumbnail and skips server-side generation.  The files of
+    an earlier upload of the same claim go (#897: it arrived, but its answer was
+    lost and the worker sent it again).
 
     Returns:
         The updated ``Job`` instance.
@@ -261,6 +264,8 @@ def attach_worker_output(job_pk, worker, output_name, thumbnail_name=None):
 
     def _apply(job):
         ensure_worker_can_write(job, worker)
+        replaced = {field: [getattr(job, field).name] for field in fields if getattr(job, field).name != fields[field]}
         _set_and_save(job, fields)
+        delete_on_commit(replaced)
 
     return _locked_write(job_pk, _apply)
