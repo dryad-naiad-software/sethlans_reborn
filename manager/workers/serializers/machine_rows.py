@@ -59,6 +59,11 @@ class MachineRowSerializer(serializers.Serializer):
         allow_null=True, help_text="A not-tried pair waiting for its vendor's lead test (UP-5): the lead worker's name.")
     ram = UnrealRamSerializer(
         allow_null=True, help_text="The result's RAM figures; null until measured and for not_tried.")
+    shots_total = serializers.IntegerField(
+        allow_null=True, help_text="How many shots the key has; null until measured and when it has none.")
+    shots_tested = serializers.IntegerField(
+        allow_null=True, help_text="How many of these shots the memory test saw; fewer than shots_total for a very "
+                                   "long sequence.")
 
 
 def _admin_request(context):

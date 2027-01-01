@@ -67,6 +67,9 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
     it measures.  Returns ``None`` when the worker row was gone when the
     Worker rows were locked.
 
+    The record also says how many of the target's shots the test sees (#841): above the limit of
+    pilot frames only some of them, without shots neither number.
+
     The pilot renders with texture streaming on (#732) when the locked record it replaces asks for that
     (``streaming_retry.next_test_streams``) and the request allows it.  Such a record starts with the first
     test's card, driver and lower bound, which count when this test ends without a verdict.
@@ -77,13 +80,16 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
     if replaced is None:
         return None
     first = next((row for row in replaced if allow_streaming and next_test_streams(row)), None)
+    ranges = target.rendered_ranges()
     kept = {} if first is None else {field: getattr(first, field) for field in _KEPT_FIELDS}
     record = UnrealMeasurement.objects.create(
         project=project, asset=asset, overrides_sha256=project.unreal_overrides_sha256,
         target_sha256=target_hash, created_at=now, engine_build=target.engine_build,
         map=target.map, sequence=target.sequence, preset=target.preset, remeasure=remeasure,
         worker=worker, worker_hostname=worker.hostname, card_kind=card_kind, current=True,
-        base_target_sha256=target.base_sha256(), measured_ranges=target.rendered_ranges(),
+        base_target_sha256=target.base_sha256(), measured_ranges=ranges,
+        shots_total=None if ranges is None else len(target.measured_ranges),
+        shots_tested=None if ranges is None else len(ranges),
         streaming_forced=first is not None, **kept,
     )
     name = f"{PILOT_NAME_PREFIX}{record.pk}"

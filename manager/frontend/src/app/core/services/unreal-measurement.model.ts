@@ -77,6 +77,10 @@ export interface MachineRow {
   waiting_for: string | null;
   /** Null until measured and for `not_tried`. */
   ram: UnrealRam | null;
+  /** The key's shots; null until measured and when it has none (#841). */
+  shots_total: number | null;
+  /** How many of them the memory test saw; fewer than `shots_total` for a very long sequence. */
+  shots_tested: number | null;
 }
 
 /** One `unreal_measurement.keys` entry with its machine list. */

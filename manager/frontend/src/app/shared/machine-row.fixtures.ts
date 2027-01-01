@@ -21,7 +21,7 @@ export function machineRow(overrides: Partial<MachineRow> = {}): MachineRow {
     card_name: 'Radeon RX 7900 XT', card_total_mb: 20464, state: 'fits',
     peak_mb: 13689, lower_bound_mb: null, driver_version: '32.0.21025.10016',
     reason: null, covered: false, stale_reason: '', with_streaming: false, streaming_reserve_mb: 0,
-    reference_name: null, waiting_for: null, ram: null,
+    reference_name: null, waiting_for: null, ram: null, shots_total: null, shots_tested: null,
     ...overrides,
   };
   return { ...row, name: overrides.name ?? row.hostname };

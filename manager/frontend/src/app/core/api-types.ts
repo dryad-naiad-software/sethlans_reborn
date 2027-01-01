@@ -3710,6 +3710,10 @@ export interface components {
             waiting_for: string | null;
             /** @description The result's RAM figures; null until measured and for not_tried. */
             ram: components["schemas"]["UnrealRam"] | null;
+            /** @description How many shots the key has; null until measured and when it has none. */
+            shots_total: number | null;
+            /** @description How many of these shots the memory test saw; fewer than shots_total for a very long sequence. */
+            shots_tested: number | null;
         };
         /**
          * @description * `fits` - fits
