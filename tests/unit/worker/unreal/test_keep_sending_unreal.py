@@ -124,3 +124,43 @@ def test_a_sound_whose_answer_did_not_come_in_time_is_not_sent_twice(monkeypatch
     monkeypatch.setattr(api_extras, 'get_session', lambda: _Session(requests.exceptions.ReadTimeout()))
     report, retry = api_sequence._send(5, api_sequence._Multipart([], io.BytesIO(b'x'), 1))
     assert (report.outcome, report.try_again, retry) == ('failed', None, False)
+
+
+def _release(monkeypatch, outcome, answers, cause=lambda calls: ''):
+    """The releases sent for a job that ends with ``outcome`` at a manager that gives ``answers``."""
+    monkeypatch.setattr(keep_sending, 'PAUSES_SECONDS', (0,))
+    calls, answers = [], iter(answers)
+    deps = DeliveryDeps(
+        release_job=lambda job_id, reason: (calls.append(reason), next(answers))[1], mark_unreachable=None, upload=None,
+        report_pilot=None, report_shots=None, upload_frame=None, report_piece=None, upload_sound=None)
+    result = Delivery(params(), deps, Summary(), None, cause=lambda: cause(calls)).deliver(outcome, True)
+    assert result.released and not result.error_message
+    return calls
+
+
+AGAIN = TryAgain('ConnectionError')
+
+
+def test_a_job_ended_for_low_memory_is_given_back_when_the_manager_returns(monkeypatch):
+    """#920: left behind, it would count as a failed try; given back it does not (#803)."""
+    low = Outcome('release', 'low', 'main_memory_low')
+    assert _release(monkeypatch, low, [AGAIN, AGAIN, True]) == ['main_memory_low'] * 3
+
+
+@pytest.mark.parametrize('stop_after, sent', [(0, 1), (1, 2)], ids=['stopping-already', 'during-the-wait'])
+def test_a_stop_allows_no_more_waiting(monkeypatch, stop_after, sent):
+    """#920, #690: one last call when the stop came in a pause, none when the call that failed was made during the stop."""
+    looks = []
+
+    def cause(calls):
+        looks.append(len(calls))
+        return 'shutdown' if len(looks) > stop_after else ''
+    low = Outcome('release', 'low', 'main_memory_low')
+    assert len(_release(monkeypatch, low, [AGAIN, AGAIN, AGAIN], cause)) == sent
+
+
+@pytest.mark.parametrize('outcome', [Outcome('cancel', reason='shutdown'), Outcome('release', 'x', 'local_conflict')],
+                         ids=['stop', 'counted-anyway'])
+def test_other_releases_are_sent_once(monkeypatch, outcome):
+    """#920, #690, and a release that counts as a failed try gains nothing by holding the card."""
+    assert len(_release(monkeypatch, outcome, [AGAIN])) == 1

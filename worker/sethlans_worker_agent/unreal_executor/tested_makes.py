@@ -30,8 +30,10 @@ def _limited() -> Optional[SystemRecord]:
 def refusal(card) -> str:
     """Why the inventory ``card`` takes no Unreal work on this system, or ``''``."""
     record = _limited()
+    if record is None:      # every make is taken, so none has to be known
+        return ''
     make = brand.brand(card)
-    if record is None or make in record.tested_makes:
+    if make in record.tested_makes:
         return ''
     known = make in brand.VENDOR_BRANDS.values() or make in brand.BACKEND_BRANDS.values()
     return NOT_TESTED.format(system=record.label, make=f'{make} cards' if known else "cards of this make")

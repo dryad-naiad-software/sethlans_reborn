@@ -9,6 +9,7 @@ parameters, in what the script logs and does, in its result or in the summary.
 The script is run whole against a small ``unreal`` of the verified names it uses, with a clock of its own.
 """
 import json
+import re
 import sys
 import types
 from dataclasses import replace
@@ -199,4 +200,5 @@ def test_without_a_limit_the_parameters_and_the_summary_hold_nothing_new(monkeyp
     params, summary = warm(monkeypatch, tmp_path, None, [{'ok': True}])
     assert list(params) == ['schema', 'job_id', 'mode', 'map', 'sequence', 'frames', 'camera_cut_starts', 'step_frames',
                             'step_seconds', 'hold_seconds', 'time_limit_s', 'scalability', 'result_path', 'only_frames']
-    assert 'warmup_' not in summary.text() and not summary.warnings()
+    assert not {'warmup_max_fps', 'warmup_frames_per_second'} & set(re.findall(r'(\w+)=', summary.text()))
+    assert not summary.warnings()

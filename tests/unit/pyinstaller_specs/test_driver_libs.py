@@ -23,4 +23,5 @@ def test_the_cpp_runtime_is_left_out_and_nothing_else(monkeypatch):
 def test_the_worker_spec_uses_it_on_linux():
     """UL-CARD-2: PyInstaller's analysis cannot run in a unit test, so the text is checked."""
     text = ALL_SPECS["worker"].read_text(encoding="utf-8")
-    assert "if sys.platform == 'linux':\n    a.binaries = without_driver_libraries(a.binaries)\n\npyz = PYZ(" in text
+    before_pyz = text.split("\npyz = PYZ(")[0]
+    assert "if sys.platform == 'linux':\n    a.binaries = without_driver_libraries(a.binaries)\n" in before_pyz

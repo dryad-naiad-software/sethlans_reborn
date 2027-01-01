@@ -49,7 +49,7 @@ _INT_SETTINGS = (
     ('SHARE_TIMEOUT_SECONDS', 5, 1, 60),
     ('POLL_PROBE_BUDGET_SECONDS', 5, 1, 60),
     ('WARMUP_HOLD_SECONDS', 60, 0, 3600),
-    ('WARMUP_STEP_FRAMES', 24, 1, 1000),
+    ('WARMUP_STEP_FRAMES', 24, 1, 1000),  # only for a sequence without a known camera cut (#912)
     ('WARMUP_STEP_SECONDS', 4, 1, 600),
     ('KEEP_JOB_LOGS', 10, 0, 1000),
     ('RESCAN_SECONDS', 600, 60, 86400),

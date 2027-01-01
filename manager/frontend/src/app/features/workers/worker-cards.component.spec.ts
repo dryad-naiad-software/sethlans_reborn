@@ -76,6 +76,21 @@ describe('WorkerCardsComponent', () => {
     expect(el.querySelector('tr.card .card-job')!.textContent!.trim()).toBe('Lighthouse, frame 8');
   });
 
+  it('#916: says the same as the rows of the machine while the report of the cards is behind', () => {
+    const [A, B, C] = ['pci:0000:01:00.0', 'pci:0000:02:00.0', 'pci:0000:03:00.0'];
+    const job = (id: number, key: string) =>
+      ({ id, project_name: 'Lighthouse', piece: `Frame ${id}`, is_render: true, card_keys: [key] }) as WorkerRunningJob;
+    const el = render(makeWorker({
+      running_jobs: [job(5, B), job(6, A)],
+      card_status: makeStatus({ cards: [
+        makeCard({ key: A, job_id: 5, renderer: 'BLENDER' }), makeCard({ key: B }),
+        makeCard({ key: C, job_id: 6, renderer: 'BLENDER' }),
+      ] }),
+    }));
+    const texts = Array.from(el.querySelectorAll('tr.card .card-job')).map(td => td.textContent!.trim());
+    expect(texts).toEqual(['Lighthouse, frame 6', 'Lighthouse, frame 5', '']);
+  });
+
   it('shows the screen marks of each card (FR-CS-4)', () => {
     const { screen, primary_screen, ...absent } = makeCard({ key: 'pci:0000:05:00.0' });
     const el = render(makeWorker({ card_status: makeStatus({ cards: [

@@ -16,6 +16,7 @@ from drf_spectacular.generators import SchemaGenerator
 
 from tests.unit.manager.card_report_helpers import KEY, KEY_2, card, stored
 from workers.models import Worker
+from workers.services.claim_device import device_of_claim
 
 from .accounts.helpers import client_token_client, make_project, make_user, sign_in
 from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
@@ -31,11 +32,11 @@ def _row(client, worker):
     return next(row for row in client.get(HEARTBEAT).json() if row['id'] == worker.pk)
 
 
-def _entry(job, percent=None, is_render=True, piece=None, thumbnail=None):
+def _entry(job, percent=None, is_render=True, piece=None, thumbnail=None, card_keys=None):
     project = job.asset.project
     return {'id': job.pk, 'project_id': str(project.pk), 'project_name': project.name,
             'estimated_percent': percent, 'is_render': is_render,
-            'piece': piece, 'thumbnail': thumbnail}
+            'piece': piece, 'thumbnail': thumbnail, 'card_keys': card_keys}
 
 
 @pytest.mark.usefixtures('fixed_clock')
@@ -98,6 +99,40 @@ def test_unreal_work_that_is_no_render(admin_client, worker_with_token, kind, is
     assert _row(admin_client, worker)['running_jobs'] == [_entry(job, is_render=is_render, piece=piece)]
 
 
+def test_each_job_names_its_card_for_an_admin_only(admin_client, worker_with_token):
+    """#916: two equal cards told apart by key, as the machine's card list has it; a person gets no key anywhere."""
+    worker, _client = worker_with_token
+    ann = make_user('ann')
+    scene = plain_asset(make_project(ann))
+    Worker.objects.filter(pk=worker.pk).update(card_status=stored(cards=[card(key=KEY), card(key=KEY_2)]))
+    worker.refresh_from_db()
+
+    def job(*keys, kind='gpu', **fields):
+        device = device_of_claim(worker, {'kind': kind, 'card_keys': list(keys)}, 1)
+        return rendering(5, assigned_worker=worker, claim_device=device, **fields)
+    jobs = add_pieces(scene, [
+        job(KEY_2), job(KEY), job(KEY, KEY_2), job(kind='cpu'), job(KEY, render_engine='BLENDER_EEVEE_NEXT'),
+        rendering(5, assigned_worker=worker)])
+    row = _row(admin_client, worker)
+    assert [shown['card_keys'] for shown in row['running_jobs']] == [[KEY_2], [KEY], [KEY, KEY_2], [], None, None]
+    assert {KEY, KEY_2} == {item['key'] for item in row['card_status']['cards']}
+    person = sign_in(ann)
+    assert person.get(HEARTBEAT).status_code == 403
+    for url in ('/api/jobs/', f'/api/jobs/{jobs[0].pk}/', f'/api/projects/{scene.project_id}/renders/',
+                '/api/projects/', '/api/farm-summary/'):
+        answer = person.get(url)
+        assert answer.status_code == 200 and b'pci:' not in answer.content and b'card_keys' not in answer.content
+
+
+def test_the_jobs_are_in_the_order_of_their_claims(admin_client, worker_with_token, asset):
+    """#916: the last one is the newest claim, not the highest id; one without a start counts as the oldest."""
+    worker, _client = worker_with_token
+    again, first, bare = add_pieces(asset, [
+        rendering(5, assigned_worker=worker), rendering(50, assigned_worker=worker),
+        {**rendering(0, assigned_worker=worker), 'started_at': None}])
+    assert [job['id'] for job in _row(admin_client, worker)['running_jobs']] == [bare.pk, first.pk, again.pk]
+
+
 def test_an_offline_machine_keeps_its_job(admin_client, worker_with_token, asset):
     """#868: until the job is given back it is still that machine's."""
     worker, _client = worker_with_token
@@ -130,7 +165,7 @@ def test_another_answer_about_a_machine_does_not_tell(admin_client, worker_with_
 def test_the_schema_describes_the_list_and_keeps_it_out_of_the_heartbeat_answer():
     """#868: every field of an entry is documented and always there."""
     schemas = SchemaGenerator().get_schema(request=None, public=True)['components']['schemas']
-    fields = {'id', 'project_id', 'project_name', 'estimated_percent', 'is_render', 'piece', 'thumbnail'}
+    fields = {'id', 'project_id', 'project_name', 'estimated_percent', 'is_render', 'piece', 'thumbnail', 'card_keys'}
     entry = schemas['WorkerRunningJob']
     assert set(entry['properties']) == set(entry['required']) == fields
     assert schemas['Worker']['properties']['running_jobs']['items'] == {'$ref': '#/components/schemas/WorkerRunningJob'}

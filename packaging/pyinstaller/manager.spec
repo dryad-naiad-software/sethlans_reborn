@@ -32,6 +32,7 @@ from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 from addon_datas import manager_addon_datas, unreal_plugin_datas  # noqa: E402
 from ffmpeg_files import ffmpeg_entries  # noqa: E402
+from licence_texts import licence_entries  # noqa: E402
 from manager_datas import manager_source_datas  # noqa: E402
 
 # collect_submodules spawns isolated subprocesses that import each module
@@ -249,6 +250,9 @@ a = Analysis(
     excludes=QT_EXCLUDES,
     noarchive=False,
 )
+
+# Issue #903: the licence texts of Python, the packages in this bundle and the web app. A missing one stops the build.
+a.datas += licence_entries((a.scripts, a.pure, a.binaries, a.datas), workpath, web_app=MANAGER_DIR / 'frontend' / 'dist')
 
 pyz = PYZ(a.pure)
 

@@ -56,7 +56,9 @@
 #     - Node.js 24+ with npm on PATH (for Angular build)
 #     - System libs needed by PySide6 at runtime:
 #         libxkbcommon0, libegl1, libopengl0, libfontconfig1,
-#         plus xcb platform plugin deps
+#         plus, bundled with the tray: libxcb-cursor0 libxcb-icccm4
+#         libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0
+#         libxcb-util1 libxcb-xkb1 libxkbcommon-x11-0
 #     - makeself (for the .run self-extractor)
 #     - ~1 GB free disk for PyInstaller work dir + dist/ output
 #
@@ -64,7 +66,10 @@
 #     sudo apt update
 #     # Node.js 24+: from nodejs.org or NodeSource (the distribution's package can be older)
 #     sudo apt install -y python3.14 python3.14-venv \
-#         libxkbcommon0 libegl1 libopengl0 libfontconfig1 makeself
+#         libxkbcommon0 libegl1 libopengl0 libfontconfig1 makeself \
+#         libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+#         libxcb-render-util0 libxcb-shape0 libxcb-util1 libxcb-xkb1 \
+#         libxkbcommon-x11-0
 #     python3.14 -m venv .venv-build
 #     .venv-build/bin/pip install -r manager/requirements.txt \
 #         -r worker/requirements.txt -r requirements-build.txt
@@ -90,7 +95,7 @@ EXPLICIT_VERSION=""
 for arg in "$@"; do
   case "$arg" in
     --version=*) EXPLICIT_VERSION="${arg#--version=}" ;;
-    -h|--help) sed -n '2,82p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,84p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "Unknown arg: $arg"; exit 1 ;;
   esac
 done

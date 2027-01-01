@@ -25,7 +25,8 @@ from workers.services.sequence_frames import NOT_RENDERING_HERE
 from ..unreal_helpers import unreal_asset
 from ..unreal_pilot_helpers import JOBS, claim, pilots, ready_worker
 from .submission_helpers import (
-    claimed_piece, done_discovery, piece_body, pieces_of, post_piece, submit, upload_all, upload_frame,
+    claimed_piece, done_discovery, piece_body, pieces_of, post_piece, small_shots_body, submit, upload_all,
+    upload_frame,
 )
 
 PROJECTS = '/api/projects/'
@@ -43,15 +44,17 @@ def _set_lead(asset, ms):
 
 @pytest.mark.django_db
 class TestKeyFollowsTheMeasuredShots:
-    """Shot sh020 [4, 10) chosen; with lead-in 0 only the audio lead-in (8 frames) reaches sh010 [0, 4)."""
+    """Shot sh030 [10, 16) chosen; the least lead-in, one frame (#917), reaches sh020 only, the audio's sh010 too."""
+
+    BODY = small_shots_body(playback_range=[0, 16], shots=[['sh010', 0, 9], ['sh020', 9, 10], ['sh030', 10, 16]])
 
     def _key(self, admin_client, asset, **overrides):
-        submission, _ = submit(admin_client, asset, shots=['sh020'], **overrides)
+        submission, _ = submit(admin_client, asset, shots=['sh030'], **overrides)
         return submission, pieces_of(submission)[0].unreal_target_sha256
 
     def test_sound_changes_the_key_and_the_pilot(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
-        done_discovery(admin_client, asset, worker, client)
+        done_discovery(admin_client, asset, worker, client, self.BODY)
         _set_lead(asset, 0)
         silent, silent_key = self._key(admin_client, asset, sound=False)
         loud, loud_key = self._key(admin_client, asset, sound=True)
@@ -59,23 +62,23 @@ class TestKeyFollowsTheMeasuredShots:
         assert (silent.shot_set_sha256 != '', loud.shot_set_sha256 != silent.shot_set_sha256) == (True, True)
         silent.refresh_from_db()
         loud.refresh_from_db()
-        assert (silent.pilot_frames, loud.pilot_frames) == ([4], [0, 4])
+        assert (silent.pilot_frames, loud.pilot_frames) == ([9, 10], [0, 9, 10])
         frames = sorted(pilot.render_settings['unreal.pilot_frames'] for pilot in pilots(asset))
-        assert frames == [[0, 4], [4]]
+        assert frames == [[0, 9, 10], [9, 10]]
 
     def test_lead_in_changes_the_key(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
-        done_discovery(admin_client, asset, worker, client)
+        done_discovery(admin_client, asset, worker, client, self.BODY)
         _set_lead(asset, 0)
-        _, without = self._key(admin_client, asset, sound=False)
+        _, least = self._key(admin_client, asset, sound=False)
         _set_lead(asset, 1000)
         with_lead, key = self._key(admin_client, asset, sound=False)
-        assert pieces_of(with_lead)[0].unreal_lead_in_frames == 4
-        assert key != without
+        assert pieces_of(with_lead)[0].unreal_lead_in_frames == 10
+        assert key != least
 
     def test_same_measured_shots_share_the_key(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
-        done_discovery(admin_client, asset, worker, client)
+        done_discovery(admin_client, asset, worker, client, self.BODY)
         _, first = self._key(admin_client, asset, sound=True)
         _, second = self._key(admin_client, asset, sound=True)
         assert first == second
