@@ -28,6 +28,7 @@ describe('A version that stopped graphics cards (#785)', () => {
   it('an admin lets it go on: the page says what is left to do, and the notice goes', () => {
     const page = pageOf(ADMIN_USER);
     expect(page.text('app-card-hold-notice button')).toBe('Let it go on');
+    expect(page.find('app-card-hold-notice button')!.getAttribute('aria-label')).toBe('Let it go on: Film v2');
     page.api.answers['assets/5/release-hold/'] = { detail: RELEASED };
     page.api.answers['projects/p1/'] = { ...page.api.answers['projects/p1/'] as object, ...held([]) };
     page.api.since();

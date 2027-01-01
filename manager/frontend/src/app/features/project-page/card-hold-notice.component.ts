@@ -23,7 +23,7 @@ import { CardHold } from '../../core/services/unreal-measurement.model';
       <p>{{ hold().reason }}</p>
     </div>
     @if (auth.isAdmin) {
-      <button mat-stroked-button type="button" [attr.aria-label]="'Let ' + hold().name + ' go on'" [disabled]="busy()"
+      <button mat-stroked-button type="button" [attr.aria-label]="'Let it go on: ' + hold().name" [disabled]="busy()"
         (click)="release()">Let it go on</button>
     }
   `,

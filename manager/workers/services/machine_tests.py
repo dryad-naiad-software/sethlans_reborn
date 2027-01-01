@@ -129,10 +129,12 @@ def open_pilot_counts(worker_pks):
     """``{worker pk: QUEUED live targeted pilots}`` (one query).
 
     Only pilots that can still run count (current record, current CVars): a
-    stale or superseded QUEUED pilot never shuts a worker out of new tests.
+    stale or superseded QUEUED pilot, or one that waits with its held version
+    (#785), never shuts a worker out of new tests.
     """
     rows = Job.objects.filter(
         target_worker__in=sorted(worker_pks), status=JobStatus.QUEUED, unreal_kind=UnrealKind.PILOT,
+        asset__card_hold_since__isnull=True,
     ).filter(live_pilot()).values('target_worker').annotate(_n=Count('pk')).values_list('target_worker', '_n')
     return dict(rows)
 

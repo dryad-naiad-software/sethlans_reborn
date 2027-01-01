@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from workers.models import Asset, Job, JobFailure, Worker
 from workers.services import card_hold
+from workers.services.machine_tests import MAX_OPEN_PILOTS
 
 from .accounts.helpers import make_user, sign_in
 from .card_hold_helpers import HUNG, NOTE, card_stops, hold, is_held, ready_machine, release
@@ -143,6 +144,19 @@ class TestWhatWaits:
         assert card_hold.lift(version.pk)
         heartbeat(client, worker, capture)
         assert len(pilots(version)) == 1
+
+    def test_its_waiting_memory_tests_do_not_fill_the_machines_limit(self, farm, version, capture):
+        """#785: another version is tested although the limit of open tests is reached with held ones."""
+        worker, client = farm[0]
+        for number in range(MAX_OPEN_PILOTS):
+            pair_record(version, f'{number:064x}', worker, pilot='QUEUED')
+        other = unreal_asset(version.project, name='SentAgain')
+        render_job(other)
+        heartbeat(client, worker, capture)
+        assert pilots(other) == []
+        hold(version)
+        heartbeat(client, worker, capture)
+        assert len(pilots(other)) == 1
 
     def test_it_is_not_ahead_of_anybody(self, version, asset):
         """#785: the farm summary counts with the poll's rule; ``shots`` jobs go on."""

@@ -115,6 +115,7 @@ def _open_pilots(worker):
     """The worker's QUEUED live targeted pilots (``machine_tests.open_pilot_counts``), as one subquery."""
     pilots = Job.objects.filter(
         target_worker=worker.pk, status=JobStatus.QUEUED, unreal_kind=UnrealKind.PILOT,
+        asset__card_hold_since__isnull=True,
     ).filter(live_pilot()).order_by().values('target_worker').annotate(_n=Count('pk')).values('_n')
     return Coalesce(Subquery(pilots, output_field=IntegerField()), 0)
 

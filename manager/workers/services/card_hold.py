@@ -6,8 +6,9 @@ Setting and lifting the hold of a version that stops graphics cards (#785; its e
 
 A worker that had to refuse a project because of its graphics card reports ``failure_kind="card_fault"``, and
 ``job_retry.record_failure`` keeps that as a ``JobFailure``.  When the rows of one version name
-``HOLD_MACHINES`` different machines, the version is held.  Only rows newer than the last lift count, and a
-machine that was removed counts no more, so that one enrolled again is not taken for a second one.
+``HOLD_MACHINES`` different machines, the version is held.  Only rows newer than the last lift count.  A
+machine is its ``Worker`` row, and a removed row counts no more: one computer enrolled anew with another id
+counts as the same machine only when its old row was removed.
 
 **Locks:** the check runs after the report has committed, in a transaction of its own that locks the Asset
 row and nothing else, so it adds no step to the lock order.  Of two reports at once, the one that commits
