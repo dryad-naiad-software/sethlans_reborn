@@ -45,10 +45,11 @@ cannot touch a build of this process.  The sequence build queue
 import logging
 import threading
 
-from django.db import OperationalError, ProgrammingError
+from django.db import InterfaceError, OperationalError, ProgrammingError
 
 from .constants_video import VideoStatus
 from .release_cache_startup import is_runserver_serving_process
+from .video_retry import repeat_at_start
 
 logger = logging.getLogger(__name__)
 
@@ -61,18 +62,17 @@ _done = False
 def reset_interrupted_assemblies() -> int:
     """Mark every animation video ``ASSEMBLING`` as ``ERROR``; returns how many.
 
-    A database without the table yet (migrations not run) is skipped
-    and counts as none.
+    Tried again after a database error (#911).  A database without the
+    table yet (migrations not run) is skipped and counts as none.
     """
     from .models import AnimationVideo
 
     try:
-        updated = AnimationVideo.objects.filter(status=VideoStatus.ASSEMBLING).update(
+        updated = repeat_at_start(lambda: AnimationVideo.objects.filter(status=VideoStatus.ASSEMBLING).update(
             status=VideoStatus.ERROR, error=INTERRUPTED_MESSAGE,
-        )
-    except (OperationalError, ProgrammingError) as exc:
-        # Usually a database not migrated yet; "database is locked" and the
-        # like land here too, so leave a trace.
+        ))
+    except (InterfaceError, OperationalError, ProgrammingError) as exc:
+        # A database not migrated yet, or one that failed every try.
         logger.warning("Interrupted animation video reset skipped: %s", exc)
         return 0
     if updated:

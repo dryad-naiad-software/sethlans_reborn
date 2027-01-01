@@ -26,13 +26,14 @@ Lock order: AnimationFrame -> Animation, as everywhere (``parent_status.py``).
 
 import logging
 
-from django.db import DatabaseError, OperationalError, ProgrammingError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from ..models import Animation, AnimationFrame, AnimationFrameStatus, JobStatus, TiledJob, TiledJobStatus
 from ..parent_dispatch import dispatch_tiled_animation
 from ..parent_status import lock_parent, take_write_lock
 from ..parent_status_rules import assembly_failure_reason, is_assembly_failure
+from ..video_retry import DATABASE_ERRORS, repeat_at_start
 from .lock_retry import run_with_lock_retry
 from .row_locks import lock_own_rows
 from .tile_check import (
@@ -89,25 +90,35 @@ def reset_interrupted_image_assemblies():
     """Server start: every row still ``ASSEMBLING`` has no assembly behind it; returns how many were failed.
 
     Each row is failed on its own: one that cannot be written does not stop the others.
+    What a database error left is tried again (#911).
     """
-    count = 0
+    failed = []
     try:
-        rows = [
-            (model, pk) for model, status in STATUS.items()
-            for pk in model.objects.filter(status=status.ASSEMBLING).order_by('pk').values_list('pk', flat=True)
-        ]
-    except (OperationalError, ProgrammingError) as exc:
-        # Usually a database not migrated yet.
-        logger.warning("Interrupted image assembly reset skipped: %s", exc)
-        return 0
+        repeat_at_start(lambda: _fail_interrupted(failed))
+    except DATABASE_ERRORS as exc:
+        # A database not migrated yet, or one that failed every try.
+        logger.warning("Interrupted image assembly reset not finished: %s", exc)
+    if failed:
+        logger.info("Reset %d image assembly(ies) from ASSEMBLING to ERROR (server restart recovery).", len(failed))
+    return len(failed)
+
+
+def _fail_interrupted(failed):
+    """Fail every row still ``ASSEMBLING``, adding it to ``failed``; the last database error is raised at the end."""
+    rows = [
+        (model, pk) for model, status in STATUS.items()
+        for pk in model.objects.filter(status=status.ASSEMBLING).order_by('pk').values_list('pk', flat=True)
+    ]
+    error = None
     for model, pk in rows:
         try:
-            count += fail_assembly(model, pk, INTERRUPTED)
-        except DatabaseError:
+            if fail_assembly(model, pk, INTERRUPTED):
+                failed.append((model, pk))
+        except DATABASE_ERRORS as exc:
             logger.warning("Could not reset %s %s from ASSEMBLING.", model.__name__, pk, exc_info=True)
-    if count:
-        logger.info("Reset %d image assembly(ies) from ASSEMBLING to ERROR (server restart recovery).", count)
-    return count
+            error = exc
+    if error is not None:
+        raise error
 
 
 def _tiles_ready(tiles, expected, gone):
