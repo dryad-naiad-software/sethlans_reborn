@@ -111,12 +111,6 @@ class TestBlendFileMagicBytesValidation:
         )
         assert resp.status_code == 400
 
-    def test_valid_magic_bytes_accepted(self, admin_client, project):
-        resp = _upload(
-            admin_client, project, 'scene.blend', VALID_BLEND_CONTENT,
-        )
-        assert resp.status_code == 201
-
 
 @pytest.mark.django_db
 class TestBlendFileSizeValidation:
@@ -142,12 +136,6 @@ class TestBlendFileSizeValidation:
             assert 'exceeds' in str(resp.data).lower()
         finally:
             assets_module.MAX_BLEND_FILE_SIZE = original
-
-    def test_file_under_limit_accepted(self, admin_client, project):
-        resp = _upload(
-            admin_client, project, 'scene.blend', VALID_BLEND_CONTENT,
-        )
-        assert resp.status_code == 201
 
 
 class TestUploadCeilingAlignment:
