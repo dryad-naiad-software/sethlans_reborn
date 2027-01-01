@@ -26,15 +26,18 @@ from .submission_helpers import SUBMISSIONS, done_discovery, small_shots_body, s
 pytestmark = pytest.mark.django_db
 
 MANY = 800
-LONG_EDIT = small_shots_body(playback_range=[0, 2 * MANY],
-                             shots=[[f'sh{n:04}', 2 * n, 2 * n + 2] for n in range(MANY)])
+# A gap before the last shot: its lead-in reaches no other shot.
+LAST = 2 * MANY + 10
+LONG_EDIT = small_shots_body(
+    playback_range=[0, LAST + 2],
+    shots=[[f'sh{n:04}', 2 * n, 2 * n + 2] for n in range(MANY - 1)] + [[f'sh{MANY - 1:04}', LAST, LAST + 2]])
 
 
 @pytest.fixture
 def asset(db, settings, tmp_path):
     settings.MEDIA_ROOT = str(tmp_path / 'media')
     asset = unreal_asset()
-    # Without lead-in and sound a version's shots are the chosen ones only.
+    # The least lead-in, and no sound (see _submit): few other shots are reached.
     Project.objects.filter(pk=asset.project_id).update(unreal_lead_in_ms=0)
     return asset
 

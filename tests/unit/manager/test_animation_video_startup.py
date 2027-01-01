@@ -60,14 +60,17 @@ class TestResetInterruptedAssemblies:
 
     @pytest.mark.parametrize('error', [OperationalError, ProgrammingError], ids=['operational', 'programming'])
     def test_unmigrated_database_is_skipped_with_a_warning(self, mocker, query, error):
-        """No table or column yet (or a locked database): nothing reset, no raise, a warning logged."""
+        """No table or column yet: nothing reset, no raise, no pause, a warning logged."""
+        wait = mocker.patch('workers.video_retry.wait')
         query.return_value.update.side_effect = error('no such table: workers_animationvideo')
         warn = mocker.patch.object(video_startup.logger, 'warning')
         assert video_startup.reset_interrupted_assemblies() == 0
         warn.assert_called_once()
         assert 'no such table: workers_animationvideo' in str(warn.call_args.args[1])
+        wait.assert_not_called()
 
-    def test_other_database_errors_are_not_hidden(self, query):
+    def test_other_database_errors_are_not_hidden(self, mocker, query):
+        mocker.patch('workers.video_retry.wait')
         query.return_value.update.side_effect = DatabaseError('disk I/O error')
         with pytest.raises(DatabaseError):
             video_startup.reset_interrupted_assemblies()
@@ -87,3 +90,12 @@ class TestResetInterruptedAssemblies:
         log = mocker.patch.object(video_startup.logger, 'info')
         assert video_startup.reset_interrupted_assemblies() == 0
         log.assert_not_called()
+
+    def test_911_an_error_after_the_limit_is_not_tried_again(self, mocker, query):
+        """The web pages wait for the start steps: after 21 s no pause and no second try."""
+        mocker.patch('workers.video_retry.time').monotonic.side_effect = [0, 21]
+        wait = mocker.patch('workers.video_retry.wait')
+        query.return_value.update.side_effect = OperationalError('database is locked')
+        assert video_startup.reset_interrupted_assemblies() == 0
+        query.return_value.update.assert_called_once()
+        wait.assert_not_called()

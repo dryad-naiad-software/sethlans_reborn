@@ -78,7 +78,7 @@ def _check_case(shots, selection, piece_seconds, lead_ms):
         assert not choose_parts(shots, selection)
         return
     target = max(1, round(piece_seconds * 30))
-    lead = round(lead_ms / 1000 * 30)
+    lead = max(1, round(lead_ms / 1000 * 30))
     chosen = [f for part in result.parts for f in range(part.start, part.end)]
     covered = [f for piece in result.pieces for f in range(piece.start, piece.end)]
     assert sorted(covered) == sorted(chosen) and len(set(covered)) == len(covered)
@@ -158,9 +158,11 @@ class TestLeadIn:
         result = plan(_shots([200, 100]), Selection(shots=frozenset({'sh020'})), RATE, 30, 1000)
         assert result.pieces[0].lead == 30
 
-    def test_zero_disables(self):
-        result = plan(_shots([400, 300, 120, 2100, 60]), ALL, RATE, 30, 0)
-        assert {p.lead for p in result.pieces} == {0}
+    @pytest.mark.parametrize('lead_ms, frames', [(0, 1), (20, 1), (1000, 24)])
+    def test_at_least_one_frame_at_a_cut(self, lead_ms, frames):
+        """#917: without the shot before in the range, Unreal blends it into the first picture (24 fps)."""
+        result = plan(_shots([100, 100], start=10), ALL, (24, 1), 4, lead_ms, 10)
+        assert [(p.start, p.lead) for p in result.pieces] == [(10, 0), (110, frames)]
 
     def test_frame_range_inside_a_shot(self):
         result = plan(_shots([1000]), Selection(frame_start=500, frame_end=599), RATE, 30, 1000)

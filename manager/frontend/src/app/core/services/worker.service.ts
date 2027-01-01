@@ -18,11 +18,13 @@ type BenchmarkRerun = components['schemas']['BenchmarkRerun'];
 
 /** One live device of a worker and its current benchmark row (BM-16). */
 export type WorkerBenchmarkItem = components['schemas']['WorkerBenchmarkItem'];
-export type WorkerRunningJob = Omit<components['schemas']['WorkerRunningJob'], 'piece' | 'thumbnail'> & {
+export type WorkerRunningJob = Omit<components['schemas']['WorkerRunningJob'], 'piece' | 'thumbnail' | 'card_keys'> & {
   /** Which part of its render it is ("Frame 155"), or what else it does ("Memory test"). */
   piece?: string | null;
   /** The address of the newest finished picture of the same render. */
   thumbnail?: string | null;
+  /** The keys of its graphics cards; [] on the processor, null when it is not known. */
+  card_keys?: string[] | null;
 };
 
 /** The status the manager shows for a worker (WM-ST-5). */

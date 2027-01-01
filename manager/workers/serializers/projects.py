@@ -69,7 +69,8 @@ class ProjectSerializer(serializers.ModelSerializer):
     )
     unreal_lead_in_ms = serializers.IntegerField(
         required=False, min_value=0, max_value=LEAD_IN_MS_MAX,
-        help_text="Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000).",
+        help_text="Unreal sequences: lead-in rendered and thrown away before a piece (0-10000 ms, default 1000; "
+                  "0 means the least, one frame).",
     )
     unreal_sound = serializers.BooleanField(
         required=False, help_text="Unreal sequences: sound on by default; each submission sets it.",

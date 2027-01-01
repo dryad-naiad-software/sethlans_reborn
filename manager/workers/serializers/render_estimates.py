@@ -60,6 +60,11 @@ class WorkerRunningJobSerializer(serializers.Serializer):
                   "'Sound' or 'Reading the shots' when it is no render; null for an image of its own.")
     thumbnail = serializers.URLField(
         allow_null=True, help_text="Address of the newest finished picture of the same render; null when it has none.")
+    card_keys = serializers.ListField(
+        child=serializers.CharField(), allow_null=True,
+        help_text="The graphics cards the job was claimed for, by their keys in the machine's card_status; a card may be "
+                  "gone from there since. [] for the processor; null when it is not known (the worker did not say, or "
+                  "Eevee and Workbench, which do not follow the chosen card).")
 
 
 class JobEstimateMixin(serializers.Serializer):

@@ -77,12 +77,12 @@ class TestLeadInShots:
         assert frames == [100, 200]
 
     def test_audio_lead_in_only_with_sound(self):
-        # Lead-in 0 ms: no piece lead-in, but the audio job starts 8 frames early.
-        shots = _shots([100, 50])
-        result = plan(shots, _choose('sh0002'), RATE, 30, 0)
-        assert result.pieces[0].lead == 0 and result.audio[0].r0 == 92
-        assert pilot_frames(result, shots, sound=False)[0] == [100]
-        assert pilot_frames(result, shots, sound=True)[0] == [0, 100]
+        # Lead-in 0 ms: the piece starts one frame early (#917), its audio job still at least 8.
+        shots = _shots([100, 4, 50])
+        result = plan(shots, _choose('sh0003'), RATE, 30, 0)
+        assert result.pieces[0].lead == 1 and result.audio[0].r0 == 92
+        assert pilot_frames(result, shots, sound=False)[0] == [100, 104]
+        assert pilot_frames(result, shots, sound=True)[0] == [0, 100, 104]
 
     def test_chosen_shot_not_added_twice(self):
         # A frame range inside sh0001: its lead-in reaches the unrendered head of the same shot.
@@ -122,6 +122,7 @@ class TestMeasuredRanges:
     def test_reached_shots_join_the_chosen_parts(self):
         from workers.services.sequence_pilot import measured_ranges
         shots = _shots([4, 6, 10])
-        result = plan(shots, _choose('sh0002'), RATE, 30, 0)
-        assert measured_ranges(result, shots, sound=False) == [(4, 10)]
-        assert measured_ranges(result, shots, sound=True) == [(4, 10), (0, 4)]
+        # The least lead-in, one frame (#917), reaches sh0002; the audio lead-in of 8 frames also sh0001.
+        result = plan(shots, _choose('sh0003'), RATE, 30, 0)
+        assert measured_ranges(result, shots, sound=False) == [(10, 20), (4, 10)]
+        assert measured_ranges(result, shots, sound=True) == [(10, 20), (0, 4), (4, 10)]

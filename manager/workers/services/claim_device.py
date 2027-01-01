@@ -10,8 +10,8 @@ with the name and model of each card as the worker reported them before, and
 whether another card of that machine has the same name (``twin``, #893).  The device is only information: one
 that cannot be used is not kept and never refuses the claim.
 
-Each claim replaces the value; nothing else touches it, so it is read through :func:`rendered_on` only, which
-knows when it says nothing.
+Each claim replaces the value; nothing else touches it, so it is read through :func:`rendered_on` and, for a job
+that renders now, :func:`running_card_keys` only, which know when it says nothing.
 """
 
 import logging
@@ -73,6 +73,17 @@ def _text(device):
                       for name, cards in by_name.items())
 
 
+def _not_tied(renderer, render_engine):
+    return renderer == Renderer.BLENDER and render_engine in _CARD_NOT_TIED
+
+
+def running_card_keys(renderer, render_engine, device):
+    """The keys of the cards a job that renders now was claimed for (#916): ``[]`` on the processor, ``None`` unknown."""
+    if device is None or _not_tied(renderer, render_engine):
+        return None
+    return [card['key'] for card in device['cards']]
+
+
 def rendered_on(status, started_at, renderer, render_engine, device):
     """``(text, reason)``: what a job with these column values renders or rendered on, or why that is not said.
 
@@ -80,7 +91,7 @@ def rendered_on(status, started_at, renderer, render_engine, device):
     """
     if status == JobStatus.QUEUED or started_at is None:
         return None, None
-    if renderer == Renderer.BLENDER and render_engine in _CARD_NOT_TIED:
+    if _not_tied(renderer, render_engine):
         return None, DeviceUnknown.NOT_KNOWN
     if device is None:
         return None, DeviceUnknown.NOT_RECORDED
