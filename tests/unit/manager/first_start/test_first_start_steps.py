@@ -193,3 +193,27 @@ class TestLocalWorkerTrust:
         assert caught.value.reason == "the local worker could not be trusted: PermissionError: [Errno 13] Access is denied"
         reason.assert_not_called()
         enroll.assert_not_called()
+
+    @pytest.mark.parametrize("stored", [
+        {"manager_id": "another", "cert_fingerprint": "aa"}, {"cert_fingerprint": "aa"}, None,
+    ], ids=["another-manager", "no-manager-id", "no-section"])
+    def test_a_worker_of_another_manager_keeps_its_pin(self, tmp_path, stored):
+        """#932: only a worker of this manager gets its fingerprint, judged from the file read under the lock."""
+        import json
+
+        config_path = tmp_path / "config.json"
+        config_path.write_text(json.dumps({"manager": stored}), encoding="utf-8")
+        before = config_path.read_bytes()
+        assert local_worker.repin(config_path, "manager-id-1", "bb") is False
+        assert config_path.read_bytes() == before
+
+    def test_a_fingerprint_that_cannot_be_written_exits_11(self, mocker, tmp_path):
+        """#932: the same rule as for the first trust."""
+        from workers.services import filesystem_trust
+
+        mocker.patch.object(filesystem_trust, "get_worker_config_path", return_value=tmp_path / "config.json")
+        mocker.patch.object(local_worker, "trust_reason", return_value=None)
+        mocker.patch.object(local_worker, "repin", side_effect=PermissionError(13, "Access is denied"))
+        with pytest.raises(FirstStartError) as caught:
+            local_worker.ensure_local_worker_trust("manager_worker")
+        assert caught.value.code == EXIT_FIRST_START_FAILED

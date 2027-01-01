@@ -8,7 +8,8 @@ Every tick asks for the free space of the folders the manager writes to
 (:func:`folders`). A disk counts as low below ``disk_reserve.ALERT_BELOW``
 and until more than ``ALERT_CLEARED_ABOVE`` is free again. There is one alert
 for the manager: it names every low disk by what lies on it, never by a path.
-When a further disk becomes low, a new alert takes its place.
+Its text follows the free space while it is open. When a further disk becomes
+low, a new alert takes its place.
 
 ``ManagerSettings.low_disk_areas`` keeps which folders were low, so an alert
 an admin read or deleted does not come back at the next tick or start.
@@ -68,13 +69,13 @@ def _disk_of(folder):
     return str(folder)
 
 
-def _probe(folder, answer):
+def _probe(area, folder, answer):
     try:
         free = disk_reserve.free_bytes(folder)
         if free is not None:
             answer.append((_disk_of(folder), free))
-    except Exception:  # noqa: BLE001 - no answer: the folder counts as unreadable
-        logger.debug("Asking for the free space of %s failed", folder, exc_info=True)
+    except Exception as exc:  # noqa: BLE001 - no answer: the folder counts as unreadable
+        logger.debug("Asking for the free space of the disk with %s failed: %s", _NAMES[area], type(exc).__name__)
 
 
 def _ask(areas):
@@ -86,7 +87,7 @@ def _ask(areas):
             continue  # its last question hangs: neither asked nor waited for again
         answers[area] = []
         _probes[area] = threading.Thread(
-            target=_probe, args=(folder, answers[area]), name=f'free-space-{area}', daemon=True)
+            target=_probe, args=(area, folder, answers[area]), name=f'free-space-{area}', daemon=True)
         _probes[area].start()
     until = time.monotonic() + PROBE_SECONDS
     for area in answers:
@@ -132,8 +133,14 @@ def _effect(low):
     return 'Once it is full, Sethlans can save nothing more.'
 
 
+def _room(free):
+    """Whole GiB from 10 on, so that the text of an open alert does not change at every tick."""
+    size = free / GIB
+    return f'{size:.0f} GiB' if size >= 10 else f'{size:.1f} GiB'
+
+
 def _message(low_disks):
-    parts = [f'The disk with {_listed(names)} is nearly full: {free / GIB:.1f} GiB free.' for names, free in low_disks]
+    parts = [f'The disk with {_listed(names)} is nearly full: {_room(free)} free.' for names, free in low_disks]
     low = {name for names, _free in low_disks for name in names}
     return ' '.join([*parts, _effect(low), 'Delete old renders or projects, or give the disk more space.'])
 
@@ -168,6 +175,10 @@ def check_disks():
     after |= {area for area in before if area in areas and area not in known}  # not known: as it was
     if after != before:
         _save(before, after, low_disks)
+    elif low_disks and after == {name for names, _free in low_disks for name in names}:  # every low disk answered
+        message = _message(low_disks)
+        Notification.objects.filter(kind=NotificationKind.DISK_LOW, acknowledged_at__isnull=True).exclude(
+            message=message).update(message=message)
 
 
 def reset_for_tests():

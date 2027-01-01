@@ -20,6 +20,11 @@ or created first under the shared config lock (``shared.worker_identity``,
 WM-ID-1, WM-ENR-3) and given to ``auto_enroll``. It needs
 ``runtime_state.manager_id`` and the certificate fingerprint, which ``run_manager._prepare_runtime`` has set.
 A failure is exit 11. The token is never logged.
+
+A worker that is trusted keeps its token. When only the manager's certificate
+changed (#932), :func:`repin` writes the fingerprint this process has loaded
+into its ``config.json``: same computer, same account, this manager's id and a
+token this manager knows. The worker reads it when it starts.
 """
 import logging
 from pathlib import Path
@@ -70,8 +75,22 @@ def trust_reason(config_path: Path, manager_id: str) -> Optional[str]:
     return None
 
 
+def repin(config_path: Path, manager_id: str, fingerprint: Optional[str]) -> bool:
+    """Write ``fingerprint`` as the local worker's pin when it has another one of this manager; True when it did."""
+    with worker_identity.locked(config_path):
+        data = worker_identity.read_strict(config_path)
+        manager = data.get("manager")  # read again under the lock: it may have been enrolled elsewhere meanwhile
+        if not fingerprint or not isinstance(manager, dict) or str(manager.get("manager_id") or "") != manager_id:
+            return False
+        if manager.get("cert_fingerprint") == fingerprint:
+            return False
+        manager["cert_fingerprint"] = fingerprint
+        worker_identity.write_atomic(config_path, data)
+    return True
+
+
 def ensure_local_worker_trust(mode: Optional[str]) -> bool:
-    """FR-FS-3. True when trust ran (the worker's ``config.json`` was written)."""
+    """FR-FS-3. True when trust ran or the pin changed (the worker's ``config.json`` was written)."""
     if mode != TRUSTED_MODE:
         return False
     from sethlans_manager import runtime_state
@@ -83,8 +102,13 @@ def ensure_local_worker_trust(mode: Optional[str]) -> bool:
         raise _not_trusted(exc) from None
     try:
         reason = trust_reason(config_path, str(runtime_state.manager_id))
+        repinned = reason is None and repin(
+            config_path, str(runtime_state.manager_id), runtime_state.cert_fingerprint)
     except (OSError, ConfigLockTimeoutError) as exc:  # an unreadable config.json or a busy lock stops the start
         raise _not_trusted(exc) from None
+    if repinned:
+        logger.info("Gave the local worker the manager's new certificate fingerprint (%s)", config_path)
+        return True
     if reason is None:
         logger.info("The local worker is trusted already (%s)", config_path)
         return False

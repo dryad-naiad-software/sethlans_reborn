@@ -18,7 +18,8 @@ makes a new one when the files are missing, and an admin can set an own one.
 * the alert was read or deleted: from the next start on, its certificate is
   the known one, unless that start has the old one back;
 * nobody trusts a certificate yet (no machine, no connected computer): the
-  new one is known, without an alert.
+  new one is known, without an alert. The manager's own local worker does not
+  count: ``first_start.local_worker`` has given it the new fingerprint.
 
 Setup mode has no database and never comes here.
 """
@@ -35,15 +36,15 @@ logger = logging.getLogger(__name__)
 
 LINK = '/workers'
 MESSAGE = (
-    "Since this start the manager has another certificate than before. "
-    "Machines and connected computers that trust the old one cannot connect. "
-    "Put the old certificate files back from a backup and restart Sethlans, "
-    "or add the machines and connect the computers again."
+    "The manager's certificate has changed. "
+    "Machines and computers that were added with the other certificate cannot connect. "
+    "Put the other certificate files back from a backup and restart Sethlans, "
+    "or add those machines and connect those computers again."
 )
 
 
 def _somebody_trusts_it():
-    return Worker.objects.exists() or ClientToken.objects.exists()
+    return Worker.objects.filter(set_up_with_manager=False).exists() or ClientToken.objects.exists()
 
 
 def _next_state(known, alerted, current, is_open):

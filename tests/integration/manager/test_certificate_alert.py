@@ -51,7 +51,7 @@ def test_another_certificate_raises_one_alert_until_the_old_one_is_back(start, m
     assert len(alert) == 1 and start(NEW) == alert
     row = Notification.objects.get()
     assert row.link == '/workers'
-    assert 'from a backup and restart' in row.message and 'or add the machines' in row.message
+    assert 'from a backup and restart' in row.message and 'or add those machines' in row.message
     assert start(OLD) == [] and start(OLD) == []
     assert Notification.objects.count() == 1
 
@@ -89,6 +89,13 @@ def test_nobody_who_trusts_it_no_alert(start):
     start(OLD)
     assert start(NEW) == []
     Worker.objects.create(hostname='node')
+    assert start(NEW) == []
+
+
+def test_the_local_worker_alone_raises_nothing(start):
+    """#932: the start gives it the new fingerprint by itself."""
+    Worker.objects.create(hostname='here', set_up_with_manager=True)
+    start(OLD)
     assert start(NEW) == []
 
 

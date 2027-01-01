@@ -14,7 +14,7 @@ from workers.models import Notification
 from workers.services import disk_alert, worker_watch
 
 pytestmark = pytest.mark.django_db
-REAL_FOLDERS = disk_alert.folders
+REAL_FOLDERS, REAL_DISK_OF = disk_alert.folders, disk_alert._disk_of
 
 ONE_DISK = {'scenes': 'data/scenes', 'uploads': 'data/upload-tmp', 'pictures': 'data/media', 'database': 'data'}
 TWO_DISKS = {**ONE_DISK, 'pictures': 'big/media'}
@@ -57,9 +57,8 @@ def test_the_limits_follow_the_reserve_of_the_uploads():
 def test_raised_below_the_first_limit_and_cleared_above_the_second(disks):
     """#932: nothing at 10 GiB, one alert below it that stays up to 15 GiB, and a new one after it was cleared."""
     assert disks.tick(data=10) == []
-    first = disks.tick(data=9.9)
-    assert len(first) == 1
-    assert disks.tick(data=8) == disks.tick(data=15) == first
+    assert len(disks.tick(data=9.9)) == len(disks.tick(data=8)) == len(disks.tick(data=15)) == 1
+    assert Notification.objects.count() == 1
     assert disks.tick(data=15.1) == []
     assert disks.tick(data=12) == []
     assert len(disks.tick(data=9)) == 1
@@ -85,6 +84,27 @@ def test_an_alert_that_was_read_or_deleted_does_not_come_back_while_the_disk_sta
     remove()
     disk_alert.reset_for_tests()
     assert disks.tick(data=8) == []
+
+
+def test_an_open_alert_follows_the_free_space(disks):
+    """#932: the same alert with the new number, in whole GiB from 10 on; not while a low disk gives no answer."""
+    disks.tick(data=9)
+    alert = Notification.objects.get().pk
+    assert '6.5 GiB free' in disks.tick(data=6.5)[0]
+    assert '12 GiB free' in disks.tick(data=12.3)[0]
+    assert '12 GiB free' in disks.tick(data=None)[0]
+    assert Notification.objects.get().pk == alert
+
+
+def test_real_folders_on_one_disk_make_one_sentence(disks, monkeypatch, tmp_path):
+    """#932: a folder that is not there yet counts for the disk of its parent."""
+    (tmp_path / 'scenes').mkdir()
+    monkeypatch.setattr(disk_alert, '_disk_of', REAL_DISK_OF)
+    monkeypatch.setattr(disk_reserve, 'free_bytes', lambda folder: 6 * GIB)
+    disks.use({'scenes': tmp_path / 'scenes', 'pictures': tmp_path / 'later' / 'media'})
+    (message,) = disks.tick()
+    assert message.startswith(
+        'The disk with the scenes and the finished pictures and videos is nearly full: 6.0 GiB free. Below')
 
 
 def test_several_disks_share_one_alert(disks):
