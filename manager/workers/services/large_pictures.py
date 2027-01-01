@@ -9,8 +9,8 @@ kept in ``large_picture_cache``.  A result Pillow has no reader for (EXR, HDR), 
 ``sequence_previews.MAX_PIXELS`` (#861) and one more than ``MAX_HEIGHT_PER_WIDTH`` times as tall as wide
 (#865) gets none, nor does one that asks for too much work (``picture_work``, #891, #896).  Of a JPEG that may be
 found out only when its picture is asked for, because the whole file is read for it; from then on it is not offered
-any more.  Colours are those of the small preview; the
-result's own colour profile is kept, and transparent parts are grey.
+any more.  Colours are those of the small preview; the result's own colour profile is kept, and transparent parts
+are grey.
 
 One picture is made at a time in the whole manager: an 8K result takes a few hundred MB of memory for a
 moment.  At most :data:`MAX_WAITING` more requests wait for their turn, each at most :data:`WAIT_SECONDS`;

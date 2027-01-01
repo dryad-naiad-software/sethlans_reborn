@@ -12,8 +12,10 @@ pictures.
 * **Entries.**  Programs write 10 to 60.  The TIFF library itself takes no directory of more than 4096.
 * **Values.**  Every number becomes a Python object.  The longest usual lists are the places and the lengths of the
   parts of the picture, and a transfer curve of 3 x 65536.
-* **Parts** (strips or tiles): at most one for each row of the picture, or a tile of 64 x 64.  They may not cover
-  the picture again and again either.
+* **Parts** (strips or tiles): at most one for each row of the picture, or a tile of 64 x 64.  Together they may not
+  cover the picture, or when they are packed read the file, again and again either.
+* **The entries that say where the parts are and how they are packed** must be there once, in a type Pillow reads:
+  it skips others, and the TIFF library, which unpacks the parts, could then go by another entry than Pillow.
 * **JPEG data** has scans in every part (see ``jpeg``).  Blender does not write it.
 """
 
@@ -27,16 +29,20 @@ MAX_ENTRIES = 4096
 MAX_NUMBERS = 500_000
 MAX_PARTS = 100_000
 MAX_DIRECTORIES = 8  # the usual ones are the picture's own, EXIF, GPS and one more
-MAX_COVERS = 2  # how often the parts may cover the whole picture
+MAX_COVERS = 2  # how often the parts may cover the whole picture, or the whole file when they are packed
 
 _PARTS = {273, 324}  # places of the strips, of the tiles
+_LENGTHS = {279, 325}  # lengths of the strips, of the tiles
+_ONCE = {259, *_PARTS, *_LENGTHS}  # 259: how the parts are packed
 _DIRECTORIES = {34665, 34853, 40965}  # EXIF, GPS, interoperability
 _PLAIN_BYTES = {1, 2, 7}  # bytes, text, anything else
-# The types of number Pillow reads (it leaves out entries of any other type), the whole ones with their format.
-_WHOLE = {3: 'H', 4: 'L', 8: 'h', 9: 'l', 13: 'L', 16: 'Q'}
-_NUMBERS = {*_WHOLE, 5, 6, 10, 11, 12}
+# The types of number Pillow reads (it leaves out entries of any other type): the whole ones with their format, then
+# fractions and decimal numbers.
+_WHOLE = {3: 'H', 4: 'L', 6: 'b', 8: 'h', 9: 'l', 13: 'L', 16: 'Q'}
+_NUMBERS = {*_WHOLE, 5, 10, 11, 12}
 
 TOO_MUCH = "the TIFF has far too much beside its picture"
+UNCLEAR = "the TIFF does not say clearly where its picture is"
 
 
 class _Reader:
@@ -74,19 +80,35 @@ class _Reader:
             return TOO_MUCH
         data = self.file.read(entries * self.entry.size)
         whole = len(data) // self.entry.size * self.entry.size
-        return next(filter(None, (self._entry(*one) for one in self.entry.iter_unpack(data[:whole]))), None)
+        rows = list(self.entry.iter_unpack(data[:whole]))
+        once = [tag for tag, *_ in rows if tag in _ONCE]
+        if len(once) > len(set(once)):
+            return UNCLEAR
+        return next(filter(None, (self._entry(*row) for row in rows)), None)
 
     def _entry(self, tag, kind, count, value):
         if kind in _PLAIN_BYTES:
             self.bytes += count
         elif kind in _NUMBERS:
             self.numbers += count
+        elif tag in _ONCE:
+            return UNCLEAR
         if tag in _PARTS and count > MAX_PARTS:
             return "the TIFF is cut into far too many pieces"
-        if self.numbers > MAX_NUMBERS or self.bytes > METADATA_BYTES or tag in _DIRECTORIES and count > 1:
+        if self.numbers > MAX_NUMBERS or self.bytes > METADATA_BYTES:
             return TOO_MUCH
-        if tag in _DIRECTORIES and count and kind in _WHOLE:
-            self.waiting.append(max(0, struct.unpack_from(self.order + _WHOLE[kind], value)[0]))
+        return self._follow(kind, count, value) if tag in _DIRECTORIES else None
+
+    def _follow(self, kind, count, value):
+        """Note the directory an entry names; Pillow goes to any whole number, also to 0."""
+        if not count or kind not in _WHOLE:
+            return None
+        form = self.order + _WHOLE[kind]
+        if count > 1 or struct.calcsize(form) > len(value):  # the place stands elsewhere in the file
+            return TOO_MUCH
+        place, = struct.unpack_from(form, value)
+        if place >= 0:  # the reader cannot go to another
+            self.waiting.append(place)
         return None
 
 
@@ -97,10 +119,29 @@ def refusal(file):
     return _Reader(file).refusal()
 
 
+def _numbers(image, tags):
+    """All values of these entries of the picture's directory."""
+    values = [image.tag_v2.get(tag, ()) for tag in tags]
+    return [number for value in values for number in (value if isinstance(value, tuple) else (value,))]
+
+
+def _packed_refusal(image):
+    """The TIFF library unpacks each part from its own place in the file."""
+    lengths, parts = _numbers(image, _LENGTHS), len(_numbers(image, _PARTS))
+    if not all(isinstance(length, int) and length >= 0 for length in lengths) or len(lengths) < parts > 1:
+        return UNCLEAR
+    if sum(lengths) > MAX_COVERS * image.fp.seek(0, os.SEEK_END):
+        return "the parts of the TIFF read its file again and again"
+    return None
+
+
 def pixels_refusal(image):
     """Why the pixels of the opened TIFF ``image`` must not be read, or ``None``."""
-    if 'jpeg' in str(image.info.get('compression')):
+    compression = str(image.info.get('compression'))
+    if 'jpeg' in compression:
         return "the TIFF holds JPEG data"
+    if compression != 'raw':
+        return _packed_refusal(image)
     covered = sum((right - left) * (bottom - top) for left, top, right, bottom in (part[1] for part in image.tile))
     if covered > MAX_COVERS * len(image.getbands()) * image.size[0] * image.size[1]:
         return "the parts of the TIFF cover its picture again and again"

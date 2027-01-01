@@ -22,6 +22,7 @@ FORMATS = ('PNG', 'JPEG', 'TIFF', 'BMP', 'TGA')
 PNG_PIECES = 'the PNG is cut into far too many pieces'
 PNG_BESIDE = 'the PNG has far too much beside its picture'
 TIFF_PIECES = 'the TIFF is cut into far too many pieces'
+TIFF_UNCLEAR = 'the TIFF does not say clearly where its picture is'
 TIFF_BESIDE = 'the TIFF has far too much beside its picture'
 
 
@@ -71,6 +72,20 @@ class _Tiff:
         mark = b'II' if self.order == '<' else b'MM'
         head = struct.pack(self.order + 'HHHQ', 43, 8, 0, first) if self.big else struct.pack(self.order + 'HL', 42, first)
         return mark + head + bytes(self.data[2 + len(head):])
+
+
+def _packed(lengths, *more, strips=40):
+    """A deflate TIFF whose ``strips`` all lie in the same place; ``lengths`` is ``(type, count, value or place)``."""
+    file = _Tiff()
+    data = zlib.compress(bytes(W * 2))
+    place = file.add(data.ljust(1000, b'\0'))
+    if lengths is None:
+        lengths = 4, strips, file.longs(*[1000] * strips)
+    first = file.directory(
+        (256, 3, 1, W), (257, 3, 1, strips * 2), (258, 3, 1, 8), (259, 3, 1, 8), (262, 3, 1, 1),
+        (273, 4, strips, file.longs(*[place] * strips) if strips > 1 else place), (277, 3, 1, 1), (278, 3, 1, 2),
+        *([(279, *lengths)] if lengths else []), *more)
+    return b'II' + struct.pack('<HL', 42, first) + bytes(file.data[8:])
 
 
 def _saved(format, image=None, **options):
@@ -126,6 +141,29 @@ def test_a_tiff_in_tiles_with_camera_data():
     assert _refusal(b'II' + struct.pack('<HL', 42, first) + bytes(file.data[8:])) is None
 
 
+@pytest.mark.parametrize('compression', ['tiff_lzw', 'tiff_adobe_deflate', 'tiff_deflate', 'packbits', 'lzma'])
+def test_an_ordinary_packed_tiff(compression):
+    """#896: many strips, each packed for itself."""
+    noise = Image.effect_noise((200, 300), 80).convert('RGB')
+    data = _saved('TIFF', noise, compression=compression, strip_size=200 * 3 * 4)
+    with Image.open(io.BytesIO(data)) as image:
+        assert len(image.tag_v2[279]) == 75
+    assert _refusal(data) is None
+
+
+@pytest.mark.parametrize('data, reason', [
+    pytest.param(_packed(None), 'the parts of the TIFF read its file again and again', id='one-place'),
+    pytest.param(_packed(()), TIFF_UNCLEAR, id='no-lengths'),
+    pytest.param(_packed((4, 1, 1000)), TIFF_UNCLEAR, id='too-few-lengths'),
+    pytest.param(_packed((11, 1, 1000), strips=1), TIFF_UNCLEAR, id='lengths-no-whole-numbers'),
+    pytest.param(_packed((), strips=1), None, id='one-strip-without-length'),
+])
+def test_the_parts_of_a_packed_tiff(data, reason, mocker):
+    """#896: each is unpacked from its own place, so together they may not read more than twice the file."""
+    mocker.patch('PIL.TiffImagePlugin.TiffImageFile.load')
+    assert _refusal(data) == reason
+
+
 @pytest.mark.parametrize('data, reason', [
     pytest.param(_png(_chunk(b'aaAa') * png.MAX_OTHER_CHUNKS), PNG_BESIDE, id='chunks-before'),
     pytest.param(_png(behind=_chunk(b'aaAa') * png.MAX_OTHER_CHUNKS), PNG_BESIDE, id='chunks-behind'),
@@ -148,9 +186,10 @@ def test_large_pieces_of_a_png_have_no_fixed_number(monkeypatch):
     assert _refusal(_png(behind=_chunk(b'IDAT', bytes(2048)) * 100)) == PNG_PIECES
 
 
-def _with_directory(tag, entries, big=True):
+def _with_directory(tag, entries, big=True, kind=4):
+    """The camera data in front, at place 16 or 8, which also fits the smallest type of number."""
     file = _Tiff(big=big)
-    return file.file((tag, 4, 1, file.directory(*entries)))
+    return file.file((tag, kind, 1, file.directory(*entries)))
 
 
 def _endless():
@@ -166,6 +205,11 @@ MANY = [(40000, 3, 1, 1)] * tiff.MAX_ENTRIES
     pytest.param(_Tiff(big=True).file(*MANY), TIFF_BESIDE, id='entries-bigtiff'),
     pytest.param(_Tiff().file(*MANY), TIFF_BESIDE, id='entries'),
     pytest.param(_with_directory(34665, [*MANY, (1, 3, 1, 1)]), TIFF_BESIDE, id='entries-of-exif'),
+    pytest.param(_with_directory(34665, [*MANY, (1, 3, 1, 1)], kind=6), TIFF_BESIDE, id='entries-of-exif-signed-byte'),
+    pytest.param(_Tiff().file((34665, 16, 1, 8)), TIFF_BESIDE, id='place-of-exif-stands-elsewhere'),
+    *(pytest.param(_Tiff().file((tag, 4, 1, 1), (tag, 4, 1, 1)), TIFF_UNCLEAR, id=f'{tag}-twice')
+      for tag in (259, 273, 279, 324, 325)),
+    *(pytest.param(_Tiff().file((tag, 17, 1, 1)), TIFF_UNCLEAR, id=f'{tag}-of-an-unknown-type') for tag in (279, 324, 325)),
     pytest.param(_with_directory(34853, [(2, 5, tiff.MAX_NUMBERS + 1, 16)], big=False), TIFF_BESIDE, id='numbers-of-gps'),
     pytest.param(_Tiff().file((282, 5, tiff.MAX_NUMBERS + 1, 8)), TIFF_BESIDE, id='numbers'),
     pytest.param(_Tiff().file((34675, 7, 33 * 1024 ** 2, 8)), TIFF_BESIDE, id='more-than-32-MiB'),
