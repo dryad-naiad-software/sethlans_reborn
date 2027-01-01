@@ -96,6 +96,9 @@ class SetupRun(LoopRun):
     def base_url(self) -> str:
         return f"https://127.0.0.1:{self.public_port}"
 
+    def manager_log_folder(self) -> Path:
+        return self.data_root / "manager" / "logs"
+
     def worker_config(self) -> dict:
         return json.loads((self.settings_dir / "worker" / "config.json").read_text(encoding="utf-8"))
 

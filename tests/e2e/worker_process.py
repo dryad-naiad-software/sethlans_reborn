@@ -89,7 +89,7 @@ def accept_pending_workers(session, base_url):
     return accepted
 
 
-def wait_for_worker(session, base_url, timeout=180, accept=True):
+def wait_for_worker(session, base_url, timeout=180, accept=True, worker_proc=None, manager_proc=None):
     """
     Poll the heartbeat list until a worker is enrolled and accepted.
 
@@ -98,11 +98,20 @@ def wait_for_worker(session, base_url, timeout=180, accept=True):
     shared place where the E2E harness does it. Pass ``accept=False`` to
     wait for the pending row and leave it pending.
 
+    With ``worker_proc`` an exit of the worker ends the wait at once, and any failure carries the
+    diagnosis of the processes given (#669; a worker still running is ended to get its stacks).
+
     Returns:
         dict: The first worker record in the wanted approval state.
     """
+    with explained(worker_proc, manager_proc):
+        return _wait_for_worker(session, base_url, timeout, accept, worker_proc)
+
+
+def _wait_for_worker(session, base_url, timeout, accept, worker_proc):
     wanted = "accepted" if accept else "pending"
     deadline = time.monotonic() + timeout
+    last_error = None
     while time.monotonic() < deadline:
         try:
             if accept:
@@ -122,16 +131,18 @@ def wait_for_worker(session, base_url, timeout=180, accept=True):
                     return found[0]
         except AssertionError:
             raise
-        except Exception:
-            pass
+            last_error = None if resp.status_code == 200 else f"HTTP {resp.status_code}"
+        except Exception as exc:
+            last_error = repr(exc)
+        fail_if_exited(worker_proc, f"its {wanted} row on the manager")
         time.sleep(2)
     raise TimeoutError(
-        f"No {wanted} worker appeared within {timeout}s"
+        f"No {wanted} worker appeared within {timeout}s (last request error: {last_error})"
     )
 
 
 def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path, timeout=180, wait_blender=True,
-                         worker_proc=None):
+                         worker_proc=None, manager_proc=None):
     """
     Seed the worker's benchmark rows before it can claim, then leave it accepted and enabled (BM-20).
 
@@ -155,12 +166,12 @@ def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path
 
     With ``worker_proc``, a Blender download failure in that worker's log ends the Blender wait at once (#227),
     an exit of the worker ends every wait at once, and any failure carries the worker's output and thread
-    stacks (#669; a worker still running is ended to get them).
+    stacks (#669; a worker still running is ended to get them); with ``manager_proc`` also the manager's side.
 
     Returns:
         dict: The accepted worker row (the Enable answer, or the Accept answer without ``wait_blender``).
     """
-    with explained(worker_proc):
+    with explained(worker_proc, manager_proc):
         # Imported here: ``enrollment_helpers`` imports ``process_manager``, which imports this module.
         from tests.e2e.enrollment_helpers import resolve_worker_config_path, wait_for_worker_config
         config = wait_for_worker_config(

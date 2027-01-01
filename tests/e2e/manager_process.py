@@ -129,6 +129,7 @@ def start_manager(env, port):
     proc = subprocess.Popen(cmd, **popen_kwargs)
     proc._log_files = (stdout_f, stderr_f)
     proc._caddy_proc = None
+    proc._db_path = env.get("SETHLANS_DB_NAME")  # for ``manager_diagnosis`` (#669)
     proc._waitress_public_port = waitress_public_port
     proc._waitress_internal_port = waitress_internal_port
     logger.info(

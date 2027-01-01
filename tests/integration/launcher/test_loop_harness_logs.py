@@ -3,8 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """``LoopRun.logs()`` carries the worker's own log (no process is started)."""
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from tests.integration.launcher._loop_harness import LoopRun
+from tests.integration.launcher.test_machine_loop_integration import _separate_manager_logs
 
 
 def _run(tmp_path, monkeypatch):
@@ -79,3 +83,24 @@ def test_logs_include_the_manager_log_with_secrets_redacted(tmp_path, monkeypatc
     assert "invalid token: ConnectionRefusedError" in text
     assert "next line stays" in text and "Token validation failed" in text
     assert "abcdefgh12345678" not in text and "dXNlcjpwYXNz" not in text
+
+
+def test_a_failed_wait_shows_the_other_manager_and_its_caddy(tmp_path, monkeypatch):
+    """#468: a worker enrolls with a manager beside the loop, so that manager's state, log and Caddy
+    join the error, masked; a log that cannot be read hides nothing else."""
+    run = _run(tmp_path / "root", monkeypatch)
+
+    def program(code, text):
+        return SimpleNamespace(proc=SimpleNamespace(poll=lambda: code), output=lambda: text)
+
+    manager = {"proc": program(None, "POST /api/enroll/ 200 password=hunter2"), "db": tmp_path / "none.sqlite3"}
+    front = program(1, "bind: address already in use")
+    run.extra_logs += [lambda: 1 / 0, lambda: _separate_manager_logs(manager, front)]
+
+    with pytest.raises(AssertionError, match="no heartbeat") as error, run.explained():
+        raise AssertionError("no heartbeat")
+
+    note, = error.value.__notes__
+    assert "ZeroDivisionError" in note and "database cannot be read" in note
+    assert "manager still running\nPOST /api/enroll/ 200" in note and "hunter2" not in note
+    assert "Caddy exited with code 1\nbind: address already in use" in note
