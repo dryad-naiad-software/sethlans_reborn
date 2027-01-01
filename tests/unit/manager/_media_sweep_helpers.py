@@ -6,7 +6,7 @@ Shared set-up of the start sweep unit tests (video-output VO-DEL-6): a
 temporary ``MEDIA_ROOT`` with real files, and the sweep's database reads
 mocked where the sweep makes them (the manager id, the ``Project``
 queries, the installed models' file fields and the version sweep, which
-has its own tests).  "Old" means a modification time two hours back.
+has its own tests).  "Old" means a modification time 31 days back (#927).
 """
 
 import os
@@ -38,9 +38,9 @@ def make(media, *names):
     return paths
 
 
-def age(media, *names):
-    """Set each name's modification time two hours back (children before their folders)."""
-    old = time.time() - 7200
+def age(media, *names, days=31):
+    """Set each name's modification time ``days`` back (children before their folders)."""
+    old = time.time() - days * 86400
     for name in names:
         os.utime(media.joinpath(*name.split('/')), (old, old))
 
@@ -57,11 +57,12 @@ def file_model(values):
 
 
 def make_media(settings, tmp_path):
-    """A temporary ``MEDIA_ROOT`` whose marker names this manager."""
+    """A temporary ``MEDIA_ROOT`` whose marker names this manager, and an empty ``SCENE_ROOT``."""
     root = tmp_path / 'media'
     root.mkdir()
     (root / media_sweep.MARKER).write_text(MANAGER, encoding='utf-8')
     settings.MEDIA_ROOT = str(root)
+    settings.SCENE_ROOT = tmp_path / 'scenes'
     return root
 
 

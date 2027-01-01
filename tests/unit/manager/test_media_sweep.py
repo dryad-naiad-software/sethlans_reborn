@@ -125,13 +125,14 @@ def test_a_marker_that_is_not_a_regular_file_sweeps_nothing(media, orm, mocker, 
 
 
 def test_only_old_folders_of_deleted_projects_are_removed(media, orm):
-    """VO-DEL-6 step 3: an old canonical-UUID folder with no project goes, in assets/ and sequences/; a young
-    one, a live project's, one created since the listing, an 8-character one and a dashless one stay."""
+    """VO-DEL-6 step 3, #927: an old canonical-UUID folder with no project goes, in assets/ and sequences/; a young
+    one (29 days), a live project's, one created since the listing, an 8-character one and a dashless one stay."""
     hex_form = uuid.UUID(GONE).hex  # a deleted project's id, but not in the canonical text
     folders = [f'assets/{GONE}', f'sequences/{GONE}', f'assets/{LIVE}', f'assets/{RACED}', 'assets/abcd1234',
                f'assets/{hex_form}']
     make(media, *(f'{folder}/file.bin' for folder in folders), f'assets/{YOUNG}/file.bin')
-    age(media, *folders)
+    age(media, *(f'{folder}/file.bin' for folder in folders), *folders)
+    age(media, f'assets/{YOUNG}/file.bin', f'assets/{YOUNG}', days=29)
 
     result = media_sweep.sweep_at_start()
 
@@ -141,21 +142,40 @@ def test_only_old_folders_of_deleted_projects_are_removed(media, orm):
     assert sorted(os.listdir(media / 'assets')) == sorted([LIVE, RACED, 'abcd1234', hex_form, YOUNG])
 
 
-def test_only_old_unreferenced_files_of_a_live_project_are_removed(media, orm):
-    """VO-DEL-6 step 4, #224: an old file no record names goes (a nested manifest.txt too); the referenced
-    file (stored with forward slashes), a young file and the folder's own manifest.txt stay."""
+def test_an_old_folder_stays_while_something_in_it_is_young(media, orm, mocker):
+    """#927: a folder's own time does not change when a file further down is written, so it is as old as the
+    newest entry in it.  It is counted once, as kept, and the warning names both counts and the 30 days."""
+    names = [f'assets/{GONE}/old.png', f'assets/{GONE}/outputs/new.png', f'assets/{LIVE}/new.png']
+    kept = make(media, *names)
+    age(media, names[0])
+    age(media, *names[1:], days=29)
+    age(media, f'assets/{GONE}/outputs', f'assets/{GONE}')
+    log = mocker.patch.object(media_sweep, 'logger')
+
+    assert media_sweep.sweep_at_start()['folders'] == 0
+
+    assert all(path.is_file() for path in kept)
+    log.warning.assert_called_once_with(ANY, 1, 1, 30)
+
+
+def test_only_old_unreferenced_files_of_a_live_project_are_removed(media, orm, mocker):
+    """VO-DEL-6 step 4, #224, #927: an old file no record names goes (a nested manifest.txt too); the referenced
+    file (stored with forward slashes) and the folder's own manifest.txt stay; with nothing kept for its age
+    there is no warning."""
     old = [REFERENCED, f'assets/{LIVE}/outputs/x/old.png', f'assets/{LIVE}/outputs/x/manifest.txt',
            f'assets/{LIVE}/manifest.txt']
-    make(media, *old, f'assets/{LIVE}/young.png')
+    make(media, *old)
     age(media, *old)
+    log = mocker.patch.object(media_sweep, 'logger')
 
     result = media_sweep.sweep_at_start()
 
     assert result['files'] == 2
     assert not os.path.lexists(media / 'assets' / LIVE / 'outputs' / 'x' / 'old.png')
     assert not os.path.lexists(media / 'assets' / LIVE / 'outputs' / 'x' / 'manifest.txt')
-    for name in (REFERENCED, f'assets/{LIVE}/manifest.txt', f'assets/{LIVE}/young.png'):
+    for name in (REFERENCED, f'assets/{LIVE}/manifest.txt'):
         assert media.joinpath(*name.split('/')).is_file(), name
+    log.warning.assert_not_called()
     orm.model._base_manager.order_by.return_value.filter.assert_called_once_with(Q(thumbnail__startswith='assets'))
 
 

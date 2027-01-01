@@ -36,7 +36,9 @@ from ..serializers.unreal_measurement import (
     PilotGpuSerializer, PilotResultRequestSerializer, PilotResultResponseSerializer,
     PilotShotSerializer,
 )
-from ..services.deleted_piece import is_piece_of_parent, refresh_parent_of_deleted
+from ..services.animation_video_writes import Refused
+from ..services.deleted_files import remove_with_rows
+from ..services.deleted_piece import is_piece_of_parent, refresh_parent_of_deleted, refuse_while_building
 from ..services.job_kind_rules import (
     done_only_by_result, never_requeued, pilot_done_message, pilot_requeue_message,
 )
@@ -44,7 +46,6 @@ from ..services.pilot_result import record_pilot_result
 from ..services.render_records import lock_and_record_deleted, record_exits
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import before_shots_job_delete
-from ..services.sequence_previews import remove_with_job
 from ..services.streaming_retry import warn_failed_second_tests
 from ..strict_json import unknown_keys
 
@@ -93,6 +94,13 @@ def _open_pilot_record(job):
 class JobPilotActionsMixin:
     """Adds the worker's ``pilot_result`` action and the locked delete to ``JobViewSet``."""
 
+    def destroy(self, request, *args, **kwargs):
+        """Delete the job; 409 ``{"error": ...}`` while a file is built from it (#929)."""
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except Refused as refused:
+            return Response({'error': refused.message}, status=refused.status)
+
     def perform_destroy(self, instance):
         """Lock the job row before deleting it (FR-PM-10 lock order).
 
@@ -105,20 +113,29 @@ class JobPilotActionsMixin:
         refreshed in the same transaction, after the Job row is gone and so
         in the order Job -> parent (#862).  A single job of another renderer
         needs only its own lock, for the render history (#885).
+
+        The job's own files go on commit (#929); a piece's frames are rows
+        of the version and stay (``SET_NULL``).
+
+        Raises:
+            Refused: a file is being built from the piece (409).
         """
+        own_row = Job.objects.filter(pk=instance.pk)
         if not measures_pilots(instance.renderer) and not is_piece_of_parent(instance):
             with transaction.atomic():
-                lock_and_record_deleted(Job.objects.filter(pk=instance.pk))
+                lock_and_record_deleted(own_row)
+                remove_with_rows(own_row)
                 return super().perform_destroy(instance)
         with transaction.atomic():
-            take_write_lock(Job.objects.filter(pk=instance.pk))  # SQLite: a write transaction from the start
+            take_write_lock(own_row)  # SQLite: a write transaction from the start
             locked = lock_own_rows(Job.objects).filter(pk=instance.pk).first()
             if locked is not None:
+                refuse_while_building(locked)
                 if locked.unreal_kind == UnrealKind.SHOTS:
                     # FR-SD-9: its discovery fails after commit.
                     before_shots_job_delete(locked)
                 record = _open_pilot_record(locked)
-                remove_with_job(locked)  # #861
+                remove_with_rows(own_row, empty_folders=not is_piece_of_parent(locked))
                 record_exits(locked.pk, RecordResult.CANCELED)
                 instance.delete()
                 refresh_parent_of_deleted(locked)

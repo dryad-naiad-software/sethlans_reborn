@@ -245,8 +245,7 @@ def _dispatch(args, setup_env) -> int:
     if data_dir is None:
         return _already_running(args)
     if args.reset_setup:
-        reset_setup.reset_stopped()
-        print(reset_setup.DONE)
+        reset_setup.reset_from_command_line()
     return _boot(args, data_dir)
 
 

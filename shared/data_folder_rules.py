@@ -38,6 +38,9 @@ _POSIX_SYSTEM_PREFIXES = (
 )
 _RUN_MEDIA = Path("/run/media")
 
+MARKER_NAME = ".sethlans-data"
+COMPONENTS = ("manager", "worker")
+
 
 class DataFolderError(Exception):
     """A data folder that must not be used, or could not be made owner-only."""

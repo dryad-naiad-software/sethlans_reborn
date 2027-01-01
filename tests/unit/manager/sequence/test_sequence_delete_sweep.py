@@ -16,8 +16,9 @@ import os
 import pytest
 
 from tests.unit.manager._blender_cache_links import make_link
+from tests.unit.manager._media_sweep_helpers import age
 from workers.services import sequence_delete
-from workers.services.media_sweep_folders import SweepBudget
+from workers.services.media_sweep_age import SweepBudget
 
 KINDS = ['junction', 'symlink']
 
@@ -54,6 +55,7 @@ def test_sweep_skips_a_linked_project_folder(settings, tmp_path, mocker, kind):
     media = tmp_path / 'media'
     root = media / 'sequences'
     (root / 'real' / '5').mkdir(parents=True)
+    age(root, 'real/5')
     target = media / 'elsewhere'
     (target / '7').mkdir(parents=True)
     (target / '7' / 'frame.png').write_bytes(b'png')
@@ -65,7 +67,7 @@ def test_sweep_skips_a_linked_project_folder(settings, tmp_path, mocker, kind):
     model.objects.filter.return_value.values_list.return_value = []
     removal = mocker.spy(sequence_delete, '_remove_folder')
 
-    assert sequence_delete.remove_orphan_folders() == 1
+    assert sequence_delete.remove_orphan_folders(SweepBudget(60)) == 1
 
     assert [call.args for call in removal.call_args_list] == [('real', 5)]
     assert not os.path.lexists(root / 'real' / '5')
@@ -79,6 +81,7 @@ def test_sweep_with_a_spent_budget_counts_instead_of_removing(settings, tmp_path
     root = tmp_path / 'media' / 'sequences'
     (root / 'p1' / '5').mkdir(parents=True)
     (root / 'p1' / '6').mkdir()
+    age(root, 'p1/5', 'p1/6')
     settings.MEDIA_ROOT = str(tmp_path / 'media')
     mocker.patch.object(sequence_delete, 'checked_path', return_value=str(root))
     model = mocker.patch.object(sequence_delete, 'SequenceSubmission')

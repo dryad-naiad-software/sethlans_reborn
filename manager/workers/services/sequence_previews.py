@@ -113,10 +113,3 @@ def make_preview(job_pk):
             _store(job, project_id, content)
     finally:
         _remove_leftovers(project_id, job.sequence_submission_id)
-
-
-def remove_with_job(job):
-    """Remove the preview of the locked piece ``job`` once its delete commits; its frames stay (``SET_NULL``)."""
-    name = job.thumbnail.name if is_piece(job) and job.thumbnail else ''
-    if name:
-        transaction.on_commit(lambda: _storage().delete(name), robust=True)

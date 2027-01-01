@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import data_folder, owner_only_acl
+from shared import data_folder, data_folder_rules, owner_only_acl
 from tests.unit._off_system_tmp import off_system_tmp_path_fixture
 from tests.unit.shared._data_folder_helpers import make_link, override_owner, own_dir, windows_owner
 
@@ -184,8 +184,8 @@ class TestInstallFolder:
     @pytest.fixture
     def frozen(self, mocker, tmp_path):
         install = tmp_path / "Sethlans"
-        mocker.patch.object(data_folder.frozen_paths, "is_frozen", return_value=True)
-        mocker.patch.object(data_folder.frozen_paths, "get_install_root", return_value=install / "bin")
+        mocker.patch.object(data_folder_rules.frozen_paths, "is_frozen", return_value=True)
+        mocker.patch.object(data_folder_rules.frozen_paths, "get_install_root", return_value=install / "bin")
         return install
 
     def test_from_source_there_is_no_install_folder(self):

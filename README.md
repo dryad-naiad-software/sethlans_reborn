@@ -234,6 +234,8 @@ If the tiles of a tiled job or an animation frame cannot be joined, it ends in `
 - **A tile image is missing or damaged:** requeue the tiled job or animation. Only the tiles that cannot be used are rendered again.
 - **A tile's job was deleted:** create the tiled job or animation again.
 
+**Deleting:** Deleting a render or a single job also removes its picture files and videos. Only a piece of an Unreal version leaves its frames: they belong to the version and go when the version is deleted. A job cannot be deleted while an image, video or sound is being made from it. Deleting a scene deletes its renders too, with their files. A file in use at that moment stays and is removed at a later start, once it is 30 days old.
+
 **Deleting one piece:**
 You can delete a single job of a larger render. The larger render then goes on with what is left:
 
@@ -639,6 +641,39 @@ What goes, each folder with everything in it:
 The data folder and the settings folder themselves are then removed only if they are empty. Anything else in them stays, and the command lists what it removed and what it left, with the reason. A folder that is a link, is owned or changeable by another account, or shows no sign of being Sethlans's is not touched.
 
 `--remove-data` exits 0 when done (files that are not Sethlans's may stay), 1 when something could not be removed or was refused, and 2 when the whole run was refused. It uses `SETHLANS_SETTINGS_DIR` when set; the uninstallers clear it, so they always use the account's own settings folder. A `sethlans.ini` that `SETHLANS_SETTINGS_FILE` puts outside the settings folder is not removed.
+
+#### Backup and restore
+
+Sethlans has no backup function of its own. With the built-in SQLite database, a backup is a copy of its folders, made while Sethlans is stopped. Copying a stopped manager and putting it back, also at another place, was tried from source on Windows; an installed Sethlans and the other systems were not tried yet.
+
+| | Where | What is in it |
+|---|---|---|
+| Settings folder | `%LOCALAPPDATA%\Sethlans` (Windows), `~/Library/Application Support/Sethlans` (macOS), `$XDG_DATA_HOME/sethlans` or `~/.local/share/sethlans` (Linux) | `sethlans.ini`, `manager/secret_key`, `manager/tls/` (the certificate that the workers trust), `worker/config.json` |
+| Data folder | the settings folder, or `data_dir` under `[paths]` in `sethlans.ini` if you chose another one in setup | `manager/db.sqlite3` with `db.sqlite3-wal` and `db.sqlite3-shm`, `manager/media/` (pictures and videos), `manager/scenes/` |
+
+**Backup:**
+
+1. Quit Sethlans in the tray menu and wait until its icon is gone.
+2. Copy the whole settings folder, and the data folder if it is another one. Always keep `db.sqlite3`, `db.sqlite3-wal` and `db.sqlite3-shm` together: the newest data can still be in the `-wal` file. Your own certificate files, if `[tls]` names any, lie outside both folders; copy them too.
+3. Start Sethlans again.
+
+The backup holds secrets in plain form: the certificate's private key, the workers' tokens and the enrollment key. Store it as safely as the manager itself. Unreal project archives on your share are not part of it.
+
+**Restore:**
+
+1. Install the same or a newer version, and do not go through setup. Quit Sethlans if it runs.
+2. Move any existing settings and data folder away; do not copy into them.
+3. Before the first start, copy the folders back as the account that will run Sethlans, not as administrator or with `sudo`.
+4. If the data folder is at another place now, change `data_dir` in `sethlans.ini`.
+5. Start Sethlans, sign in and check that a finished picture opens and the machines come online. Workers look for the manager at the address they enrolled with, so give the computer its old name or address.
+
+Never run the old and the restored manager at the same time.
+
+Restore the database together with `media` and `scenes`. If you put an older database over newer files, the manager does not know those files. It keeps each of them until it is 30 days old, counts them in one warning in its log at the start, and removes them at a start after that. Keep your own copy of the newer files if any of them is older.
+
+After setup, Sethlans never makes a missing data folder anew: when the folder in `data_dir` is missing or holds no Sethlans data, it does not start, and the tray names the folder. Connect the drive, or correct `data_dir` in `sethlans.ini`. Sethlans looks for the folder every 30 seconds and goes on by itself once it is there, for example when a network drive connects late; Restart in the tray menu tries at once. When `sethlans.ini` cannot be read or belongs to another account, for example after a restore as administrator, Sethlans does not start either and says why; correct the file, then choose Restart.
+
+With PostgreSQL or MySQL the folders do not hold the database: back it up with the database's own tools while Sethlans is stopped, and restore it before the manager's first start.
 
 ### Option B: Docker (server deployment)
 

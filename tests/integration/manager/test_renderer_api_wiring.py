@@ -115,7 +115,7 @@ class TestImmutability:
     def test_asset_cannot_move_to_other_renderer_project(self, admin_client, asset, unreal_project):
         resp = admin_client.patch(f'{ASSETS_URL}{asset.pk}/', {'project': str(unreal_project.pk)}, format='multipart')
         assert resp.status_code == 400
-        assert resp.data == {'project': ["Cannot move an asset to a project of a different renderer."]}
+        assert resp.data == {'project': ["Cannot move an asset to another project."]}
 
     def test_delivery_field_frozen_once_a_job_references_the_asset(self, admin_client, asset):
         _job(asset)
@@ -138,7 +138,7 @@ class TestImmutability:
         job = _job(asset)
         resp = admin_client.patch(f'{JOBS_URL}{job.pk}/', {'asset_id': unreal_asset.pk}, format='json')
         assert resp.status_code == 400
-        assert resp.data == {'asset_id': ["Cannot move a job to an asset of a different renderer."]}
+        assert resp.data == {'asset_id': ["Cannot move a job to an asset of another project."]}
 
     def test_blender_to_blender_asset_move_is_allowed(self, admin_client, asset, project):
         other = Asset.objects.create(name='WiringOther', project=project, blend_file=_blend())

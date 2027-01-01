@@ -33,7 +33,8 @@
    ``SCENE_ROOT/<project uuid>`` (Blender scenes SC-UP-10, which amends
    VO-DEL-5), through :mod:`.media_remove` (a link there is removed as a
    link only), and nothing else.  A failure is logged; what is left is
-   removed by the next start sweep (``media_sweep``).
+   removed by a start sweep once it is 30 days old (``media_sweep_age``,
+   #927).
 """
 
 import logging
@@ -51,6 +52,7 @@ from ..renderers import UnsupportedRendererError, get_strategy
 from . import media_remove
 from .animation_video_writes import Refused
 from .delete_locks import lock_for_delete, lock_renders
+from .media_sweep_age import KEEP_UNKNOWN_DAYS
 from .row_locks import lock_own_rows
 from .scene_folder_delete import remove_scene_folder
 from .sequence_delete import items_assembling
@@ -116,7 +118,7 @@ def remove_project_folders(project_pk):
     """VO-DEL-2 step 4: remove ``assets/<uuid>`` and ``sequences/<uuid>``; returns how many are gone.
 
     Each failure is logged (``media_remove`` logs the reason) and left for
-    the next start sweep; nothing outside those two folders is touched.
+    the start sweep; nothing outside those two folders is touched.
     """
     name = str(uuid.UUID(str(project_pk)))
     gone = 0
@@ -130,8 +132,8 @@ def remove_project_folders(project_pk):
             gone += 1
             logger.info("Removed %s/%s of deleted project %s.", root_name, name, name)
         else:
-            logger.warning("Could not remove %s/%s of deleted project %s; the next start sweep removes it.",
-                           root_name, name, name)
+            logger.warning("Could not remove %s/%s of deleted project %s; a server start removes it once it is "
+                           "%s days old.", root_name, name, name, KEEP_UNKNOWN_DAYS)
     return gone
 
 

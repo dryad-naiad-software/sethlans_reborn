@@ -12,7 +12,9 @@ launcher can all import them.
   ``[first_admin]`` or the ``SETHLANS_ADMIN_*`` variables are not usable,
   or the local worker could not be trusted).
 * 12: there is no usable admin account after the first-start step.
-* 13: the configured data folder cannot be used.
+* 13: the configured data folder is missing or cannot be used, or the
+  settings file cannot be used (#928). The worker ends with the same code
+  when its data folder is missing. A restart cannot help.
 * 14: a person shut Sethlans down in the web app (#887); the launcher quits.
   Never the code of a crash or a kill.
 

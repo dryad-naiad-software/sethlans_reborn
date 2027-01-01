@@ -14,13 +14,14 @@ and stay.  After commit the storage folder
 ``sequences/<project>/<submission>/`` is removed through
 :mod:`.media_remove` (unresolved path, parent checked, a link removed as a
 link only, #393) and the project manifest is refreshed, even when the
-folder cannot be removed yet; such a folder is removed at the next server
-start (:func:`remove_orphan_folders`, from the start hook).  A work-queue task
+folder cannot be removed yet; such a folder is removed at a later server
+start, once it is 30 days old (:func:`remove_orphan_folders`, #927).  A work-queue task
 for a deleted version finds no row and does nothing.
 """
 
 import logging
 import os
+import time
 
 from django.db import transaction
 from django.db.models import Q
@@ -30,6 +31,7 @@ from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..models.upload_paths_sequence import checked_path, submission_dir
 from ..parent_status import lock_parent, take_write_lock
 from . import media_remove
+from .media_sweep_age import KEEP_UNKNOWN_DAYS, may_remove_folder
 from .row_locks import lock_own_rows
 from .sequence_sound import RetryRefused
 
@@ -68,7 +70,7 @@ def _remove_folder(project_id, submission_id):
     and logged; a link or junction at the folder's place is removed as a
     link only, never what it points to (#393).  A folder that cannot be
     removed now (on Windows a file a zip download still has open) is logged
-    and left for :func:`remove_orphan_folders` at the next start; a plain
+    and left for :func:`remove_orphan_folders` at a later start; a plain
     file in the folder's place is logged and left (the sweep lists folders only).
     """
     try:
@@ -79,11 +81,17 @@ def _remove_folder(project_id, submission_id):
         return False
     if not gone:
         logger.warning("Could not remove the storage of sequence submission %s (reason logged above); "
-                       "a version folder left there is removed at the next server start, anything else stays.",
-                       submission_id)
+                       "a version folder left there is removed at a server start once it is %s days old, anything else stays.",
+                       submission_id, KEEP_UNKNOWN_DAYS)
         return False
     logger.info("Removed the files of sequence submission %s.", submission_id)
     return True
+
+
+def remove_folders(project_id, submission_ids):
+    """After the commit of a scene's delete: the folders of its versions (#929)."""
+    for submission_id in submission_ids:
+        _remove_folder(project_id, submission_id)
 
 
 def _after_delete(project_id, submission_id):
@@ -107,10 +115,11 @@ def _version_ids(project_dir):
                 and (_is_link(entry) or entry.is_dir(follow_symlinks=False))]
 
 
-def _orphans(root):
+def _orphans(root, kept_folders):
     """``(project folder name, submission id)`` of version folders under ``root`` with no submission row.
 
-    A project folder that is a link or junction is never entered (#393).
+    A project folder that is a link or junction is never entered (#393), nor
+    is an unknown project's folder that step 3 kept as a whole (#927).
     """
     found = []
     with os.scandir(root) as entries:
@@ -119,7 +128,7 @@ def _orphans(root):
         if _is_link(entry):
             logger.warning("Not sweeping the sequence folder %s: it is a link.", entry.name)
             continue
-        if not entry.is_dir(follow_symlinks=False):
+        if not entry.is_dir(follow_symlinks=False) or f'sequences/{entry.name}' in kept_folders:
             continue
         ids = _version_ids(entry.path)
         alive = set(SequenceSubmission.objects.filter(pk__in=ids).values_list('pk', flat=True))
@@ -127,14 +136,25 @@ def _orphans(root):
     return found
 
 
-def remove_orphan_folders(budget=None):
+def _old_enough(root, project, pk, now, budget):
+    path = os.path.join(root, project, str(pk))
+    try:
+        status = os.lstat(path)
+    except OSError as exc:
+        logger.warning("Could not check the version folder %s/%s: %s", project, pk, exc.__class__.__name__)
+        return False
+    return may_remove_folder(path, f'sequences/{project}/{pk}', status, now, budget)
+
+
+def remove_orphan_folders(budget):
     """Server start (media sweep step 5): remove version folders whose submission was deleted; returns how many.
 
     Skipped when the database has no submission at all: a swapped or empty
-    database must never wipe every version folder.  Each removal is logged
-    with the folder's ids.  Once ``budget`` (a ``media_sweep_folders.SweepBudget``)
-    is spent, each folder not yet removed is counted in ``budget.left`` and
-    left for the next start.
+    database must never wipe every version folder.  A folder goes only when
+    it is old with everything in it (``media_sweep_age``, #927); each removal
+    is logged with the folder's ids.  Once ``budget`` (a
+    ``media_sweep_age.SweepBudget``) is spent, each old folder not yet removed
+    is counted in ``budget.left`` and left for the next start.
     """
     try:
         root = checked_path(_storage(), 'sequences')
@@ -145,12 +165,9 @@ def remove_orphan_folders(budget=None):
     if not SequenceSubmission.objects.exists():
         logger.info("Not sweeping sequence folders: the database has no sequence submission.")
         return 0
-    removed = 0
-    for project, pk in _orphans(root):
-        if budget is not None and budget.spent():
-            budget.skip()
-            continue
-        if _remove_folder(project, pk):
+    now, removed = time.time(), 0
+    for project, pk in _orphans(root, budget.kept_folders):
+        if _old_enough(root, project, pk, now, budget) and _remove_folder(project, pk):
             removed += 1
             logger.info("Start sweep removed the folder of deleted sequence submission %s (project %s).", pk, project)
     return removed

@@ -15,7 +15,7 @@ By exit code:
 * worker 0 (on POSIX a SIGTERM, a session end or a plain ``kill``; the
   worker exits 0 only after a shutdown request, including its page's
   "shut down" action): ``STOPPED``, not restarted;
-* worker 4 or 5, manager 11 or 13: ``NOT_RESTARTABLE``, a restart cannot
+* worker 4, 5 or 13, manager 11 or 13: ``NOT_RESTARTABLE``, a restart cannot
   help until the person changes something;
 * manager 12 (no usable admin): ``NO_ADMIN``, the loop goes back to setup;
 * manager 14 (a person shut Sethlans down in the web app, #887):
@@ -61,7 +61,7 @@ SHUT_DOWN = "shut_down"
 LABELS = {MANAGER: "The manager", WORKER: "The worker", FRONT_DOOR: "The front door"}
 _NOT_RESTARTABLE_CODES = {
     MANAGER: frozenset({EXIT_FIRST_START_FAILED, EXIT_DATA_FOLDER}),
-    WORKER: frozenset({WORKER_ENROLL_FAILED, WORKER_PASSWORD_FAILED}),
+    WORKER: frozenset({WORKER_ENROLL_FAILED, WORKER_PASSWORD_FAILED, EXIT_DATA_FOLDER}),
 }
 
 

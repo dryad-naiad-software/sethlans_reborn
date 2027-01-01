@@ -5,7 +5,7 @@
 Scene folders on project delete and at start (Blender scenes SC-UP-10,
 test 13a, AC-9a): ``SCENE_ROOT/<uuid>`` goes with its Blender project (a
 link there only as a link); the start sweep removes deleted projects'
-folders and unreferenced files over an hour old, only when the media
+folders and unreferenced files over 30 days old (#927), only when the media
 marker allows it, and always empties ``upload-tmp/``.
 """
 import os
@@ -16,7 +16,7 @@ import pytest
 
 from workers.models import Project
 from workers.services import media_sweep, media_sweep_scenes, project_delete
-from workers.services.media_sweep_folders import SweepBudget
+from workers.services.media_sweep_age import SweepBudget
 
 from .scene_helpers import scene_asset
 from .scene_links import folder_link
@@ -24,8 +24,8 @@ from .scene_links import folder_link
 pytestmark = pytest.mark.django_db
 
 
-def _old(*paths):
-    stamp = time.time() - 7200
+def _old(*paths, days=31):
+    stamp = time.time() - days * 86400
     for path in paths:
         os.utime(path, (stamp, stamp))
 
@@ -71,13 +71,18 @@ def scene_tree(project, scene_roots):
         'referenced old': referenced, 'other name': _file(root / 'notes' / 'x.txt'),
     }
     _old(tree['deleted old'], gone_old, tree['orphan old'], referenced, root / 'notes')
+    _old(tree['orphan young'], tree['deleted young'], days=29)
+    _old(gone_young)  # its own time is old, the file in it is not
     return root, tree
 
 
 def test_the_sweep_removes_only_old_unreferenced_scene_entries(scene_tree):
-    """SC-UP-10: an old folder of no project and an old unreferenced file go; young, referenced and others stay."""
+    """SC-UP-10, #927: an old folder of no project and an old unreferenced file go; young ones (29 days) stay
+    and are counted as kept; referenced and others stay."""
     root, tree = scene_tree
-    folders, files = media_sweep_scenes.sweep_scenes(SweepBudget(60))
+    budget = SweepBudget(60)
+    folders, files = media_sweep_scenes.sweep_scenes(budget)
+    assert (budget.kept_folders, budget.kept_files) == ({f"scenes/{tree['deleted young'].parent.name}"}, 1)
     assert (folders, files) == (1, 1)
     assert not tree['deleted old'].parent.exists() and not tree['orphan old'].exists()
     for name in ('deleted young', 'orphan young', 'referenced old', 'other name'):

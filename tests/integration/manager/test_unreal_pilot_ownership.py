@@ -138,7 +138,7 @@ class TestCreateOnlyLinks:
     def test_shared_asset_cannot_move_to_another_project(self, admin_client, asset):
         other = unreal_project(name='OtherProj')
         resp = admin_client.patch(f'/api/assets/{asset.pk}/', {'project': str(other.pk)}, format='multipart')
-        assert (resp.status_code, resp.data) == (400, {'project': ["Cannot move an Unreal asset to another project."]})
+        assert (resp.status_code, resp.data) == (400, {'project': ["Cannot move an asset to another project."]})
 
     def test_same_asset_and_project_are_accepted(self, admin_client, asset):
         job = created_job(admin_client, asset)

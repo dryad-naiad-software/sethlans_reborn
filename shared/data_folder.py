@@ -29,7 +29,9 @@ setup form; nothing is taken over half-way silently.
 
 :func:`ensure_configured_data_root` is the run-time creation point for a
 data folder chosen in setup (``[paths] data_dir``): the manager calls it
-before it creates its own folders under the data folder.
+before it creates its own folders under the data folder. Once setup is
+finished it creates no data folder that is gone
+(``shared.data_folder_presence``, #928).
 """
 import errno
 import os
@@ -39,8 +41,11 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from shared import frozen_paths, owner_only_acl
+from shared import owner_only_acl
+from shared.data_folder_presence import deciding_data_root, require_present
 from shared.data_folder_rules import (  # noqa: F401 - re-exported API
+    COMPONENTS,
+    MARKER_NAME,
     DataFolderError,
     install_dir,
     is_link,
@@ -50,9 +55,7 @@ from shared.data_folder_rules import (  # noqa: F401 - re-exported API
     parent_problems,
 )
 
-MARKER_NAME = ".sethlans-data"
 MARKER_TEXT = b"This folder holds Sethlans data (manager/ and worker/).\n"
-COMPONENTS = ("manager", "worker")
 LOW_SPACE_BYTES = 20 * 1000 ** 3  # 20 GB: below this the form warns
 
 
@@ -214,14 +217,12 @@ def ensure_configured_data_root(component: str) -> Optional[Path]:
     A no-op (``None``) when no data folder is configured, or when
     ``SETHLANS_DATA_ROOT`` or ``SETHLANS_{COMPONENT}_DATA_DIR`` overrides
     it (an operator's or Docker's choice, outside setup). Raises
-    :class:`DataFolderError` (or ``ValueError`` for a relative path).
+    :class:`DataFolderError` (or ``ValueError`` for a relative path), and its
+    ``DataFolderMissingError`` when setup is finished and the folder is
+    missing or holds no Sethlans data: that one is never made anew (#928).
     """
-    if frozen_paths.env_path(f"SETHLANS_{component.upper()}_DATA_DIR") is not None:
-        return None
-    if frozen_paths.env_path(frozen_paths.DATA_ROOT_ENV) is not None:
-        return None
-    from shared import settings_file  # late: settings_file imports frozen_paths
-    configured = settings_file.configured_data_root()
+    configured = deciding_data_root(component)
     if configured is None:
         return None
+    require_present(component)
     return prepare_data_root(configured)
