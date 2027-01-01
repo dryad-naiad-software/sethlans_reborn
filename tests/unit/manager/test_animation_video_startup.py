@@ -90,3 +90,12 @@ class TestResetInterruptedAssemblies:
         log = mocker.patch.object(video_startup.logger, 'info')
         assert video_startup.reset_interrupted_assemblies() == 0
         log.assert_not_called()
+
+    def test_911_an_error_after_the_limit_is_not_tried_again(self, mocker, query):
+        """The web pages wait for the start steps: after 21 s no pause and no second try."""
+        mocker.patch('workers.video_retry.time').monotonic.side_effect = [0, 21]
+        wait = mocker.patch('workers.video_retry.wait')
+        query.return_value.update.side_effect = OperationalError('database is locked')
+        assert video_startup.reset_interrupted_assemblies() == 0
+        query.return_value.update.assert_called_once()
+        wait.assert_not_called()
