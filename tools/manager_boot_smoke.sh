@@ -727,7 +727,7 @@ else:
 docker exec "${CUR}" python /app/tools/ci/install_check_ffmpeg.py --url https://127.0.0.1:8080 \
     --username "${ADMIN_USER}" --password-file "${ADMIN_SECRET_IN}" \
     --program "${IMAGE_FFMPEG}" --manager-data /data \
-    || fail "the FFmpeg check without a network failed (see above)"
+    || fail "the FFmpeg or phone code check without a network failed (see above)"
 echo "OK: without a network the image's own FFmpeg makes every video preset"
 docker rm -fv "${CUR}" >/dev/null || fail "docker rm failed"
 CUR=""
