@@ -27,8 +27,8 @@
 # It removes Sethlans's files and folders, the folders with everything in
 # them (a person's own files too), keeps what lies beside them, and prints
 # what it left and why. A partial or refused removal is reported but does
-# not fail the uninstall; on a terminal a refused one (Sethlans still runs)
-# stops it, with the program still installed.
+# not fail the uninstall; on a terminal one that was refused (Sethlans still
+# runs) or could not start stops it, with the program still installed.
 #
 # The start-at-login entry of the account (--user, else the account that ran
 # sudo) is removed too, best effort and always: the check and the removal run
@@ -184,6 +184,9 @@ stop_processes() {
 remove_user_data() {
     echo "--- Removing the Sethlans data of ${TARGET_USER} ---"
     if ! make_result_dir; then
+        if on_terminal; then
+            fail 1 "No data of ${TARGET_USER} was removed, so the program stays installed too. Put that right and run this again, or use --keep-data to remove only the program."
+        fi
         DATA_FAILED=1
         echo "[WARNING] No data was removed; the uninstall goes on." >&2
         return 0
@@ -207,8 +210,9 @@ remove_user_data() {
         echo "Data removal for ${TARGET_USER} finished. Anything listed as left is not Sethlans's and was kept."
         return 0
     fi
-    if [ "${code}" -eq 2 ] && on_terminal; then
-        # Refused as a whole, and somebody is there to put it right and try again.
+    if on_terminal && { [ "${code}" -eq 2 ] || { [ "${code}" -ne 0 ] && [ -z "${raw}" ]; }; }; then
+        # Refused as a whole, or the launcher never ran (the account's login shell does
+        # not work), and somebody is there to put it right and try again.
         fail 1 "The data of ${TARGET_USER} was not removed, for the reason above, so the program stays installed too. Put that right and run this again, or use --keep-data to remove only the program."
     fi
     DATA_FAILED=1

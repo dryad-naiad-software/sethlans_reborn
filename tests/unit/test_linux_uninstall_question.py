@@ -130,6 +130,34 @@ def test_a_refused_removal_keeps_the_program_on_a_terminal(harness, folder, data
     assert "  /big disk/farm\n" in run.stderr
 
 
+@pytest.mark.parametrize("broken", ["launcher", "result-folder"])
+def test_a_removal_that_never_ran_keeps_the_program_on_a_terminal(harness, folder, data, broken) -> None:
+    """#953: a login shell that does not work, or no result folder: nothing was removed, so the program stays."""
+    if broken == "result-folder":
+        (harness.root / "tmp").rmdir()
+    run = harness.uninstall(folder / "uninstall.sh", answers="remove\n", STUB_CODE="1", **data)
+    assert run.code == 1 and "the program stays installed" in run.stderr
+    assert (folder / LAUNCHER).exists() and (folder / "uninstall.sh").exists()
+
+
+@pytest.mark.parametrize("profile", [
+    'printf "welcome, no line end";',
+    'PATH=/usr/bin:/bin sleep 6 &',     # holds the output open for longer than the lookup may take
+], ids=["text", "background-program"])
+def test_a_login_profile_does_not_hide_the_folders(harness, folder, data, profile) -> None:
+    """#953: text without a line end, or a program left in the background, and the folders are still found."""
+    harness.add_login_profile(profile)
+    run = harness.uninstall(folder / "uninstall.sh", answers="", TEST_LOOKUP_SECONDS="4", **data)
+    assert f"  {data['XDG_DATA_HOME']}/sethlans\n  /big disk/farm\n" in run.stderr
+
+
+def test_a_login_profile_that_hangs_does_not_hang_the_uninstall(harness, folder, data) -> None:
+    """#953: the lookup ends after its time; the question comes with the usual place."""
+    harness.add_login_profile("PATH=/usr/bin:/bin sleep 4;")
+    run = harness.uninstall(folder / "uninstall.sh", answers="", TEST_LOOKUP_SECONDS="1", **data)
+    assert QUESTION in run.stderr and "could not be looked up" in run.stderr
+
+
 def test_control_characters_in_a_path_are_not_printed(harness, folder, data) -> None:
     """#953: the account's own settings file cannot send escape sequences to the admin's terminal."""
     ini = harness.root / "share" / "sethlans" / "sethlans.ini"
@@ -147,9 +175,9 @@ def test_a_real_terminal_is_asked(harness, folder, data) -> None:
     master, slave = pty.openpty()
     try:
         os.write(master, b"keep\n")
-        proc = subprocess.run([harness.bash, "-c", 'source "$1"; on_terminal && ask_about_data && echo "got $ANSWER"',
-                               "driver", harness.shown(folder / "uninstall.sh")],
-                              env=harness._env("alice", {"TARGET_USER": "alice"}), stdin=slave, stderr=slave,
+        driver = 'source "$1"; TARGET_USER=alice; on_terminal && ask_about_data && echo "got $ANSWER"'
+        proc = subprocess.run([harness.bash, "-c", driver, "driver", harness.shown(folder / "uninstall.sh")],
+                              env=harness._env("alice", {}), stdin=slave, stderr=slave,
                               stdout=subprocess.PIPE, timeout=30)
         seen = os.read(master, 65536).decode()
     finally:

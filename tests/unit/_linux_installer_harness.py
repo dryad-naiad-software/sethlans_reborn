@@ -106,6 +106,7 @@ FAKE_LAUNCHER = (
 _SCRATCH_PATHS = ('SYMLINK_PATH="$SCRATCH/symlink"; DESKTOP_DIR="$SCRATCH/apps"; '
                   'DESKTOP_FILE="$SCRATCH/apps/sethlans.desktop"; ICON_THEME_DIR="$SCRATCH/icons"; '
                   'ICON_DIR="$SCRATCH/icons/apps"; ICON_FILE="$SCRATCH/icons/apps/sethlans.png"; '
+                  'LOOKUP_SECONDS="${TEST_LOOKUP_SECONDS:-$LOOKUP_SECONDS}"; '
                   'PROC_DIR="$SCRATCH/proc"; RESULT_BASE="$SCRATCH/tmp"; '
                   'kill() { printf "kill\\037%s\\n" "$*" >> "$EVENTS"; local p; '
                   'for p in "$@"; do rm -rf "${PROC_DIR:?}/$p"; done; }; ')
@@ -208,6 +209,10 @@ class Harness:
         """A fake ``/proc/<pid>`` whose executable is ``exe``."""
         (self.root / "proc" / str(pid)).mkdir()
         (self.root / "proc" / str(pid) / "exe").write_text(exe, encoding="utf-8")
+
+    def add_login_profile(self, commands: str) -> None:
+        """Shell commands the fake ``runuser -l`` runs first, as the account's login profile would."""
+        write_tool(self.fakes / "runuser", _FAKES["runuser"].replace("  -l) ", f"  -l) {commands}\n"))
 
     def _env(self, sudo_user: Optional[str], extra: Dict[str, str]) -> Dict[str, str]:
         env = {key: value for key, value in os.environ.items()

@@ -28,6 +28,8 @@ USER_GIVEN=0
 DATA_STATE="unknown"    # found, none or unknown
 SETTINGS_SHOWN=""
 DATA_SHOWN=""
+# The longest wait for the account's login shell to say it.
+LOOKUP_SECONDS=30
 
 # Never an install folder, after canonicalisation: exact matches...
 SYSTEM_DIRS="/ /bin /boot /dev /etc /home /lib /lib32 /lib64 /libx32 /media /mnt /opt /proc /root /run
@@ -218,21 +220,26 @@ find_data_folders() {
     DATA_STATE="unknown"
     command -v runuser >/dev/null 2>&1 || return 0
     # No single quote in here: the whole script goes to sh in single quotes, so the
-    # account's own shell may be any. The markers set the answers apart from what a
-    # login profile prints.
-    local script line
+    # account's own shell may be any. The markers, each at the start of a line, set the
+    # answers apart from what a login profile prints.
+    local script line end
     script='s="${XDG_DATA_HOME:-$HOME/.local/share}/sethlans"; '
-    script+='if [ -e "$s" ] || [ -L "$s" ]; then printf "sethlans-found:%s\n" "$s"; else printf "sethlans-none:%s\n" "$s"; fi; '
-    script+='[ -f "$s/sethlans.ini" ] || exit 0; printf "sethlans-data:"; '
-    script+='sed -n "/^\[paths\]/,/^\[/s/^data_dir[[:space:]]*[=:][[:space:]]*//p" "$s/sethlans.ini" | head -n 1; echo'
-    while IFS= read -r line; do
+    script+='if [ -e "$s" ] || [ -L "$s" ]; then printf "\nsethlans-found:%s\n" "$s"; else printf "\nsethlans-none:%s\n" "$s"; fi; '
+    script+='if [ -f "$s/sethlans.ini" ]; then printf "sethlans-data:"; '
+    script+='sed -n "/^\[paths\]/,/^\[/s/^data_dir[[:space:]]*[=:][[:space:]]*//p" "$s/sethlans.ini" | head -n 1; echo; fi; '
+    script+='echo "sethlans-end:"'
+    # Read up to the end marker, not to the end of the output: a program the login
+    # profile left in the background can hold that open for good. No filter in the pipe
+    # either, it would keep the answers back until then.
+    end=$((SECONDS + LOOKUP_SECONDS))
+    while [ "${SECONDS}" -lt "${end}" ] && IFS= read -r -n 4096 -t "$((end - SECONDS))" line; do
         case "${line}" in
-            sethlans-found:*) DATA_STATE="found"; SETTINGS_SHOWN="${line#*:}" ;;
-            sethlans-none:*) DATA_STATE="none"; SETTINGS_SHOWN="${line#*:}" ;;
-            sethlans-data:*) DATA_SHOWN="${line#*:}" ;;
+            sethlans-found:*) DATA_STATE="found"; SETTINGS_SHOWN="$(printf '%s' "${line#*:}" | shown_text)" ;;
+            sethlans-none:*) DATA_STATE="none"; SETTINGS_SHOWN="$(printf '%s' "${line#*:}" | shown_text)" ;;
+            sethlans-data:*) DATA_SHOWN="$(printf '%s' "${line#*:}" | shown_text)" ;;
+            sethlans-end:) break ;;
         esac
-    done < <(runuser -l "${TARGET_USER}" -c "exec sh -c '${script}'" </dev/null 2>/dev/null \
-        | head -c "${RESULT_MAX_BYTES}" | shown_text)
+    done < <(runuser -l "${TARGET_USER}" -c "exec sh -c '${script}'" </dev/null 2>/dev/null)
     [ "${DATA_SHOWN}" != "${SETTINGS_SHOWN}" ] || DATA_SHOWN=""
 }
 
@@ -295,6 +302,7 @@ ask_about_data() {
         echo "  keep    They stay there for a later install."
         echo "  remove  They are removed for good. This cannot be undone. Your own files inside"
         echo "          Sethlans's folders go too; files beside those folders stay."
+        echo "          A database or Unreal cache you put elsewhere stays."
         echo ""
         echo "The program itself is removed either way. Ctrl-C stops here and changes nothing."
     } >&2
