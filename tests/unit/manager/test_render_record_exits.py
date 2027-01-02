@@ -58,6 +58,7 @@ NO_RECORD = {
     'services/sequence_sound.py:_fail': _OTHER_ROWS,
     'services/sequence_sound.py:retry_sound': _NOT_A_RENDER,
     'services/sequence_sound_result.py:_record': _NOT_A_RENDER,
+    'services/unused_ids.py:create_with_unused_id': "gives up a version or video row that was just made; no job exists yet",
     'services/worker_admin.py:_remove_in_transaction': "requeue_uncounted ends the tries of the worker first",
     'services/worker_locks.py:_WorkerLockToken.__call__': "no row at all",
     'services/worker_watch_cleanup.py:_prune_kinds': _OTHER_ROWS,
