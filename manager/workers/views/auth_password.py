@@ -19,7 +19,6 @@ from ..services.own_password import change_own_password
 from ..session_auth import BrowserSessionAuthentication
 from .auth_schema import CodedRefusal, OwnPasswordRequest
 
-TOO_MANY_TEXT = "Too many wrong passwords. Try again later."
 SAME_TEXT = "The new password must differ from the current one."
 
 
@@ -48,7 +47,7 @@ def own_password_view(request):
     if problems:
         raise ValidationError({'new_password': problems})
     if login_limits.by_password_account.check_and_record(str(user.pk)):
-        raise Refusal(429, 'too_many_attempts', TOO_MANY_TEXT)
+        raise Refusal(429, 'too_many_attempts', login_limits.TOO_MANY_PASSWORDS_TEXT)
     session = change_own_password(user, current, new, request.session.session_key)
     login_limits.by_password_account.forget(str(user.pk))
     # On Django's own request, not on the view's wrapper: its middleware sends the cookie with the new key.

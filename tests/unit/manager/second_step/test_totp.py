@@ -39,6 +39,12 @@ def test_what_is_typed_is_read_as_a_phone_or_a_paper_code(typed, expected):
     assert totp.read_typed(typed) == expected
 
 
+@pytest.mark.parametrize('away, minutes', [(2, 1), (-8, 4), (8, 4), (20, 10), (-20, 10), (22, None), (-22, None)])
+def test_a_first_code_says_how_far_the_clocks_differ(away, minutes):
+    """Within ten minutes either way, as a hint while a phone is set up; nothing beyond."""
+    assert totp.minutes_off(SECRET, totp.code_at(SECRET, NOW + away), NOW) == minutes
+
+
 def test_a_typed_code_never_shows_itself():
     """It may end up in a log or an error report as text."""
     typed = totp.read_typed('123456')

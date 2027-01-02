@@ -53,6 +53,7 @@ ROUTES = _table([
     ('auth/user/', {'get': 'person worker'}),
     ('auth/password/', {'post': 'person'}),
     ('auth/second-step/', {'get': 'person'}),
+    *[(f'auth/second-step/{name}/', {'post': 'person'}) for name in ('start', 'confirm', 'backup-codes', 'off')],
     ('auth/second-step/computers/<pk>/', {'delete': 'person'}),
     ('auth/new-project-mode/', {'put': 'person'}),
     ('auth/signup/', {'get': 'anyone', 'post': 'anyone'}),

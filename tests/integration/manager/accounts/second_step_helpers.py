@@ -4,6 +4,7 @@
 """
 Not a test module. Accounts with the second step on, and signing in with a code.
 """
+import base64
 import time
 
 from django.utils import timezone
@@ -14,6 +15,7 @@ from workers.services.second_step import backup_codes, secret_box, session_mark,
 from .helpers import LOGIN_URL, PASSWORD, browser
 
 SECRET = b'12345678901234567890'
+STATE_URL = '/api/auth/second-step/'
 CODE_URL = '/api/auth/login/second-step/'
 
 
@@ -81,3 +83,24 @@ def sign_in_with_code(user, client=None, **body):
 def refused(response):
     """``(status, code)`` of an answer."""
     return response.status_code, response.json().get('code')
+
+
+def start_set_up(client, **body):
+    """``start/`` with the password; returns the new phone's secret."""
+    response = client.post(f'{STATE_URL}start/', {'password': PASSWORD, **body}, format='json')
+    assert response.status_code == 200, response.content
+    return base64.b32decode(response.json()['key'].replace(' ', ''))
+
+
+def confirm(client, secret, away=0):
+    """``confirm/`` with the code the new phone shows, ``away`` seconds from now."""
+    return client.post(f'{STATE_URL}confirm/', {'code': phone_code(time.time() + away, secret)}, format='json')
+
+
+def same_browser(client):
+    """A second client with the cookies of ``client``, for a request beside another one."""
+    twin = browser()
+    for name, cookie in client.cookies.items():
+        twin.cookies[name] = cookie.value
+    twin.credentials(HTTP_X_CSRFTOKEN=twin.cookies['csrftoken'].value)
+    return twin

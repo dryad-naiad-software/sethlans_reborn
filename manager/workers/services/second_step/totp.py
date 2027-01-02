@@ -29,6 +29,8 @@ PAPER_CODE_LENGTH = 12
 _PHONE_RE = re.compile(rf'[0-9]{{{DIGITS}}}')
 _PAPER_RE = re.compile(rf'[{CROCKFORD_ALPHABET}]{{{PAPER_CODE_LENGTH}}}')
 
+HINT_STEPS = 20  # 10 minutes either way
+
 CODE_FORMAT_TEXT = "Enter the 6 digits from your phone, or a paper code of 12 characters."
 
 
@@ -67,6 +69,19 @@ def matching_step(secret: bytes, code: str, now_step: int) -> Optional[int]:
     for step in (now_step + 1, now_step, now_step - 1):
         if hmac.compare_digest(code_at(secret, step), code):
             return step
+    return None
+
+
+@sensitive_variables()
+def minutes_off(secret: bytes, code: str, now_step: int) -> Optional[int]:
+    """By how many minutes (at least 1) the phone's clock differs when the code is right for another time near now.
+
+    ``None`` beyond 10 minutes. Only for the first code of a new phone: at sign-in it would help guessing.
+    """
+    for away in range(2, HINT_STEPS + 1):
+        for step in (now_step - away, now_step + away):
+            if hmac.compare_digest(code_at(secret, step), code):
+                return max(1, round(away * STEP_SECONDS / 60))
     return None
 
 

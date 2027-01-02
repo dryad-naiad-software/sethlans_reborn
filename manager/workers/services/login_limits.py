@@ -31,6 +31,7 @@ MAX_PHONE_CODES_PER_DAY = 30
 DAY_SECONDS = 24 * 60 * 60
 
 TOO_MANY_TEXT = "Too many login attempts. Try again later."
+TOO_MANY_PASSWORDS_TEXT = "Too many wrong passwords. Try again later."
 
 by_address = InMemoryRateLimiter(max_attempts=MAX_ATTEMPTS, window_seconds=WINDOW_SECONDS)
 by_pair = InMemoryRateLimiter(max_attempts=MAX_ATTEMPTS, window_seconds=WINDOW_SECONDS)

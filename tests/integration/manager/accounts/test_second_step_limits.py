@@ -2,8 +2,6 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """How many wrong codes an account and an address get, what admins are told, and what the log holds."""
-import logging
-
 import pytest
 
 from workers.models import KnownComputer, Notification
@@ -123,30 +121,6 @@ def test_a_new_password_from_an_admin_helps_at_once(ann, paper, django_capture_o
     body = {'username': 'ann', 'password': 'another-long-passphrase-7'}
     assert client.post(LOGIN_URL, body, format='json').status_code == 403
     assert send_code(client, code_now(), '10.5.1.1').status_code == 200
-
-
-class Lines(logging.Handler):
-    """Every log line as text, with its traceback."""
-
-    def __init__(self):
-        super().__init__(logging.DEBUG)
-        self.text = []
-
-    def emit(self, record):
-        self.text.append(self.format(record))
-
-
-@pytest.fixture
-def every_line(monkeypatch):
-    """What all loggers write at DEBUG."""
-    lines = Lines()
-    for name in ('', 'workers', 'sethlans_manager', 'django', 'django.request'):
-        logger = logging.getLogger(name)
-        monkeypatch.setattr(logger, 'handlers', [lines])
-        monkeypatch.setattr(logger, 'level', logging.DEBUG)
-    logging.Logger.manager._clear_cache()
-    yield lines.text
-    logging.Logger.manager._clear_cache()
 
 
 def test_no_log_line_holds_a_code_a_secret_or_a_cookie(ann, paper, every_line):

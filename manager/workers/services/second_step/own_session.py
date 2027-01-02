@@ -25,12 +25,18 @@ from .session_mark import session_fits
 
 CHANGED_CODE = 'second_step_changed'
 CHANGED_TEXT = "The phone code was changed somewhere else. Load the page again."
+PASSWORD_CHANGED_TEXT = "Your password was changed meanwhile. Sign in again."
 INACTIVE_TEXT = "This account is no longer active."
 
 
 def changed() -> Refusal:
     """409: the account or this session was changed since the request began."""
     return Refusal(409, CHANGED_CODE, CHANGED_TEXT)
+
+
+def password_changed() -> Refusal:
+    """409: the stored password is no longer the one that was checked before the transaction."""
+    return Refusal(409, 'password_changed', PASSWORD_CHANGED_TEXT)
 
 
 def load_live(session_key, locked_user):
@@ -55,14 +61,17 @@ def load_or_refuse(session_key, locked_user):
     return store
 
 
-def lock_signed_in(user_pk, session_key):
+def lock_signed_in(user_pk, session_key, checked_password=None):
     """Lock the user's row, then check the account and the session; returns ``(locked user, session store)``.
 
-    Call it first in the transaction. Raises 403 ``account_inactive``, or 409 ``second_step_changed``.
+    Call it first in the transaction. ``checked_password``: the stored hash a typed password was compared with
+    before. Raises 403 ``account_inactive``, 409 ``password_changed`` or 409 ``second_step_changed``.
     """
     locked = lock_own_rows(get_user_model().objects.filter(pk=user_pk)).first()
     if locked is None or not locked.is_active:
         raise Refusal(403, 'account_inactive', INACTIVE_TEXT)
+    if checked_password is not None and locked.password != checked_password:
+        raise password_changed()
     return locked, load_or_refuse(session_key, locked)
 
 

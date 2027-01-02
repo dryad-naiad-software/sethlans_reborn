@@ -8,7 +8,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.fields import empty
 
-from ..serializers.strict_fields import StrictBooleanField
+from ..serializers.strict_fields import StrictBooleanField, StrictCharField
 from ..serializers.users import StrictBody
 
 
@@ -51,3 +51,41 @@ class SecondStepState(serializers.Serializer):
     turned_on_at = serializers.DateTimeField(allow_null=True)
     backup_codes_left = serializers.IntegerField()
     computers = KnownComputerRow(many=True)
+
+
+class SecondStepStartRequest(StrictBody):
+    """Body of ``POST /api/auth/second-step/start/``."""
+
+    password = StrictCharField(write_only=True)
+    code = TypedCodeField(
+        required=False, write_only=True,
+        help_text="Only when it is on already: a code of the old phone, or a paper code.")
+
+
+class SecondStepStartResponse(serializers.Serializer):
+    """Answer of ``POST /api/auth/second-step/start/``; shown once."""
+
+    qr = serializers.ListField(
+        child=serializers.CharField(), help_text="The picture: one text of 0 (light) and 1 (dark) per row, no border.")
+    key = serializers.CharField(help_text="The same secret to type, in groups of four.")
+    uri = serializers.CharField(help_text="The otpauth:// address in the picture.")
+    expires_in = serializers.IntegerField(help_text="Seconds left to confirm.")
+
+
+class SecondStepConfirmRequest(StrictBody):
+    """Body of ``POST /api/auth/second-step/confirm/``."""
+
+    code = TypedCodeField(write_only=True, help_text="The 6 digits the new phone shows.")
+
+
+class SecondStepProofRequest(StrictBody):
+    """Body of ``backup-codes/`` and ``off/``."""
+
+    password = StrictCharField(write_only=True)
+    code = TypedCodeField(write_only=True, help_text="The 6 digits from the phone, or a paper code.")
+
+
+class BackupCodesResponse(serializers.Serializer):
+    """New paper codes; shown once."""
+
+    backup_codes = serializers.ListField(child=serializers.CharField(), help_text="Ten codes (XXXX-XXXX-XXXX).")

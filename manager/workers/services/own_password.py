@@ -26,7 +26,6 @@ from .second_step import own_session
 from .sign_in import hash_matches
 
 WRONG_TEXT = "The current password is wrong."
-CHANGED_TEXT = "Your password was changed meanwhile. Sign in again."
 
 
 @sensitive_variables('current', 'new')
@@ -48,7 +47,7 @@ def change_own_password(user, current: str, new: str, session_key):
         locked = lock_own_rows(User.objects.filter(pk=user.pk)).first()
         written = User.objects.filter(pk=user.pk, is_active=True, password=stored).update(password=new_hash)
         if locked is None or not written:
-            raise Refusal(409, 'password_changed', CHANGED_TEXT)
+            raise own_session.password_changed()
         session = own_session.load_or_refuse(session_key, locked)
         locked.password = new_hash  # for the session's hash below
         Account.objects.filter(user_id=user.pk).update(must_change_password=False)
