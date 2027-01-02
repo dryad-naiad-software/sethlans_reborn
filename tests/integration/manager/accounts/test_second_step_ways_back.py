@@ -208,6 +208,27 @@ def test_the_command_runs_beside_a_running_manager(ann, tmp_path):
         assert kept(ann) == (False, 0, 0)
 
 
+@pytest.mark.django_db(transaction=True)
+def test_the_command_works_without_a_console(ann, mocker, monkeypatch):
+    """The installed Windows program has no output streams; the command still ends with 0, not with an error.
+
+    Without a test transaction: a Django command closes every connection when it ends.
+    """
+    mocker.patch.object(manage_dispatch, 'setup_django_for_management')
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, 'stdout', None)
+        patch.setattr(sys, 'stderr', None)
+        try:
+            with pytest.raises(SystemExit) as stop:
+                manage_dispatch.dispatch_manage_mode(['run_manager.py', '--manage', 'second_step_off', 'ann'])
+        finally:
+            for stream in (sys.stdout, sys.stderr):
+                if stream is not None:
+                    stream.close()
+    assert stop.value.code == 0
+    assert kept(ann) == (False, 0, 0)
+
+
 def setup_admin(username, replace):
     return {'username': username, 'email': '', 'password_hash': make_password(NEW_PASSWORD), 'replace_password': replace}
 
