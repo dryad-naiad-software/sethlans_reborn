@@ -220,10 +220,11 @@ class Harness:
         env.update(extra)
         return env
 
-    def _run(self, driver: str, script: str, args, sudo_user, extra, cwd=None) -> Run:
+    def _run(self, driver: str, script: str, args, sudo_user, extra, cwd=None, answers: str = "") -> Run:
         self.events.write_bytes(b"")
         proc = subprocess.run([self.bash, "-c", driver, "driver", script, *args], cwd=cwd,
-                              env=self._env(sudo_user, extra), capture_output=True, timeout=60)
+                              env=self._env(sudo_user, extra), capture_output=True, timeout=60,
+                              input=answers.encode())
         events = [line.rstrip(SEP).split(SEP) if SEP in line else [line]
                   for line in self.events.read_text(encoding="utf-8").splitlines() if line]
         return Run(proc.returncode, proc.stdout.decode("utf-8", "replace"),
@@ -257,6 +258,9 @@ class Harness:
         shutil.copyfile(folder / LAUNCHER, folder / "sethlans")
         return folder
 
-    def uninstall(self, script: Path, *args, sudo_user: Optional[str] = "alice", **extra) -> Run:
-        driver = 'source "$1"; shift; ' + _SCRATCH_PATHS + 'main "$@"'
-        return self._run(driver, self.shown(script), args, sudo_user, extra)
+    def uninstall(self, script: Path, *args, sudo_user: Optional[str] = "alice", answers: Optional[str] = None,
+                  **extra) -> Run:
+        """``answers``: what is typed; given, the script takes its input and stderr for a terminal."""
+        terminal = "" if answers is None else "on_terminal() { return 0; }; "
+        driver = 'source "$1"; shift; ' + _SCRATCH_PATHS + terminal + 'main "$@"'
+        return self._run(driver, self.shown(script), args, sudo_user, extra, answers=answers or "")

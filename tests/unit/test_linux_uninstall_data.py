@@ -38,12 +38,12 @@ def harness(tmp_path) -> Harness:
 
 
 def test_data_is_kept_without_the_flag(harness) -> None:
-    """FR-IN-5: data is kept unless asked; the program folder goes."""
+    """FR-IN-5, #953: no terminal, so no question; data is kept unless asked; the program folder goes."""
     folder = harness.scratch_install()
     run = harness.uninstall(folder / "uninstall.sh")
     assert run.code == 0, run.stderr
     assert not run.calls("launcher") and not folder.exists()
-    assert "User data preserved" in run.stdout
+    assert "Type" not in run.stderr
 
 
 @pytest.mark.parametrize("sudo_user, args", [

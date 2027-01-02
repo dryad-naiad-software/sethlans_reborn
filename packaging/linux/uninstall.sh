@@ -7,13 +7,16 @@
 # Placed in the install directory (e.g., /opt/sethlans/uninstall.sh)
 # by install.sh.
 #
-# Usage: sudo /opt/sethlans/uninstall.sh [--user=<name>] [--remove-data]
+# Usage: sudo /opt/sethlans/uninstall.sh [--user=<name>] [--remove-data | --keep-data]
 #
 # The install folder is the real folder of this script (links resolved). It
 # must hold install.sh's marker and bin/launcher/run_launcher; only the
 # entries install.sh puts there are removed, then the folder if it is empty.
 #
-# Data is kept unless --remove-data is given. Then the data of one account
+# On a terminal it asks whether to keep or remove the data, before anything is
+# stopped or removed (issue #953; the pieces are in common.sh); --keep-data and
+# --remove-data answer beforehand. Without a terminal nothing is asked and the
+# data is kept unless --remove-data is given. When it goes, the data of one account
 # only (--user, else the account that ran sudo) is removed by the launcher
 # itself, run as that account before the program files go:
 #
@@ -24,7 +27,8 @@
 # It removes Sethlans's files and folders, the folders with everything in
 # them (a person's own files too), keeps what lies beside them, and prints
 # what it left and why. A partial or refused removal is reported but does
-# not fail the uninstall.
+# not fail the uninstall; on a terminal a refused one (Sethlans still runs)
+# stops it, with the program still installed.
 #
 # The start-at-login entry of the account (--user, else the account that ran
 # sudo) is removed too, best effort and always: the check and the removal run
@@ -73,6 +77,7 @@ fi
 source "${INSTALL_DIR}/common.sh"
 
 REMOVE_DATA=0
+KEEP_DATA=0
 DATA_FAILED=0
 NOT_REMOVED="Nothing was removed."
 # How long to wait for stopped Sethlans processes to exit.
@@ -84,19 +89,20 @@ ICON_THEME_DIR="/usr/share/icons/hicolor"
 ICON_FILE="${ICON_THEME_DIR}/512x512/apps/sethlans.png"
 
 usage() {
-    echo "Usage: sudo ${INSTALL_DIR}/uninstall.sh [--user=<name>] [--remove-data]"
+    echo "Usage: sudo ${INSTALL_DIR}/uninstall.sh [--user=<name>] [--remove-data | --keep-data]"
     echo ""
     echo "Options:"
     echo "  --remove-data    Also remove one account's Sethlans data (settings, manager"
     echo "                   and worker data). Its folders (manager, worker, setup,"
     echo "                   logs) go with everything in them, your own files too;"
     echo "                   only your files beside them are kept"
-    echo "  --user=<name>    The account whose start-at-login entry (and, with"
-    echo "                   --remove-data, data) to remove (default: the account"
-    echo "                   that ran sudo; root only as --user=root)"
+    echo "  --keep-data      Keep all Sethlans data, without being asked"
+    echo "  --user=<name>    The account whose start-at-login entry to remove, and whose"
+    echo "                   data this is about (default: the account that ran sudo;"
+    echo "                   root only as --user=root)"
     echo ""
-    echo "Without --remove-data, only the application files are removed and all"
-    echo "Sethlans data is kept."
+    echo "Without --remove-data and --keep-data you are asked on a terminal. Where there"
+    echo "is no terminal, all Sethlans data is kept."
 }
 
 parse_args() {
@@ -104,6 +110,9 @@ parse_args() {
         case "$1" in
             --remove-data)
                 REMOVE_DATA=1
+                ;;
+            --keep-data)
+                KEEP_DATA=1
                 ;;
             --user=*)
                 TARGET_USER="${1#*=}"
@@ -123,6 +132,9 @@ parse_args() {
         esac
         shift
     done
+    if [ "${REMOVE_DATA}" -eq 1 ] && [ "${KEEP_DATA}" -eq 1 ]; then
+        fail 2 "--remove-data and --keep-data cannot be used together. ${NOT_REMOVED}"
+    fi
 }
 
 require_root() {
@@ -188,8 +200,16 @@ remove_user_data() {
     runuser -l "${TARGET_USER}" -c "${command}" </dev/null 2>&1 | printable || code=$?
     raw="$(read_result "${result_file}")"
     if [ "${code}" -eq 0 ] && result_ok "${raw}"; then
+        if [ "${DATA_STATE}" = "none" ]; then
+            no_data_notice
+            return 0
+        fi
         echo "Data removal for ${TARGET_USER} finished. Anything listed as left is not Sethlans's and was kept."
         return 0
+    fi
+    if [ "${code}" -eq 2 ] && on_terminal; then
+        # Refused as a whole, and somebody is there to put it right and try again.
+        fail 1 "The data of ${TARGET_USER} was not removed, for the reason above, so the program stays installed too. Put that right and run this again, or use --keep-data to remove only the program."
     fi
     DATA_FAILED=1
     if [ -n "${raw}" ]; then
@@ -284,14 +304,7 @@ main() {
     parse_args "$@"
     require_root "$@"
     check_install_dir
-    if [ "${REMOVE_DATA}" -eq 1 ]; then
-        resolve_target_user "--remove-data" "${NOT_REMOVED}"
-        require_runuser "${NOT_REMOVED}"
-    fi
-    if [ "${USER_GIVEN}" -eq 1 ] && [ "${REMOVE_DATA}" -eq 0 ]; then
-        # --user alone (no data removal): a bad name is refused before anything is removed.
-        resolve_target_user "--user" "${NOT_REMOVED}"
-    fi
+    decide_about_data
 
     echo "--- Uninstalling Sethlans from ${INSTALL_DIR} ---"
     stop_processes
@@ -302,9 +315,15 @@ main() {
     remove_program_files
 
     if [ "${REMOVE_DATA}" -eq 0 ]; then
-        echo "User data preserved. Use --remove-data [--user=<name>] to also remove it."
+        if [ -z "${TARGET_USER}" ] || [ "${DATA_STATE}" = "none" ]; then
+            no_data_notice
+        else
+            echo "Kept: the projects, renders, settings and database of ${TARGET_USER}, in:"
+            show_data_folders
+        fi
     elif [ "${DATA_FAILED}" -eq 1 ]; then
-        echo "[WARNING] Some Sethlans data of ${TARGET_USER} could not be removed; see the warnings above." >&2
+        echo "[WARNING] Some Sethlans data of ${TARGET_USER} could not be removed; see the warnings above. It is in:" >&2
+        show_data_folders >&2
     fi
     echo "--- Sethlans uninstalled ---"
 }
