@@ -2,11 +2,16 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """A tiled picture too large for the manager to put together is refused when it is created, with a plain reason."""
+import io
+
 import pytest
 from rest_framework import serializers
 
 from workers.constants import RenderSettings
+from workers.parent_status_rules import AssemblyError
+from workers.picture_writers import TiffWriter
 from workers.serializers.validation_utils import validate_tiled_render
+from workers.tile_kind import MAX_PROFILE, UNASSOCIATED
 from workers.tile_limits import check_tile_limits
 
 
@@ -48,3 +53,46 @@ def test_the_size_counts_with_its_percentage():
     validate_tiled_render(65536, 65536, half, (4, 4))
     with pytest.raises(serializers.ValidationError, match="too large to be put together"):
         validate_tiled_render(65536, 65536, whole, (16, 16))
+
+
+def _tiff(**named):
+    return {
+        RenderSettings.IMAGE_FILE_FORMAT: "TIFF",
+        **{getattr(RenderSettings, f"IMAGE_COLOR_{name.upper()}"): value for name, value in named.items()},
+    }
+
+
+@pytest.mark.parametrize("named, height, way_out", [
+    ({"depth": "16"}, 35666, "PNG, 8 bits"),
+    ({"depth": "16", "mode": "RGBA"}, 26750, "PNG, 8 bits"),
+    ({"depth": "16", "mode": ["RGBA"]}, 35666, "PNG, 8 bits"),
+    ({"depth": "16", "mode": "RGB"}, 35666, "PNG, 8 bits"),
+    ({"depth": "16", "mode": "BW"}, 53500, "PNG"),
+    ({"depth": "8"}, 53500, "PNG"),
+    ({}, 53500, "PNG"),
+], ids=["16", "16-rgba", "16-unusable-mode", "16-rgb", "16-grey", "8", "depth-of-the-scene"])
+def test_a_tiff_is_limited_by_its_bytes_a_pixel(named, height, way_out):
+    """#951: a 16-bit TIFF was counted at 4 bytes a pixel, so the join failed once every tile was rendered."""
+    validate_tiled_render(20000, height, _tiff(**named), (8, 8))
+
+    with pytest.raises(serializers.ValidationError) as failure:
+        validate_tiled_render(20000, height + 1, _tiff(**named), (8, 8))
+
+    assert failure.value.detail == [f"The picture is too large for a TIFF file; choose {way_out} or a smaller size."]
+
+
+def test_16_bits_change_no_limit_of_a_png():
+    """#951: only a TIFF has the 4 GiB limit."""
+    check_tile_limits((65536, 32768), (8, 4), "PNG", "16", "RGBA")
+
+
+@pytest.mark.parametrize("channels, height", [(4, 26750), (3, 35666)], ids=["rgba", "rgb"])
+def test_the_writer_takes_the_largest_16_bit_tiff_that_is_allowed(channels, height):
+    """#951: with the longest colour profile too; a few more rows are refused by the join itself."""
+    def writer(rows):
+        alpha = UNASSOCIATED if channels == 4 else 0
+        return TiffWriter(io.BytesIO(), (20000, rows), channels, alpha, False, bytes(MAX_PROFILE))
+
+    writer(height)
+    with pytest.raises(AssemblyError):
+        writer(height + 150)

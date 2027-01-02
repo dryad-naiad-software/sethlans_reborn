@@ -15,6 +15,12 @@ The limits bound what the manager holds in memory at one time:
 
 The whole picture of the other kinds costs time and disk space, not memory: :data:`MAX_PIXELS` allows a panorama of
 65,536 x 32,768.  A TIFF and a BMP can hold no more than 4 GiB, and some kinds have a longest side.
+
+A 16-bit TIFF takes up to 8 bytes a pixel (#951).  The join compresses it only when the tiles are compressed, and how
+much that saves depends on the picture (a noisy one: next to nothing), so the limit counts it as not compressed.
+When the settings name no colour mode, the scene decides and the manager does not know it: the limit is then that of
+a picture without transparency, which surely can be joined.  One with transparency above 535 million pixels can
+still fail at joining.
 """
 
 from PIL import Image
@@ -25,9 +31,10 @@ MAX_PIXELS = 65536 * 32768
 MAX_JPEG_PIXELS = 32768 * 32768
 MAX_ROW_PIXELS = 32768 * 16384
 MAX_TILE_PIXELS = 2 * Image.MAX_IMAGE_PIXELS
-# What fits in the 4 GiB of a file: a TIFF at 4 bytes a pixel, with room for the colour profile and the directory; a
-# BMP at 3 bytes, with room for the bytes that fill up each row.
-MAX_FILE_PIXELS = {'TIFF': 1_070_000_000, 'BMP': 1_431_000_000}
+# What fits in the 4 GiB of a file: a TIFF with room for the colour profile and the directory; a BMP at 3 bytes a
+# pixel, with room for the bytes that fill up each row.
+MAX_TIFF_BYTES = 4_280_000_000
+MAX_BMP_PIXELS = 1_431_000_000
 LONGEST_SIDE = {'JPEG': 65500, 'TARGA': 65535}  # of the JPEG library; 16 bits in a Targa's header
 
 
@@ -36,16 +43,30 @@ def _largest_span(size, count):
     return max(after - before for before, after in zip(edges, edges[1:]))
 
 
-def check_tile_limits(size, tile_counts, output_format):
+def _tiff_pixel_bytes(color_depth, color_mode):
+    """The bytes a pixel of the joined TIFF is counted with, from what the render settings name.
+
+    8-bit tiles are always joined with transparency.  16-bit ones keep their channels; without a named colour mode they
+    count as RGB, so no RGB picture that can be joined is refused.  Named grey ones (2 bytes) keep the 8-bit limit.
+    """
+    if color_depth != '16' or color_mode == 'BW':
+        return 4
+    return 8 if color_mode == 'RGBA' else 6
+
+
+def check_tile_limits(size, tile_counts, output_format, color_depth=None, color_mode=None):
     """Raise ``ValueError`` with a plain sentence when the joined picture would be too large.
 
     Args:
         size: effective ``(width, height)`` of the picture, which can be split into the tiles.
         tile_counts: ``(tile_count_x, tile_count_y)``.
         output_format: Blender's name of the format.
+        color_depth: ``'8'`` or ``'16'`` as named by the render settings; None when the scene decides.
+        color_mode: Blender's ``'BW'``, ``'RGB'`` or ``'RGBA'``, likewise; not validated, any other value is unknown.
     """
     width, height = size
     _check_picture(width, height, output_format)
+    _check_file(width * height, output_format, _tiff_pixel_bytes(color_depth, color_mode))
     tile_width, tile_height = (_largest_span(side, count) for side, count in zip(size, tile_counts))
     if tile_width * tile_height > MAX_TILE_PIXELS:
         raise ValueError(f"Tiles of {tile_width}x{tile_height} px are too large for the manager to read; use more tiles.")
@@ -71,5 +92,12 @@ def _check_picture(width, height, output_format):
             f"A JPEG picture of {width}x{height} px is too large to be put together from tiles; "
             f"the most is 32768x32768 px, or as many pixels in another shape. Choose PNG or a smaller size."
         )
-    if pixels > MAX_FILE_PIXELS.get(output_format, MAX_PIXELS):
-        raise ValueError(f"The picture is too large for a {output_format} file; choose PNG or a smaller size.")
+
+
+def _check_file(pixels, output_format, tiff_pixel_bytes):
+    """The 4 GiB of a TIFF or BMP file; 8 bits are named as a way out only where they are one."""
+    if output_format == 'TIFF' and pixels * tiff_pixel_bytes > MAX_TIFF_BYTES:
+        others = "PNG, 8 bits" if pixels * 4 <= MAX_TIFF_BYTES else "PNG"
+        raise ValueError(f"The picture is too large for a TIFF file; choose {others} or a smaller size.")
+    if output_format == 'BMP' and pixels > MAX_BMP_PIXELS:
+        raise ValueError("The picture is too large for a BMP file; choose PNG or a smaller size.")

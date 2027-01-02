@@ -59,7 +59,11 @@ def validate_tiled_render(res_x, res_y, render_settings, tile_counts):
         raise serializers.ValidationError(tiling.MISSING_TILED_RESOLUTION)
     try:
         size = tiling.check_tiled_render(res_x, res_y, render_settings, *tile_counts)
-        check_tile_limits(size, tile_counts, (render_settings or {}).get(RenderSettings.IMAGE_FILE_FORMAT, 'PNG'))
+        named = render_settings or {}
+        check_tile_limits(
+            size, tile_counts, named.get(RenderSettings.IMAGE_FILE_FORMAT, 'PNG'),
+            named.get(RenderSettings.IMAGE_COLOR_DEPTH), named.get(RenderSettings.IMAGE_COLOR_MODE),
+        )
     except ValueError as exc:
         raise serializers.ValidationError(str(exc))
 

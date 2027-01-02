@@ -142,10 +142,9 @@ FORMAT_EXTENSIONS = {
 }
 
 # The output format a job uses when its render_settings name none. Used by
-# the render_settings validation (serializers/validation_utils.py). The
-# serializers for jobs and animations, the tiled-job and animation views,
-# image_assembler.py, video_assembler.py and the worker's ``-F`` flag apply
-# the same default as a literal 'PNG' and must stay in step with this value.
+# the render_settings validation (serializers/validation_utils.py). The serializers for jobs and animations,
+# the tiled-job and animation views, image_assembler.py, video_assembler.py and the worker's ``-F`` flag
+# apply the same default as a literal 'PNG' and must stay in step with this value.
 DEFAULT_OUTPUT_FORMAT = 'PNG'
 
 # The ``render.image_settings.color_depth`` values Blender accepts for each
@@ -205,6 +204,7 @@ class RenderSettings:
     IMAGE_FILE_FORMAT = "render.image_settings.file_format"
     IMAGE_QUALITY = "render.image_settings.quality"
     IMAGE_COLOR_DEPTH = "render.image_settings.color_depth"
+    IMAGE_COLOR_MODE = "render.image_settings.color_mode"
 
     # Cycles-specific Settings
     CYCLES_DEVICE = "cycles.device"
