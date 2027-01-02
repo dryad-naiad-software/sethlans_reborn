@@ -23,6 +23,7 @@ from .sequences import SequenceDiscovery, SequenceSubmission
 from .sequence_parts import SequenceFrame, SequenceShot
 from .render_records import PieceKind, RecordResult, RenderRecord
 from .client_tokens import ClientKind, ClientPairingCode, ClientToken
+from .second_step import BackupCode, KnownComputer, SecondStep
 
 __all__ = [
     "SupportedBlenderVersion",
@@ -39,4 +40,5 @@ __all__ = [
     "SequenceDiscovery", "SequenceSubmission", "SequenceShot", "SequenceFrame",
     "PieceKind", "RecordResult", "RenderRecord",
     "ClientKind", "ClientPairingCode", "ClientToken",
+    "SecondStep", "BackupCode", "KnownComputer",
 ]

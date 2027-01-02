@@ -46,6 +46,10 @@ class Account(models.Model):
         max_length=16, choices=NewProjectMode.choices, default=NewProjectMode.GUIDED,
         help_text="The page a new project starts on; the user chooses it.",
     )
+    session_mark = models.CharField(
+        max_length=16, blank=True, default='', db_default='',
+        help_text="Changes when the second step is turned on, replaced or turned off; a session with another mark is over.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     approved_by = models.ForeignKey(
