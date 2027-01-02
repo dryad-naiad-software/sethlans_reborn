@@ -47,6 +47,11 @@ export class UserAdminService {
     return this.http.post<UserRow>(`${this.users}/${id}/reset-password/`, { password });
   }
 
+  /** Turns the phone code off: the password alone is enough then. The person is signed out everywhere. */
+  turnOffPhoneCode(id: number): Observable<UserRow> {
+    return this.http.post<UserRow>(`${this.users}/${id}/second-step-off/`, null);
+  }
+
   /** Its projects move to the deleting admin; answers how many. */
   remove(id: number): Observable<{ moved_projects: number }> {
     return this.http.delete<{ moved_projects: number }>(`${this.users}/${id}/`);

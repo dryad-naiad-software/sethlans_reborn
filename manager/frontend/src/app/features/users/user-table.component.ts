@@ -26,6 +26,7 @@ import { scenesText } from './user-text.util';
           <th role="columnheader" scope="col">Projects</th>
           <th role="columnheader" scope="col">Scenes</th>
           <th role="columnheader" scope="col">May use Unreal</th>
+          <th role="columnheader" scope="col">Phone code</th>
           <th role="columnheader" scope="col">Last sign-in</th>
           <th role="columnheader" scope="col"><span class="cdk-visually-hidden">Actions</span></th>
         </tr>
@@ -47,6 +48,9 @@ import { scenesText } from './user-text.util';
             <td role="cell" class="scenes-cell"><span class="label" aria-hidden="true">Scenes</span>{{ scenes(user) }}</td>
             <td role="cell" class="unreal-cell">
               <span class="label" aria-hidden="true">May use Unreal</span>{{ user.role === 'admin' || user.may_send_unreal ? 'yes' : 'no' }}
+            </td>
+            <td role="cell" class="phone-code-cell">
+              <span class="label" aria-hidden="true">Phone code</span>{{ user.second_step ? 'on' : 'off' }}
             </td>
             <td role="cell" class="sign-in-cell"><span class="label" aria-hidden="true">Last sign-in</span>{{ lastSignIn(user) }}</td>
             <td role="cell" class="menu-cell"><app-user-menu [user]="user" [own]="user.username === me()" /></td>

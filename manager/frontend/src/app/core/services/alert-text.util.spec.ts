@@ -19,6 +19,11 @@ describe('alert texts', () => {
     expect([alertName(full), alertDetail(full, now)]).toEqual(['Disk nearly full', 'Little room.']);
   });
 
+  it('many wrong codes at sign-in name the account apart from what happened', () => {
+    const guessing = alert({ kind: 'sign_in_guessing', user_name: 'sam', message: 'sam: many wrong codes.' });
+    expect([alertName(guessing), alertDetail(guessing, now)]).toEqual(['sam', 'many wrong codes after the right password']);
+  });
+
   it('#932: a replaced certificate says since when', () => {
     const changed = alert({ kind: 'certificate_changed', message: 'Another one.' });
     expect([alertName(changed), alertDetail(changed, now)])

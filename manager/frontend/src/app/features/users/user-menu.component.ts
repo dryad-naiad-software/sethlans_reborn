@@ -9,7 +9,8 @@ import { MatMenuModule } from '@angular/material/menu';
 import { UserRow } from '../../core/services/user-admin.service';
 import { UserActionsService } from './user-actions.service';
 
-type Action = 'makeAdmin' | 'makePerson' | 'letUseUnreal' | 'stopUnreal' | 'resetPassword' | 'switchOff' | 'switchOn' | 'remove';
+type Action =
+  'makeAdmin' | 'makePerson' | 'letUseUnreal' | 'stopUnreal' | 'resetPassword' | 'turnOffPhoneCode' | 'switchOff' | 'switchOn' | 'remove';
 
 /** The "..." of an account: everything an admin does with it. */
 @Component({
@@ -35,6 +36,9 @@ type Action = 'makeAdmin' | 'makePerson' | 'letUseUnreal' | 'stopUnreal' | 'rese
         }
       }
       <button mat-menu-item type="button" class="reset-password" [disabled]="busy() || own()" (click)="picked = 'resetPassword'">Reset password</button>
+      @if (user().second_step) {
+        <button mat-menu-item type="button" class="phone-code-off" [disabled]="busy() || own()" (click)="picked = 'turnOffPhoneCode'">Turn off phone code</button>
+      }
       <mat-divider />
       @if (user().state === 'deactivated') {
         <button mat-menu-item type="button" class="switch-on" [disabled]="busy()" (click)="picked = 'switchOn'">Switch on account</button>

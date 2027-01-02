@@ -101,6 +101,14 @@ export class UserActionsService {
       });
   }
 
+  turnOffPhoneCode(user: UserRow): void {
+    this.ask(user, {
+      title: 'Turn off phone code', confirmText: 'Turn off',
+      message: `Turn off the phone code of ${user.username}? They then sign in with the password alone, and are signed out `
+        + `everywhere. Do this only when you are sure that ${user.username} asked for it.`,
+    }, () => this.users.turnOffPhoneCode(user.id).pipe(map(row => ({ row }))));
+  }
+
   remove(user: UserRow): void {
     this.ask(user, {
       title: 'Delete account', confirmText: 'Delete',
