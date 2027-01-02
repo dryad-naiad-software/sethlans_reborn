@@ -18,8 +18,13 @@ from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
 
 
+def project_dir(project_id):
+    """The folder with one folder for each version of the project, named by the version's id."""
+    return f'sequences/{project_id}'
+
+
 def submission_dir(project_id, submission_id):
-    return f'sequences/{project_id}/{submission_id}'
+    return f'{project_dir(project_id)}/{submission_id}'
 
 
 def shot_dir(project_id, submission_id, index):

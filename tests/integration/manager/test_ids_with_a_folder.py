@@ -7,7 +7,7 @@ and animation videos get ids that were used before.  They never take an id
 whose folder is still on the disk, so the files of the lost rows stay.
 """
 import os
-from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from django.db import connection
@@ -15,9 +15,9 @@ from django.db.models.signals import post_delete, post_save, pre_delete, pre_sav
 from django.test.utils import CaptureQueriesContext
 
 from workers.models import AnimationVideo, Job, SequenceShot, SequenceSubmission
-from workers.models.upload_paths import animation_video_dir, animation_video_name
-from workers.models.upload_paths_sequence import submission_dir
-from workers.services.unused_ids import create_with_unused_folder
+from workers.models.upload_paths import animation_video_name, animation_videos_dir
+from workers.models.upload_paths_sequence import project_dir, submission_dir
+from workers.services.unused_ids import names_in
 from workers.video_build_files import move_into_media
 
 from .animation_video_helpers import ANIMATIONS, NTSC, VIDEOS, make_animation, make_video, payload, video_of
@@ -103,7 +103,7 @@ def test_another_video_passes_the_id_of_a_lost_one(
     animation = make_animation(project, asset)
     known = make_video(animation, 'DONE')
     lost = media / animation_video_name(animation, known.pk + 1, 'mp4')
-    _lost_file(media, animation_video_dir(animation, known.pk + 1), lost.name)
+    _lost_file(media, f'{animation_videos_dir(animation)}/{known.pk + 1}', lost.name)
     with ffmpeg_ready(), django_capture_on_commit_callbacks(execute=True):
         response = admin_client.post(VIDEOS, {'animation': animation.pk, 'video_settings': NTSC}, format='json')
     assert response.status_code == 201 and response.data['id'] == known.pk + 2
@@ -125,7 +125,7 @@ def test_the_first_video_of_an_animation_passes_the_id_of_a_lost_one(admin_clien
     video = make_video(before, 'DONE')
     lost_id = before.pk + 1
     before.name, before.pk = 'RateAnim', lost_id  # as the lost animation was
-    lost = _lost_file(media, animation_video_dir(before, video.pk + 1))
+    lost = _lost_file(media, f'{animation_videos_dir(before)}/{video.pk + 1}')
     with ffmpeg_ready():
         response = admin_client.post(ANIMATIONS, payload(project, asset, video=NTSC), format='json')
     assert response.status_code == 201 and response.data['id'] == lost_id
@@ -134,19 +134,23 @@ def test_the_first_video_of_an_animation_passes_the_id_of_a_lost_one(admin_clien
 
 
 @pytest.mark.parametrize('root', ['missing', 'a_file'])
-def test_a_media_folder_that_cannot_be_reached_changes_nothing(admin_client, unreal, settings, tmp_path, root):
-    """#948: the next id is taken, as before, and the folder is not made by the check."""
-    last, _ = submit(admin_client, unreal, sound=False)
-    path = Path(tmp_path, root)
+def test_a_media_folder_that_cannot_be_reached_counts_as_empty(settings, tmp_path, root):
+    """#948: no id is taken then, as before, and the folder is not made by the check."""
+    path = tmp_path / root
     if root == 'a_file':
         path.write_bytes(b'')
     settings.MEDIA_ROOT = str(path / 'media')
-    row = create_with_unused_folder(
-        lambda: SequenceSubmission.objects.create(**{
-            **{field.name: getattr(last, field.name) for field in last._meta.concrete_fields if not field.primary_key},
-            'version': 2}),
-        lambda submission: submission_dir(unreal.project_id, submission.pk))
-    assert row.pk == last.pk + 1 and not os.path.lexists(settings.MEDIA_ROOT)
+    assert names_in(project_dir(uuid4())) == frozenset() and not os.path.lexists(settings.MEDIA_ROOT)
+
+
+def test_the_version_folders_are_read_before_the_transaction(admin_client, unreal, mocker):
+    """#948: a hanging media share must not hold the locks that claims and heartbeats wait for."""
+    outside = len(connection.savepoint_ids)  # of the test's own transaction
+    depths = []
+    mocker.patch('workers.services.sequence_submit.names_in',
+                 side_effect=lambda folder: depths.append(len(connection.savepoint_ids)) or frozenset())
+    submit(admin_client, unreal, sound=False)
+    assert depths == [outside]
 
 
 @pytest.mark.parametrize('model', [SequenceSubmission, AnimationVideo])

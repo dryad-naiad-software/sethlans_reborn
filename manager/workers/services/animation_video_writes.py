@@ -33,12 +33,12 @@ from django.db import transaction
 from ..constants import RenderSettings
 from ..constants_video import VideoStatus
 from ..models import Animation, AnimationVideo, JobStatus
-from ..models.upload_paths import animation_video_dir, animation_video_name
+from ..models.upload_paths import animation_video_name, animation_videos_dir
 from ..parent_status import lock_parent
 from ..serializers.animation_videos import validated_video_settings
 from ..video_build_files import remove_stored_video
 from .row_locks import lock_own_rows
-from .unused_ids import create_with_unused_folder
+from .unused_ids import create_with_unused_id, names_in
 
 logger = logging.getLogger(__name__)
 
@@ -96,10 +96,10 @@ def _outcome(result):
 
 
 def insert_video(animation, **values):
-    """The new video row of ``animation``, in the caller's transaction; its folder is not there yet (#948)."""
-    return create_with_unused_folder(
+    """The new video row of ``animation``, in the caller's transaction; its id has no folder yet (#948)."""
+    return create_with_unused_id(
         lambda: AnimationVideo.objects.create(animation=animation, **values),
-        lambda video: animation_video_dir(animation, video.pk))
+        names_in(animation_videos_dir(animation)))
 
 
 def _create(animation_id, video_settings, animations):
