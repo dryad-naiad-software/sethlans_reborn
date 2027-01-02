@@ -28,11 +28,13 @@ from rest_framework import serializers
 from ..constants import JobPriority
 from ..constants_sequence import SUBMISSION_NAME_MAX, DiscoveryStatus, SequenceStatus
 from ..models import Project, SequenceSubmission
+from ..models.upload_paths_sequence import project_dir
 from ..serializers.sequence_validation import READ_SHOTS_FIRST, facts_errors
 from .row_locks import lock_own_rows
 from .sequence_create import plan_submission
 from .sequence_discovery_create import find_or_create_discovery, lock_discovery_caller
 from .unreal_pilot import lock_project
+from .unused_ids import create_with_unused_id, names_in
 from .worker_locks import lock_workers
 
 logger = logging.getLogger(__name__)
@@ -91,13 +93,15 @@ def create_submission(data, user=None):
         rest_framework.exceptions.ValidationError: a rule that needs the shots failed (nothing written).
     """
     asset = data['asset']
+    folders = names_in(project_dir(asset.project_id))  # before any lock: a hanging share holds up nobody else
     with transaction.atomic():
         owner = lock_discovery_caller(user)  # a person's user row first; a new shots job is limited (UR-DO-3)
         project = lock_project(asset.project)
         lock_workers()  # Workers before the discovery and the submission; planning creates pilots
         discovery, _created = find_or_create_discovery(asset, data['map'], data['sequence'], data['preset'], owner)
         _refuse_on_facts(data, discovery)
-        submission = _row(project, discovery, data, _next_version(project, data['sequence']))
+        version = _next_version(project, data['sequence'])
+        submission = create_with_unused_id(lambda: _row(project, discovery, data, version), folders)
         Project.objects.filter(pk=project.pk).update(unreal_sound=data['sound'])
         if discovery.status == DiscoveryStatus.DONE:
             plan_submission(submission, discovery)

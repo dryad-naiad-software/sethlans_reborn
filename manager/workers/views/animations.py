@@ -23,6 +23,7 @@ from ..serializers import AnimationSerializer
 from ..serializers.name_checks import insert_child_jobs
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.animation_delete import delete_animation
+from ..services.animation_video_writes import insert_video
 from ..services.assembly_recovery import retry_animation
 from .animation_downloads import AnimationDownloadsMixin
 from .cascade_actions import CascadeChildActionsMixin
@@ -110,7 +111,7 @@ class AnimationViewSet(
         video_settings = serializer.validated_data.pop('video_settings', None)
         animation = serializer.save()
         if video_settings is not None:
-            AnimationVideo.objects.create(animation=animation, settings=video_settings)
+            insert_video(animation, settings=video_settings)
         logger.info(f"Created new animation '{animation.name}' (ID: {animation.id}). Spawning jobs...")
 
         # Prepare the base render settings that will be injected into child jobs.

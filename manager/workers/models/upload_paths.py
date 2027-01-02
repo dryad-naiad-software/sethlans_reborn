@@ -126,6 +126,12 @@ def animation_video_upload_path(instance, filename):
 # stays defined because migration 0014 imports it by name.
 
 
+def animation_videos_dir(animation):
+    """The folder with one folder for each video of ``animation``, named by the video's id."""
+    slug = slugify(animation.name) or 'animation'
+    return f'{project_media_dir(animation.project_id)}/outputs/{slug}-{animation.pk}/videos'
+
+
 def animation_video_name(animation, video_id, container):
     """VO-VID-10: the manager-made storage name of one video of ``animation``.
 
@@ -133,7 +139,7 @@ def animation_video_name(animation, video_id, container):
     a retry of the same video reuses it.
     """
     slug = slugify(animation.name) or 'animation'
-    return f'{project_media_dir(animation.project_id)}/outputs/{slug}-{animation.pk}/videos/{video_id}/{slug}.{container}'
+    return f'{animation_videos_dir(animation)}/{video_id}/{slug}.{container}'
 
 
 def thumbnail_upload_path(instance, filename):

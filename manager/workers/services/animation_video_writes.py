@@ -33,11 +33,12 @@ from django.db import transaction
 from ..constants import RenderSettings
 from ..constants_video import VideoStatus
 from ..models import Animation, AnimationVideo, JobStatus
-from ..models.upload_paths import animation_video_name
+from ..models.upload_paths import animation_video_name, animation_videos_dir
 from ..parent_status import lock_parent
 from ..serializers.animation_videos import validated_video_settings
 from ..video_build_files import remove_stored_video
 from .row_locks import lock_own_rows
+from .unused_ids import create_with_unused_id, names_in
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,13 @@ def _outcome(result):
     return result
 
 
+def insert_video(animation, **values):
+    """The new video row of ``animation``, in the caller's transaction; its id has no folder yet (#948)."""
+    return create_with_unused_id(
+        lambda: AnimationVideo.objects.create(animation=animation, **values),
+        names_in(animation_videos_dir(animation)))
+
+
 def _create(animation_id, video_settings, animations):
     if not animations.filter(pk=animation_id).exists():  # the caller's scope first, then the lock
         return Refused(404, ANIMATION_GONE)
@@ -106,7 +114,7 @@ def _create(animation_id, video_settings, animations):
         return Refused(409, BUILDING)
     file_format = (animation.render_settings or {}).get(RenderSettings.IMAGE_FILE_FORMAT, 'PNG')
     settings = validated_video_settings(video_settings, file_format)
-    video = AnimationVideo.objects.create(animation=animation, settings=settings, status=VideoStatus.ASSEMBLING)
+    video = insert_video(animation, settings=settings, status=VideoStatus.ASSEMBLING)
     _schedule(video.pk)
     return video
 
