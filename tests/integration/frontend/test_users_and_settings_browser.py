@@ -9,7 +9,11 @@ import pytest
 from django.contrib.auth.models import User
 from playwright.sync_api import expect
 
-from workers.models import Account, AccountApproval, ManagerSettings, Project, QueueSetting, SupportedBlenderVersion
+from workers.models import (
+    Account, AccountApproval, ManagerSettings, Project, QueueSetting, SecondStep, SupportedBlenderVersion,
+)
+
+from tests.integration.manager.accounts.second_step_helpers import turn_on
 
 from . import _manager_worker_list_browser as lb
 
@@ -109,6 +113,22 @@ def test_the_menu_of_an_account_changes_it(manager, ui_page):
     ui_page.get_by_role('dialog').get_by_role('button', name='Delete').click()
     expect(row).to_have_count(0)
     assert Project.objects.get(name='Short').owner.username == lb.ADMIN_NAME
+
+
+def test_the_phone_code_of_somebody_who_lost_the_phone_is_turned_off(manager, ui_page):
+    ana = _person('ana')
+    turn_on(ana)
+    _open(ui_page, manager, '/users', 'tr[data-name=ana]')
+    cell = ui_page.locator('tr[data-name=ana] .phone-code-cell')
+    expect(cell).to_contain_text('on')
+
+    lb.choose(ui_page, 'ana', 'Turn off phone code')
+    ui_page.get_by_role('dialog').get_by_role('button', name='Turn off').click()
+    expect(cell).to_contain_text('off')
+    assert not SecondStep.objects.filter(user=ana).exists()
+    ui_page.get_by_role('button', name='More for ana').click()
+    expect(ui_page.get_by_role('menuitem', name='Reset password')).to_be_visible()
+    expect(ui_page.get_by_role('menuitem', name='Turn off phone code')).to_have_count(0)
 
 
 def test_an_account_that_went_meanwhile_is_said_and_leaves_the_list(manager, ui_page):

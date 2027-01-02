@@ -2878,8 +2878,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). 409 for your own account: that password is changed through auth/password/. */
+        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). A phone code stays on, and remembered computers are forgotten. 409 for your own account: that password is changed through auth/password/. */
         post: operations["users_reset_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/second-step-off/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Turns the phone code of an account off, for somebody who lost their phone. They sign in with the password alone and are signed out everywhere. Nothing changes when it is off already. 409 for your own account. */
+        post: operations["users_second_step_off_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4089,9 +4106,10 @@ export interface components {
          *     * `user_pending` - Account waiting for approval
          *     * `disk_low` - Disk nearly full
          *     * `certificate_changed` - Certificate replaced
+         *     * `sign_in_guessing` - Many wrong codes at sign-in
          * @enum {string}
          */
-        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending" | "disk_low" | "certificate_changed";
+        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending" | "disk_low" | "certificate_changed" | "sign_in_guessing";
         NotificationUnreadCount: {
             count: number;
         };
@@ -5931,6 +5949,8 @@ export interface components {
             /** @description active, pending or deactivated. */
             state: string;
             may_send_unreal: boolean;
+            /** @description Whether signing in also asks for a code of the phone. */
+            second_step: boolean;
             /** Format: date-time */
             created_at: string | null;
             /** Format: date-time */
@@ -12421,6 +12441,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_second_step_off_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"];
+                };
             };
             403: {
                 headers: {
