@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatRadioChange, MatRadioModule } from '@angular/material/radio';
@@ -12,16 +12,17 @@ import { accountReturnTree } from '../../core/services/account-redirect.util';
 import { RETURN_URL_PARAM } from '../../core/services/login-redirect.util';
 import { ConnectedComputersComponent } from '../plugins/connected-computers.component';
 import { PasswordFormComponent } from './password-form.component';
+import { PhoneCodeComponent } from './phone-code.component';
 
 /**
- * The Account page (UR-WEB-4): the own password and the own connected
- * computers of both kinds. While the password must change (the flag is set)
+ * The Account page (UR-WEB-4): the own password, the own phone code and the
+ * own connected computers of both kinds. While the password must change (the flag is set)
  * only the password form and Sign out are shown.
  */
 @Component({
   selector: 'app-account-page',
   standalone: true,
-  imports: [MatButtonModule, MatRadioModule, ConnectedComputersComponent, PasswordFormComponent],
+  imports: [MatButtonModule, MatRadioModule, ConnectedComputersComponent, PasswordFormComponent, PhoneCodeComponent],
   template: `
     <h1>Account</h1>
     @if (mustChange()) {
@@ -32,6 +33,7 @@ import { PasswordFormComponent } from './password-form.component';
     @if (mustChange()) {
       <button mat-button type="button" class="signout-btn" (click)="signOut()">Sign out</button>
     } @else {
+      <app-phone-code />
       <h2 id="new-projects">New projects</h2>
       <mat-radio-group class="start-mode" aria-labelledby="new-projects" [value]="startMode()" (change)="chooseMode($event)">
         <span>Start new projects in:</span>
@@ -62,10 +64,18 @@ export class AccountPageComponent {
 
   protected readonly startMode = computed(() => this.auth.user?.new_project_mode ?? 'guided');
 
+  private readonly phoneCode = viewChild(PhoneCodeComponent);
+
+  /** Asked by the route: not while paper codes are shown that are not saved yet. */
+  mayLeave(): boolean {
+    return !this.phoneCode()?.holdsPage();
+  }
+
   /** After the 204: reload the user (the flag clears), then go on to the page asked for. */
   onChanged(): void {
     const wasFlagged = this.mustChange();
     const raw = this.route.snapshot.queryParamMap.get(RETURN_URL_PARAM);
+    this.phoneCode()?.load(); // the change also forgot the remembered computers
     this.auth.getCurrentUser().subscribe({
       next: () => {
         if (wasFlagged || raw) {

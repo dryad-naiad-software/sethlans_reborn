@@ -47,7 +47,7 @@ type Action =
       }
       <button mat-menu-item type="button" class="delete" [disabled]="busy() || own()" (click)="picked = 'remove'">Delete</button>
       @if (own()) {
-        <p class="note">Your own account: change your password on the Account page; another admin has to do the rest.</p>
+        <p class="note">Your own account: change your password and phone code on the Account page; another admin has to do the rest.</p>
       }
     </mat-menu>
   `,

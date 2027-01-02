@@ -16,6 +16,7 @@ import { AccountPageComponent } from './account-page.component';
 
 const USER_URL = '/api/auth/user/';
 const PASSWORD_URL = '/api/auth/password/';
+const PHONE_CODE_URL = '/api/auth/second-step/';
 
 function user(over: Partial<UserInfo> = {}): UserInfo {
   return { username: 'ana', is_admin: false, may_send_unreal: false, must_change_password: false, ...over };
@@ -50,7 +51,16 @@ describe('AccountPageComponent (UR-WEB-4)', () => {
     http.expectOne(USER_URL).flush(current);
     fixture = TestBed.createComponent(AccountPageComponent);
     fixture.detectChanges();
+    answerPhoneCode();
     return fixture.nativeElement;
+  }
+
+  /** The phone code section (its own spec) reads its state; it is off here. Returns how often it asked. */
+  function answerPhoneCode(): number {
+    const asked = http.match(PHONE_CODE_URL);
+    asked.forEach(req => req.flush({ on: false, turned_on_at: null, backup_codes_left: 0, computers: [] }));
+    fixture.detectChanges();
+    return asked.length;
   }
 
   afterEach(() => http.verify());
@@ -78,6 +88,7 @@ describe('AccountPageComponent (UR-WEB-4)', () => {
     expect(el.querySelector('app-password-form')).not.toBeNull();
     expect(el.querySelector('.signout-btn')).not.toBeNull();
     expect(el.querySelector('app-connected-computers')).toBeNull();
+    expect(el.querySelector('app-phone-code')).toBeNull();
     http.expectNone(TOKENS_URL);
   });
 
@@ -157,6 +168,7 @@ describe('AccountPageComponent (UR-WEB-4)', () => {
     http.expectOne(USER_URL).flush(user());
     expect(navigate).not.toHaveBeenCalled();
     expect(snack.open.calls.mostRecent().args[0]).toBe('Password changed');
+    expect(answerPhoneCode()).withContext('the remembered computers were forgotten').toBe(1);
   });
 
   it('UR-WEB-4: 400 field errors are shown and the typed input stays', () => {
