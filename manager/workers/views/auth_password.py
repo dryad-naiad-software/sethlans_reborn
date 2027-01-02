@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """``POST /api/auth/password/``: a person changes their own password (UR-SI-4)."""
 
-from django.contrib.auth import update_session_auth_hash
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
@@ -50,7 +49,8 @@ def own_password_view(request):
         raise ValidationError({'new_password': problems})
     if login_limits.by_password_account.check_and_record(str(user.pk)):
         raise Refusal(429, 'too_many_attempts', TOO_MANY_TEXT)
-    user.password = change_own_password(user, current, new)
+    session = change_own_password(user, current, new, request.session.session_key)
     login_limits.by_password_account.forget(str(user.pk))
-    update_session_auth_hash(request, user)
+    # On Django's own request, not on the view's wrapper: its middleware sends the cookie with the new key.
+    request._request.session = session
     return Response(status=status.HTTP_204_NO_CONTENT)

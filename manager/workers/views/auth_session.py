@@ -7,7 +7,7 @@ Session API views: CSRF bootstrap, sign in, sign out and the user's own info (UR
 
 import logging
 
-from django.contrib.auth import login, logout
+from django.contrib.auth import logout
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
@@ -22,14 +22,14 @@ from ..models.accounts import NewProjectMode
 from ..refusals import Refusal
 from ..services import login_limits
 from ..services.accounts import ensure_account
-from ..services.sign_in import check_credentials
+from ..services.second_step.session_mark import mark_of
+from ..services.sign_in import check_credentials, start_session
 from ..session_auth import BrowserSessionAuthentication
 from ._helpers import client_ip as _get_client_ip
 from .auth_schema import CodedRefusal, LoginRequest, SessionUserResponse
 
 logger = logging.getLogger(__name__)
 
-SESSION_BACKEND = 'workers.auth_backend.SessionModelBackend'
 INVALID_TEXT = "Wrong username or password."
 TOO_MANY_TEXT = "Too many login attempts. Try again later."
 PENDING_TEXT = "Your account is waiting for an administrator to approve it."
@@ -102,7 +102,7 @@ def login_view(request):
         raise Refusal(401, 'invalid_credentials', INVALID_TEXT)
     attempt.release()  # the counts hold failures only
     account = ensure_account(user)
-    login(request, user, backend=SESSION_BACKEND)
+    start_session(request, user, mark_of(user))
     return Response(session_payload(user, account))
 
 
