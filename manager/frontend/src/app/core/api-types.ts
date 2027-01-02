@@ -510,8 +510,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sign in with a username and password (JSON, CSRF token required). 401 for a wrong password, an unknown or a deactivated account; 403 waiting_for_approval for an account an admin has not approved, with the right password only; 429 too_many_attempts after 10 attempts in 5 minutes per address, 10 per username and address, or 100 per username. */
+        /** @description Sign in with a username and password (JSON, CSRF token required). 401 for a wrong password, an unknown or a deactivated account; 403 waiting_for_approval for an account an admin has not approved, with the right password only; 403 second_step_required, also with the right password only, when the account has the second step on: nobody is signed in yet, send the code to auth/login/second-step/ within expires_in seconds (not asked on a remembered computer); 429 too_many_attempts after 10 attempts in 5 minutes per address, 10 per username and address, or 100 per username. */
         post: operations["auth_login_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login/second-step/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Finish a sign in that answered 403 second_step_required (JSON, CSRF token required, the same browser, within 5 minutes). 401 wrong_code: try again; 401 sign_in_expired: the password has to be sent again. 409 second_step_unreadable: only a paper code works. 429 too_many_attempts after 10 tries in 5 minutes per address, and for phone codes 10 in 5 minutes and 30 in 24 hours per account. */
+        post: operations["auth_login_second_step_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -581,6 +598,40 @@ export interface paths {
         /** @description Rotate the shared worker enrollment key.  Writes the new key to the ManagerSettings singleton row and returns the hyphenated display form.  With remove_pending true it then removes the workers still waiting for approval.  Admin session only. */
         post: operations["auth_regenerate_enrollment_key_create"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in user's own second step: on or off, paper codes left, remembered computers. Session only. */
+        get: operations["auth_second_step_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/computers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Ask for the code again on one remembered computer of one's own. Session only (CSRF token required). */
+        delete: operations["auth_second_step_computers_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3784,6 +3835,20 @@ export interface components {
          * @enum {string}
          */
         JobReleaseResponseStatusEnum: "QUEUED" | "ERROR";
+        /** @description One remembered computer. */
+        KnownComputerRow: {
+            id: number;
+            /** @description Such as "Firefox on Windows". */
+            browser: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The asking session was made with it. */
+            this_computer: boolean;
+        };
         /**
          * @description * `DEBUG` - DEBUG
          *     * `INFO` - INFO
@@ -5264,6 +5329,24 @@ export interface components {
          * @enum {string}
          */
         SceneStatusEnum: "ready" | "choose" | "failed";
+        /** @description Body of ``POST /api/auth/login/second-step/``. */
+        SecondStepSignInRequest: {
+            /** @description The 6 digits from the phone, or a paper code; spaces and hyphens do not matter. */
+            code: string;
+            /**
+             * @description Do not ask for a code in this browser for 30 days.
+             * @default false
+             */
+            remember: boolean;
+        };
+        /** @description Answer of ``GET /api/auth/second-step/``. */
+        SecondStepState: {
+            on: boolean;
+            /** Format: date-time */
+            turned_on_at: string | null;
+            backup_codes_left: number;
+            computers: components["schemas"]["KnownComputerRow"][];
+        };
         SequenceCancel: {
             status: string;
             canceled: number;
@@ -5682,6 +5765,17 @@ export interface components {
         };
         ShutdownStarted: {
             status: string;
+        };
+        /** @description The 403 of sign in; the two numbers come with second_step_required only. */
+        SignInRefusal: {
+            /** @description For programs, such as waiting_for_approval. */
+            code: string;
+            /** @description A plain sentence to show. */
+            detail: string;
+            /** @description Seconds left to send the code. */
+            expires_in?: number;
+            /** @description The manager's clock (Unix time), to compare with the browser's. */
+            manager_time?: number;
         };
         /** @description Body of ``POST /api/auth/signup/``. */
         SignUpRequest: {
@@ -7574,6 +7668,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["SignInRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_login_second_step_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepSignInRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionUserResponse"];
+                };
+            };
+            /** @description code_format (coded), or an unknown key or another field's errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["CodedRefusal"];
                 };
             };
@@ -7737,6 +7893,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_second_step_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepState"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_second_step_computers_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten; a running session there goes on. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
