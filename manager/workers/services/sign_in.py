@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Checking a username and password for sign in (UR-SI-1).
+Checking a username and password for sign in (UR-SI-1), and starting the session.
 
 ``check_credentials`` runs one password hash on every path: the user's own
 hash when there is a usable one, else a hash of a throw-away value (missing
@@ -13,10 +13,13 @@ runs a second one, to store it again (as Django does).
 from dataclasses import dataclass
 from typing import Optional
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, login
 from django.contrib.auth.hashers import check_password, is_password_usable, make_password
 
 from ..models import AccountApproval
+from .second_step.session_mark import SESSION_MARK_KEY
+
+SESSION_BACKEND = 'workers.auth_backend.SessionModelBackend'
 
 
 @dataclass(frozen=True)
@@ -76,3 +79,17 @@ def check_credentials(username: str, password: str) -> Credentials:
     if outdated and not _upgraded(user, outdated[0]):
         return Credentials(None)
     return Credentials(user)
+
+
+def start_session(request, user, mark: str) -> None:
+    """Sign ``user`` in: the only way a session of a person begins.
+
+    ``mark`` is the account's session mark as read together with what was checked, never one read later: when
+    the second step changes in between, this session is over at once.
+
+    The flush comes first because ``login()`` keeps the session key when the same user signs in again; every
+    sign-in gets a new one, and a session that had ended stays ended.
+    """
+    request.session.flush()
+    login(request, user, backend=SESSION_BACKEND)
+    request.session[SESSION_MARK_KEY] = mark

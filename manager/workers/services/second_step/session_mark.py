@@ -11,7 +11,7 @@ turned on, and that of a lost phone ends when an admin turns it off.
 """
 import secrets
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import HASH_SESSION_KEY, SESSION_KEY, get_user_model
 
 from ...models import Account
 from ..accounts import ensure_account
@@ -28,6 +28,20 @@ def mark_of(user) -> str:
 def session_fits(session, user) -> bool:
     """Whether the session (or its decoded data) carries the account's mark; a missing one is ``''``."""
     return session.get(SESSION_MARK_KEY, '') == mark_of(user)
+
+
+def current_session(store, user):
+    """The session to go on with for ``user``, or ``None`` when it is over. Reads only.
+
+    That is ``store`` itself while it fits. Otherwise the session is read once more: the change of the second
+    step that keeps this very session may have been saved after the session was read and before the user was.
+    The caller then goes on with what was read now, so the old copy can never be written back.
+    """
+    if session_fits(store, user):
+        return store
+    again = type(store)(store.session_key)
+    same_sign_in = all(again.get(key) == store.get(key) for key in (SESSION_KEY, HASH_SESSION_KEY))
+    return again if same_sign_in and session_fits(again, user) else None
 
 
 def renew(user_pk: int) -> str:

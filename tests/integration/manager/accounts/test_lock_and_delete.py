@@ -79,7 +79,8 @@ def lock_waiters():
     # that refreshes only after 100 ms without reads (see the ``step`` of wait_until).
     mysql = ("SELECT count(*) FROM performance_schema.data_lock_waits" if not getattr(connection, 'mysql_is_mariadb', False)
              else "SELECT count(*) FROM information_schema.INNODB_TRX WHERE trx_state = 'LOCK WAIT'")
-    query = {'postgresql': "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+    # PostgreSQL: pg_stat_activity stays as first read until the transaction ends; pg_locks is read live.
+    query = {'postgresql': "SELECT count(*) FROM pg_locks WHERE NOT granted",
              'mysql': mysql}.get(connection.vendor)
     if query is None:
         return None

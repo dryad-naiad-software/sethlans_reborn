@@ -29,6 +29,7 @@ Key contract:
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Iterable
 
@@ -147,6 +148,10 @@ def dispatch_manage_mode(argv: list[str] | None = None) -> None:
     # argv[0] is conventionally the program name; Django's own examples
     # use "manage". Don't substitute sys.argv[0] here — it would be the
     # frozen exe path and break Django's usage messages.
+    # The installed Windows program has no console, so both streams are None and a command that prints would fail.
+    for name in ('stdout', 'stderr'):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, 'w', encoding='utf-8'))
     execute_from_command_line(["manage", subcommand, *sub_args])
     # If we reach this point, the management command returned None
     # (success). Any non-zero exit was raised via SystemExit / os._exit
