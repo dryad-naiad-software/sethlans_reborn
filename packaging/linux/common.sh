@@ -24,6 +24,12 @@ RESULT_MAX_BYTES=65536
 PROC_DIR="/proc"
 TARGET_USER=""
 USER_GIVEN=0
+# What find_data_folders learned about TARGET_USER, as text to show (shown_text).
+DATA_STATE="unknown"    # found, none or unknown
+SETTINGS_SHOWN=""
+DATA_SHOWN=""
+# The longest wait for the account's login shell to say it.
+LOOKUP_SECONDS=30
 
 # Never an install folder, after canonicalisation: exact matches...
 SYSTEM_DIRS="/ /bin /boot /dev /etc /home /lib /lib32 /lib64 /libx32 /media /mnt /opt /proc /root /run
@@ -193,4 +199,141 @@ result_ok() {
         '{"ok": true,'*) return 0 ;;
     esac
     return 1
+}
+
+# --- uninstall.sh: keep or remove the data (issue #953) ---
+
+on_terminal() {
+    # Questions go to stderr and answers come from stdin, so both must be a terminal.
+    [ -t 0 ] && [ -t 2 ]
+}
+
+shown_text() {
+    # A path from the user's side, only ever printed: every control character, also
+    # the two-byte ones of UTF-8, becomes a "?"; letters such as an e-acute stay.
+    LC_ALL=C tr '\000-\011\013-\037\177' '?' | LC_ALL=C sed 's/\xc2[\x80-\x9f]/?/g'
+}
+
+find_data_folders() {
+    # Where TARGET_USER's data is. Looked up in that account's own login shell, so
+    # root neither reads nor follows its files; the answers are text to show.
+    DATA_STATE="unknown"
+    command -v runuser >/dev/null 2>&1 || return 0
+    # No single quote in here: the whole script goes to sh in single quotes, so the
+    # account's own shell may be any. The markers, each at the start of a line, set the
+    # answers apart from what a login profile prints.
+    local script line end
+    script='s="${XDG_DATA_HOME:-$HOME/.local/share}/sethlans"; '
+    script+='if [ -e "$s" ] || [ -L "$s" ]; then printf "\nsethlans-found:%s\n" "$s"; else printf "\nsethlans-none:%s\n" "$s"; fi; '
+    script+='if [ -f "$s/sethlans.ini" ]; then printf "sethlans-data:"; '
+    script+='sed -n "/^\[paths\]/,/^\[/s/^data_dir[[:space:]]*[=:][[:space:]]*//p" "$s/sethlans.ini" | head -n 1; echo; fi; '
+    script+='echo "sethlans-end:"'
+    # Read up to the end marker, not to the end of the output: a program the login
+    # profile left in the background can hold that open for good. No filter in the pipe
+    # either, it would keep the answers back until then.
+    end=$((SECONDS + LOOKUP_SECONDS))
+    while [ "${SECONDS}" -lt "${end}" ] && IFS= read -r -n 4096 -t "$((end - SECONDS))" line; do
+        case "${line}" in
+            sethlans-found:*) DATA_STATE="found"; SETTINGS_SHOWN="$(printf '%s' "${line#*:}" | shown_text)" ;;
+            sethlans-none:*) DATA_STATE="none"; SETTINGS_SHOWN="$(printf '%s' "${line#*:}" | shown_text)" ;;
+            sethlans-data:*) DATA_SHOWN="$(printf '%s' "${line#*:}" | shown_text)" ;;
+            sethlans-end:) break ;;
+        esac
+    done < <(runuser -l "${TARGET_USER}" -c "exec sh -c '${script}'" </dev/null 2>/dev/null)
+    [ "${DATA_SHOWN}" != "${SETTINGS_SHOWN}" ] || DATA_SHOWN=""
+}
+
+show_data_folders() {
+    if [ "${DATA_STATE}" = "found" ]; then
+        printf '  %s\n' "${SETTINGS_SHOWN}"
+        if [ -n "${DATA_SHOWN}" ]; then printf '  %s\n' "${DATA_SHOWN}"; fi
+    else
+        echo "  .local/share/sethlans in the home folder of ${TARGET_USER} (the usual place;"
+        echo "  it could not be looked up)"
+    fi
+}
+
+no_data_notice() {
+    # Nothing to ask about: no account is known, or it has no data.
+    if [ -z "${TARGET_USER}" ]; then
+        echo "No account is named, so no Sethlans data was looked for."
+    else
+        printf 'No Sethlans data was found for %s (there is no %s).\n' "${TARGET_USER}" "${SETTINGS_SHOWN}"
+    fi
+    echo "Projects and renders of any other account stay where they are, usually in"
+    echo ".local/share/sethlans in its home folder."
+}
+
+ask_word() {
+    # ask_word <prompt> <word>...: the typed word, in ANSWER. There is no default, and
+    # the end of the input is no answer either.
+    local prompt="$1" word
+    shift
+    while :; do
+        printf '%s: ' "${prompt}" >&2
+        if ! read -r ANSWER; then
+            echo "" >&2
+            fail 1 "No answer. Nothing was stopped or removed."
+        fi
+        ANSWER="${ANSWER,,}"
+        for word in "$@"; do
+            [ "${ANSWER}" = "${word}" ] && return 0
+        done
+    done
+}
+
+ask_about_data() {
+    # Sets ANSWER to keep or remove. Called on a terminal, before anything is stopped.
+    if [ -z "${TARGET_USER}" ] || [ "${DATA_STATE}" = "none" ]; then
+        {
+            no_data_notice
+            echo "To be asked about another account's data, press Ctrl-C and run this again with"
+            echo "--user=<name>."
+        } >&2
+        ask_word "Type continue to remove only the program" continue
+        ANSWER="keep"
+        return 0
+    fi
+    {
+        echo "What should happen to the projects, renders, settings and database of ${TARGET_USER}?"
+        echo "They are in:"
+        show_data_folders
+        echo ""
+        echo "  keep    They stay there for a later install."
+        echo "  remove  They are removed for good. This cannot be undone. Your own files inside"
+        echo "          Sethlans's folders go too; files beside those folders stay."
+        echo "          A database or Unreal cache you put elsewhere stays."
+        echo ""
+        echo "The program itself is removed either way. Ctrl-C stops here and changes nothing."
+    } >&2
+    ask_word "Type keep or remove" keep remove
+}
+
+decide_about_data() {
+    # Before anything is stopped or removed: whose data, where it is, and what
+    # happens to it. An account or option that cannot be used ends it here.
+    if [ "${REMOVE_DATA}" -eq 1 ]; then
+        resolve_target_user "--remove-data" "${NOT_REMOVED}"
+        require_runuser "${NOT_REMOVED}"
+    elif [ "${USER_GIVEN}" -eq 1 ]; then
+        resolve_target_user "--user" "${NOT_REMOVED}"
+    elif (resolve_target_user "" "") 2>/dev/null; then
+        TARGET_USER="${SUDO_USER}"
+    fi
+    [ -z "${TARGET_USER}" ] || find_data_folders
+    if ! on_terminal || [ "${KEEP_DATA}" -eq 1 ]; then
+        return 0
+    fi
+    if [ "${REMOVE_DATA}" -eq 1 ]; then
+        if [ "${DATA_STATE}" = "none" ]; then
+            no_data_notice >&2
+            fail 2 "${NOT_REMOVED} Name the account that runs Sethlans with --user=<name>, or use --keep-data to remove only the program."
+        fi
+        return 0
+    fi
+    ask_about_data
+    if [ "${ANSWER}" = "remove" ]; then
+        require_runuser "${NOT_REMOVED}"
+        REMOVE_DATA=1
+    fi
 }

@@ -106,6 +106,7 @@ FAKE_LAUNCHER = (
 _SCRATCH_PATHS = ('SYMLINK_PATH="$SCRATCH/symlink"; DESKTOP_DIR="$SCRATCH/apps"; '
                   'DESKTOP_FILE="$SCRATCH/apps/sethlans.desktop"; ICON_THEME_DIR="$SCRATCH/icons"; '
                   'ICON_DIR="$SCRATCH/icons/apps"; ICON_FILE="$SCRATCH/icons/apps/sethlans.png"; '
+                  'LOOKUP_SECONDS="${TEST_LOOKUP_SECONDS:-$LOOKUP_SECONDS}"; '
                   'PROC_DIR="$SCRATCH/proc"; RESULT_BASE="$SCRATCH/tmp"; '
                   'kill() { printf "kill\\037%s\\n" "$*" >> "$EVENTS"; local p; '
                   'for p in "$@"; do rm -rf "${PROC_DIR:?}/$p"; done; }; ')
@@ -209,6 +210,10 @@ class Harness:
         (self.root / "proc" / str(pid)).mkdir()
         (self.root / "proc" / str(pid) / "exe").write_text(exe, encoding="utf-8")
 
+    def add_login_profile(self, commands: str) -> None:
+        """Shell commands the fake ``runuser -l`` runs first, as the account's login profile would."""
+        write_tool(self.fakes / "runuser", _FAKES["runuser"].replace("  -l) ", f"  -l) {commands}\n"))
+
     def _env(self, sudo_user: Optional[str], extra: Dict[str, str]) -> Dict[str, str]:
         env = {key: value for key, value in os.environ.items()
                if not key.startswith(("SETHLANS_", "SUDO_", "STUB_")) and key not in ("USER_PWD", "STAT_TABLE")}
@@ -220,10 +225,11 @@ class Harness:
         env.update(extra)
         return env
 
-    def _run(self, driver: str, script: str, args, sudo_user, extra, cwd=None) -> Run:
+    def _run(self, driver: str, script: str, args, sudo_user, extra, cwd=None, answers: str = "") -> Run:
         self.events.write_bytes(b"")
         proc = subprocess.run([self.bash, "-c", driver, "driver", script, *args], cwd=cwd,
-                              env=self._env(sudo_user, extra), capture_output=True, timeout=60)
+                              env=self._env(sudo_user, extra), capture_output=True, timeout=60,
+                              input=answers.encode())
         events = [line.rstrip(SEP).split(SEP) if SEP in line else [line]
                   for line in self.events.read_text(encoding="utf-8").splitlines() if line]
         return Run(proc.returncode, proc.stdout.decode("utf-8", "replace"),
@@ -257,6 +263,9 @@ class Harness:
         shutil.copyfile(folder / LAUNCHER, folder / "sethlans")
         return folder
 
-    def uninstall(self, script: Path, *args, sudo_user: Optional[str] = "alice", **extra) -> Run:
-        driver = 'source "$1"; shift; ' + _SCRATCH_PATHS + 'main "$@"'
-        return self._run(driver, self.shown(script), args, sudo_user, extra)
+    def uninstall(self, script: Path, *args, sudo_user: Optional[str] = "alice", answers: Optional[str] = None,
+                  **extra) -> Run:
+        """``answers``: what is typed; given, the script takes its input and stderr for a terminal."""
+        terminal = "" if answers is None else "on_terminal() { return 0; }; "
+        driver = 'source "$1"; shift; ' + _SCRATCH_PATHS + terminal + 'main "$@"'
+        return self._run(driver, self.shown(script), args, sudo_user, extra, answers=answers or "")
