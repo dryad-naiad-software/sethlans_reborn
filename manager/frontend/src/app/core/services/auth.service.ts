@@ -27,6 +27,8 @@ export interface PasswordError {
   new_password?: string[];
 }
 
+/** A refused password step; `second_step_required` also carries the manager's clock. */
+export type SignInRefusal = components['schemas']['SignInRefusal'];
 export type SignUpState = components['schemas']['SignUpStateResponse'];
 export type SignUpRequest = components['schemas']['SignUpRequest'];
 export type SignUpResult = components['schemas']['SignUpResultResponse'];
@@ -64,15 +66,24 @@ export class AuthService {
     return this.http.get(`${this.authUrl}/csrf/`);
   }
 
+  /** Refused with 403 `second_step_required` when the password is right and a code is still missing. */
   login(username: string, password: string): Observable<UserInfo> {
-    return this.http
-      .post<UserInfo>(`${this.authUrl}/login/`, { username, password })
-      .pipe(
-        tap((user) => {
-          this.currentUser.set(user);
-          this.isAuthenticated$.next(true);
-        })
-      );
+    return this.signIn('login/', { username, password });
+  }
+
+  /** Finish a sign-in that asked for a code; `remember`: no code in this browser for 30 days. */
+  secondStep(code: string, remember: boolean): Observable<UserInfo> {
+    const body: components['schemas']['SecondStepSignInRequest'] = { code, remember };
+    return this.signIn('login/second-step/', body);
+  }
+
+  private signIn(route: string, body: object): Observable<UserInfo> {
+    return this.http.post<UserInfo>(`${this.authUrl}/${route}`, body).pipe(
+      tap((user) => {
+        this.currentUser.set(user);
+        this.isAuthenticated$.next(true);
+      })
+    );
   }
 
   logout(): Observable<void> {
