@@ -10,6 +10,8 @@ from sethlans_worker_agent.web_ui import static_files
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(static_files.STATIC_DIR)
 TOKENS = ROOT / "manager" / "frontend" / "src" / "styles" / "_tokens.scss"
+# The picture a phone scans when its owner turns on the phone code: the worker page shows no such picture.
+ONLY_IN_THE_WEB_APP = {"--qr-ink", "--qr-paper"}
 
 
 def _read(name):
@@ -21,8 +23,11 @@ def _tokens(text):
 
 
 def test_the_page_uses_the_colours_of_the_web_app():
-    """#884: the two lists of colour tokens are equal, so the two pages cannot drift apart."""
-    assert _tokens(_read("app.css")) == _tokens(TOKENS.read_text(encoding="utf-8"))
+    """#884: the two lists of colour tokens are equal but for the named ones, so the two pages cannot drift apart."""
+    web_app = _tokens(TOKENS.read_text(encoding="utf-8"))
+
+    assert ONLY_IN_THE_WEB_APP <= set(web_app)
+    assert _tokens(_read("app.css")) == {name: web_app[name] for name in web_app if name not in ONLY_IN_THE_WEB_APP}
 
 
 def test_colours_are_written_only_in_the_tokens():

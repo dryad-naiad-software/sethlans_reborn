@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The dialogs of the phone code. Global, because they reach into parts that Material makes.
+
+.phone-code-dialog {
+  // As on the page, not in Material's smaller grey dialog text.
+  .mat-mdc-dialog-container .mat-mdc-dialog-content {
+    padding-bottom: 4px;
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.45;
+    letter-spacing: normal;
+  }
+  .mat-mdc-dialog-title { outline: none; }
+
+  p { margin: 0 0 12px; }
+  .step { margin-bottom: 10px; color: var(--dim); font-size: 14px; }
+  .mat-mdc-form-field { width: 100%; margin-bottom: 20px; }
+  input.code { letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+  .error { margin: -12px 0 16px; color: var(--bad); font-size: 14px; }
+  .said { color: var(--dim); font-size: 13px; }
+}
+
+@media (max-width: 599.98px) {
+  // The paper codes fill a phone; "Done" stays at the bottom while the rest scrolls.
+  .phone-code-dialog.shows-paper-codes {
+    width: 100vw !important;
+    max-width: none !important;
+    height: 100dvh !important;
+
+    .mat-mdc-dialog-surface { border-radius: 0; }
+    .mat-mdc-dialog-content { max-height: none; }
+    .mat-mdc-dialog-actions { padding-block: 12px; border-top-color: var(--line); }
+  }
+}
+
+// On paper: only the title, what the codes are for, and the codes.
+@media print {
+  html:has(app-paper-codes) { color-scheme: light !important; }
+  body:has(app-paper-codes) {
+    app-root, .cdk-overlay-backdrop, .mat-mdc-snack-bar-container, app-paper-codes :is(.step, .done-text, .buttons, mat-checkbox, .mat-mdc-dialog-actions) {
+      display: none !important;
+    }
+    .cdk-overlay-container, .cdk-global-overlay-wrapper, .cdk-overlay-pane { display: block; position: static; }
+    .mat-mdc-dialog-surface { box-shadow: none; }
+    .mat-mdc-dialog-content { max-height: none; overflow: visible; }
+  }
+}

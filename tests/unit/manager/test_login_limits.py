@@ -94,3 +94,68 @@ def test_release_does_not_touch_a_window_that_rolled_over(mocker):
     limiter.release('a', old_window)
 
     assert limiter.check_and_record('a') is True  # the new window still holds its three attempts
+
+
+def phone(address='10.0.0.1', user_pk=7):
+    return login_limits.record_phone_code(address, user_pk)
+
+
+def test_the_eleventh_phone_code_in_five_minutes_is_blocked_from_any_address():
+    """Ten tries at one account's phone code, each from another address; another account is free."""
+    assert not any(phone(f'10.3.0.{n}').blocked for n in range(10))
+    assert phone('10.3.1.1').blocked
+    assert not phone('10.3.1.1', user_pk=8).blocked
+
+
+def test_thirty_phone_codes_a_day_and_blocked_tries_do_not_use_them_up(mocker):
+    """Slow guessing stops at 30 in 24 hours; clicks blocked by the short count are not among them."""
+    clock = mocker.patch('workers.rate_limiter.time.time', return_value=1000.0)
+    for window in range(3):
+        clock.return_value = 1000.0 + window * 301
+        assert not any(phone(f'10.4.{window}.{n}').blocked for n in range(10))
+        if window < 2:
+            assert all(phone(f'10.5.{window}.{n}').blocked for n in range(5))
+    clock.return_value = 1000.0 + 3 * 301
+    assert phone('10.6.0.1').blocked
+    clock.return_value = 1000.0 + login_limits.DAY_SECONDS
+    assert not phone('10.6.0.1').blocked
+
+
+def test_a_blocked_address_does_not_use_up_the_accounts_phone_codes():
+    """The address count (shared with the password) is asked first and stops before the account's counts."""
+    for n in range(10):
+        blocked('10.0.0.1', f'name{n}')
+    assert all(phone().blocked for _ in range(10))
+    assert not phone('10.0.0.2').blocked
+
+
+def test_right_phone_codes_never_fill_a_count():
+    """Each right code takes back exactly its own try, also from the 24 hours."""
+    for _ in range(9):
+        phone()
+    for _ in range(40):
+        attempt = phone()
+        assert not attempt.blocked
+        attempt.release()
+    assert not phone().blocked
+    assert phone().blocked
+
+
+def test_paper_codes_count_by_address_only():
+    """Wrong paper codes from many addresses never lock the owner out; one address is blocked after ten."""
+    for address in ('10.7.0.1', '10.7.0.2', '10.7.0.3', '10.7.0.4'):
+        assert not any(login_limits.record_paper_code(address).blocked for _ in range(10))
+        assert login_limits.record_paper_code(address).blocked
+    assert not login_limits.record_paper_code('10.7.0.5').blocked
+    assert not phone('10.7.0.5').blocked
+
+
+def test_a_phone_code_try_says_which_limit_refused_and_how_many_the_day_has():
+    """The address limit gets another text and no alert; the tenth code of a day raises one."""
+    assert [phone(f'10.8.0.{n}').codes_in_day for n in range(10)] == list(range(1, 11))
+    of_account = phone('10.8.1.1')
+    assert (of_account.blocked, of_account.account_blocked, of_account.codes_in_day) == (True, True, 0)
+    for n in range(10):
+        blocked('10.8.2.1', f'name{n}')
+    of_address = phone('10.8.2.1', user_pk=8)
+    assert (of_address.blocked, of_address.account_blocked, of_address.codes_in_day) == (True, False, 0)

@@ -43,6 +43,7 @@ _CAPPED_KINDS = (
     ((NotificationKind.WORKER_OFFLINE, NotificationKind.WORKER_ONLINE), OFFLINE_ALERT_CAP),
     ((NotificationKind.WORKER_PENDING, NotificationKind.WORKER_RENAMED), PENDING_ALERT_CAP),
     ((NotificationKind.USER_PENDING,), PENDING_ALERT_CAP),
+    ((NotificationKind.SIGN_IN_GUESSING,), PENDING_ALERT_CAP),
     ((NotificationKind.DISK_LOW,), MANAGER_ALERT_CAP),
     ((NotificationKind.CERTIFICATE_CHANGED,), MANAGER_ALERT_CAP),
 )

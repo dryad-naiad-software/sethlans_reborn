@@ -5,8 +5,8 @@
 """Static-analysis regression tests for ``packaging/pyinstaller/manager.spec``.
 
 These tests verify that key data resources are declared in the manager
-spec's ``datas`` list and that setup mode and PyMySQL are in its
-``hiddenimports``. They do NOT invoke PyInstaller itself; the live
+spec's ``datas`` list and that setup mode, PyMySQL and the packages of the
+second step at sign-in are in its ``hiddenimports``. They do NOT invoke PyInstaller itself; the live
 build-time guard is the setup-mode smoke (``tools/setup_smoke.py``: its
 manager-mode submit runs ``validate_password`` in the frozen manager,
 which fails fast if the password resource is missing).
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import runpy
 from pathlib import Path
 
 import pytest
@@ -150,7 +151,7 @@ def test_manager_spec_bundles_swagger_ui_with_its_licence_and_notice(spec_text: 
         swagger_ui_datas(tmp_path, _collect_like_pyinstaller)
 
 
-# --- Hidden imports (setup mode, PyMySQL) ---------------------------------
+# --- Hidden imports (setup mode, PyMySQL, second step) ---------------------------------
 #
 # The spec is parsed with ``ast`` rather than grepped, so a name that only
 # appears in a comment does not count. The live check that these names land
@@ -159,9 +160,10 @@ def test_manager_spec_bundles_swagger_ui_with_its_licence_and_notice(spec_text: 
 
 
 def _hidden_import_sources(spec_text: str) -> tuple[set[str], list[ast.Call]]:
-    """Return (literal hidden-import names, collect_submodules calls).
+    """Return (hidden-import names, collect_submodules calls).
 
-    Only statements that assign or extend ``hiddenimports`` count.
+    Only statements that assign or extend ``hiddenimports`` count; the names
+    of ``manager_hidden_names.py`` only when the spec adds them.
     """
     names: set[str] = set()
     calls: list[ast.Call] = []
@@ -185,6 +187,8 @@ def _hidden_import_sources(spec_text: str) -> tuple[set[str], list[ast.Call]]:
             and value.func.id == "collect_submodules"
         ):
             calls.append(value)
+        elif isinstance(value, ast.Name) and value.id == "HIDDEN_NAMES":
+            names.update(runpy.run_path(str(SPEC_PATH.parent / "manager_hidden_names.py"))["HIDDEN_NAMES"])
     return names, calls
 
 
@@ -233,6 +237,9 @@ def test_manager_spec_django_collection_is_unfiltered(hidden_sources):
     "sethlans_manager.setup_mode.urls",
     "sethlans_manager.setup_mode.middleware",
     "shared.data_folder",
+    "segno",
+    "cryptography.fernet",
+    "cryptography.hazmat.primitives.kdf.hkdf",
 ])
 def test_manager_spec_names_hidden_import(hidden_sources, module: str):
     """Modules loaded by name at run time are named explicitly."""
@@ -259,8 +266,9 @@ def test_manager_spec_hidden_import_exists_in_source(module: str):
     )
 
 
-def test_manager_requirements_pin_pymysql():
-    """The build venv installs manager/requirements.txt; PyMySQL must be in it."""
+@pytest.mark.parametrize("package", ["pymysql", "segno"])
+def test_manager_requirements_pin_package(package: str):
+    """The build venv and the Docker image install manager/requirements.txt: MySQL and the QR picture need these."""
     reqs = (PROJECT_ROOT / "manager" / "requirements.txt").read_text(encoding="utf-8")
     pins = {line.split("==")[0].strip().lower() for line in reqs.splitlines() if "==" in line}
-    assert "pymysql" in pins
+    assert package in pins

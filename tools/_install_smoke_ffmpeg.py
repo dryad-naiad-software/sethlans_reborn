@@ -36,32 +36,35 @@ class FFmpegCheckFailed(Exception):
 
 class AdminSession:
     """The admin signed in as the web app does it. The cookies are kept: the shared
-    ``http_call`` keeps only one ``Set-Cookie`` of an answer."""
+    ``http_call`` keeps only one ``Set-Cookie`` of an answer. Every request with a body
+    carries the CSRF token, also after signing in, which gives a new one."""
 
     def __init__(self, base_url: str, username: str, password: str):
         self.base_url = base_url
-        cookies = http.cookiejar.CookieJar()
+        self.cookies = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=_insecure_context()),
-            urllib.request.HTTPCookieProcessor(cookies), _NoRedirect())
+            urllib.request.HTTPCookieProcessor(self.cookies), _NoRedirect())
         self.call("/api/auth/csrf/")
-        token = next((cookie.value for cookie in cookies if cookie.name == "csrftoken"), "")
-        self.call("/api/auth/login/", {"username": username, "password": password},
-                  {"X-CSRFToken": token, "Origin": base_url, "Referer": base_url + "/"})
+        self.call("/api/auth/login/", {"username": username, "password": password})
 
-    def call(self, path: str, body: dict | None = None, headers: dict | None = None) -> object:
+    def _csrf_headers(self) -> dict:
+        token = next((cookie.value for cookie in self.cookies if cookie.name == "csrftoken"), "")
+        return {"X-CSRFToken": token, "Origin": self.base_url, "Referer": self.base_url + "/"}
+
+    def call(self, path: str, body: dict | None = None) -> object:
         """The JSON answer of one request (``None`` without one); any status but 2xx is a failure."""
-        raw = self.page(path, body, headers)
+        raw = self.page(path, body)
         try:
             return json.loads(raw) if raw else None
         except ValueError as exc:
             raise FFmpegCheckFailed(f"{path} did not answer JSON") from exc
 
-    def page(self, path: str, body: dict | None = None, headers: dict | None = None) -> bytes:
+    def page(self, path: str, body: dict | None = None) -> bytes:
         """The body of one answer as it came; any status but 2xx is a failure."""
         data = None if body is None else json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(self.base_url + path, data=data,
-                                         headers={"Content-Type": "application/json", **(headers or {})})
+        headers = {"Content-Type": "application/json", **({} if body is None else self._csrf_headers())}
+        request = urllib.request.Request(self.base_url + path, data=data, headers=headers)
         try:
             with self.opener.open(request, timeout=HTTP_SECONDS) as answer:
                 return answer.read()

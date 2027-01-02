@@ -23,7 +23,8 @@ touched; every port is a free one.
    ``/api/health/`` answers ``mode: normal`` over HTTPS through Caddy and
    the worker page's health answers; the admin logs in
    (``POST /api/auth/login/``); the API documentation, the API schema and
-   a refused CSRF check answer their pages, not 500 (#724); the manager
+   a refused CSRF check answer their pages, not 500 (#724); setting up a
+   phone code answers its picture, and nothing is turned on; the manager
    uses the FFmpeg of its own bundle, downloaded none, and that program
    makes every video preset (#835);
    ``logs/unattended-setup.log`` reports the
@@ -69,6 +70,7 @@ from _install_smoke_files import (  # noqa: E402
     MODE, WORKER_UI_PORT_ENV, answers_text, launcher_cmd, launcher_env, make_scratch, pick_ports, settings_folder,
 )
 from _install_smoke_run import LauncherRun, stop_all  # noqa: E402
+from _install_smoke_second_step import check_second_step  # noqa: E402
 from _setup_smoke_answers import hash_problems, result_problems, used_problems, write_owner_only  # noqa: E402
 from _setup_smoke_checks import ADMIN_USERNAME, smoke_parent  # noqa: E402
 from _setup_smoke_proc import ChildTracker, SmokeFailure  # noqa: E402
@@ -178,6 +180,7 @@ class InstallSmoke:
         admin = AdminSession(self.base_url, ADMIN_USERNAME, self.password)
         for path, piece in ADMIN_PAGES:
             _fail_on(page_problems(f"GET {path}", 200, admin.page(path), expected=200, piece=piece), "admin pages")
+        check_second_step(admin, self.password)
         check_running_manager(self.base_url, ADMIN_USERNAME, self.password, self.ffmpeg,
                               self.settings / "manager")
         text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)

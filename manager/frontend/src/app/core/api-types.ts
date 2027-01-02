@@ -510,8 +510,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sign in with a username and password (JSON, CSRF token required). 401 for a wrong password, an unknown or a deactivated account; 403 waiting_for_approval for an account an admin has not approved, with the right password only; 429 too_many_attempts after 10 attempts in 5 minutes per address, 10 per username and address, or 100 per username. */
+        /** @description Sign in with a username and password (JSON, CSRF token required). 401 for a wrong password, an unknown or a deactivated account; 403 waiting_for_approval for an account an admin has not approved, with the right password only; 403 second_step_required, also with the right password only, when the account has the second step on: nobody is signed in yet, send the code to auth/login/second-step/ within expires_in seconds (not asked on a remembered computer); 429 too_many_attempts after 10 attempts in 5 minutes per address, 10 per username and address, or 100 per username. */
         post: operations["auth_login_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login/second-step/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Finish a sign in that answered 403 second_step_required (JSON, CSRF token required, the same browser, within 5 minutes). 401 wrong_code: try again; 401 sign_in_expired: the password has to be sent again. 409 second_step_unreadable: only a paper code works. 429 too_many_attempts after 10 tries in 5 minutes per address, and for phone codes 10 in 5 minutes and 30 in 24 hours per account. */
+        post: operations["auth_login_second_step_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -580,6 +597,108 @@ export interface paths {
         put?: never;
         /** @description Rotate the shared worker enrollment key.  Writes the new key to the ManagerSettings singleton row and returns the hyphenated display form.  With remove_pending true it then removes the workers still waiting for approval.  Admin session only. */
         post: operations["auth_regenerate_enrollment_key_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The signed-in user's own second step: on or off, paper codes left, remembered computers. Session only. */
+        get: operations["auth_second_step_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/backup-codes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ten new paper codes in place of the old ones, shown once. Needs the password and a code. */
+        post: operations["auth_second_step_backup_codes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/computers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Ask for the code again on one remembered computer of one's own. Session only (CSRF token required). */
+        delete: operations["auth_second_step_computers_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Turn the phone code on with the first code of the phone; the answer holds the paper codes, once. Every other session of the account ends. 400 clock_differs: the code is right for another time; 409 set_up_expired after 10 minutes or 20 wrong codes. */
+        post: operations["auth_second_step_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/off/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Turn the phone code off. Needs the password and a code; connected editors stay. */
+        post: operations["auth_second_step_off_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/second-step/start/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Begin to set up the phone code, or a new phone (session only, JSON, CSRF token required). Nothing changes until confirm/, within 10 minutes. Needs the password, and a code too while it is on (400 code_required). */
+        post: operations["auth_second_step_start_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2878,8 +2997,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). 409 for your own account: that password is changed through auth/password/. */
+        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). A phone code stays on, and remembered computers are forgotten. 409 for your own account: that password is changed through auth/password/. */
         post: operations["users_reset_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/second-step-off/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Turns the phone code of an account off, for somebody who lost their phone. They sign in with the password alone and are signed out everywhere. Nothing changes when it is off already. 409 for your own account. */
+        post: operations["users_second_step_off_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3103,6 +3239,11 @@ export interface components {
             /** Format: uuid */
             project: string;
             readonly project_details: components["schemas"]["Project"];
+        };
+        /** @description New paper codes; shown once. */
+        BackupCodesResponse: {
+            /** @description Ten codes (XXXX-XXXX-XXXX). */
+            backup_codes: string[];
         };
         /** @description The body of one benchmark report (BM-9); OpenAPI and shape checks. */
         BenchmarkReport: {
@@ -3767,6 +3908,20 @@ export interface components {
          * @enum {string}
          */
         JobReleaseResponseStatusEnum: "QUEUED" | "ERROR";
+        /** @description One remembered computer. */
+        KnownComputerRow: {
+            id: number;
+            /** @description Such as "Firefox on Windows". */
+            browser: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The asking session was made with it. */
+            this_computer: boolean;
+        };
         /**
          * @description * `DEBUG` - DEBUG
          *     * `INFO` - INFO
@@ -4089,9 +4244,10 @@ export interface components {
          *     * `user_pending` - Account waiting for approval
          *     * `disk_low` - Disk nearly full
          *     * `certificate_changed` - Certificate replaced
+         *     * `sign_in_guessing` - Many wrong codes at sign-in
          * @enum {string}
          */
-        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending" | "disk_low" | "certificate_changed";
+        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending" | "disk_low" | "certificate_changed" | "sign_in_guessing";
         NotificationUnreadCount: {
             count: number;
         };
@@ -5246,6 +5402,52 @@ export interface components {
          * @enum {string}
          */
         SceneStatusEnum: "ready" | "choose" | "failed";
+        /** @description Body of ``POST /api/auth/second-step/confirm/``. */
+        SecondStepConfirmRequest: {
+            /** @description The 6 digits the new phone shows. */
+            code: string;
+        };
+        /** @description Body of ``backup-codes/`` and ``off/``. */
+        SecondStepProofRequest: {
+            password: string;
+            /** @description The 6 digits from the phone, or a paper code. */
+            code: string;
+        };
+        /** @description Body of ``POST /api/auth/login/second-step/``. */
+        SecondStepSignInRequest: {
+            /** @description The 6 digits from the phone, or a paper code; spaces and hyphens do not matter. */
+            code: string;
+            /**
+             * @description Do not ask for a code in this browser for 30 days.
+             * @default false
+             */
+            remember: boolean;
+        };
+        /** @description Body of ``POST /api/auth/second-step/start/``. */
+        SecondStepStartRequest: {
+            password: string;
+            /** @description Only when it is on already: a code of the old phone, or a paper code. */
+            code?: string;
+        };
+        /** @description Answer of ``POST /api/auth/second-step/start/``; shown once. */
+        SecondStepStartResponse: {
+            /** @description The picture: one text of 0 (light) and 1 (dark) per row, no border. */
+            qr: string[];
+            /** @description The same secret to type, in groups of four. */
+            key: string;
+            /** @description The otpauth:// address in the picture. */
+            uri: string;
+            /** @description Seconds left to confirm. */
+            expires_in: number;
+        };
+        /** @description Answer of ``GET /api/auth/second-step/``. */
+        SecondStepState: {
+            on: boolean;
+            /** Format: date-time */
+            turned_on_at: string | null;
+            backup_codes_left: number;
+            computers: components["schemas"]["KnownComputerRow"][];
+        };
         SequenceCancel: {
             status: string;
             canceled: number;
@@ -5665,6 +5867,17 @@ export interface components {
         ShutdownStarted: {
             status: string;
         };
+        /** @description The 403 of sign in; the two numbers come with second_step_required only. */
+        SignInRefusal: {
+            /** @description For programs, such as waiting_for_approval. */
+            code: string;
+            /** @description A plain sentence to show. */
+            detail: string;
+            /** @description Seconds left to send the code. */
+            expires_in?: number;
+            /** @description The manager's clock (Unix time), to compare with the browser's. */
+            manager_time?: number;
+        };
         /** @description Body of ``POST /api/auth/signup/``. */
         SignUpRequest: {
             username: string;
@@ -5931,6 +6144,8 @@ export interface components {
             /** @description active, pending or deactivated. */
             state: string;
             may_send_unreal: boolean;
+            /** @description Whether signing in also asks for a code of the phone. */
+            second_step: boolean;
             /** Format: date-time */
             created_at: string | null;
             /** Format: date-time */
@@ -7554,6 +7769,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["SignInRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_login_second_step_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepSignInRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionUserResponse"];
+                };
+            };
+            /** @description code_format (coded), or an unknown key or another field's errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["CodedRefusal"];
                 };
             };
@@ -7717,6 +7994,326 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_second_step_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepState"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_second_step_backup_codes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepProofRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupCodesResponse"];
+                };
+            };
+            /** @description Coded (wrong_password, code_required, code_format, wrong_code, clock_differs), or field errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_second_step_computers_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forgotten; a running session there goes on. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_second_step_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepConfirmRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupCodesResponse"];
+                };
+            };
+            /** @description Coded (wrong_password, code_required, code_format, wrong_code, clock_differs), or field errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_second_step_off_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Off; this session stays, every other one ends. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Coded (wrong_password, code_required, code_format, wrong_code, clock_differs), or field errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    auth_second_step_start_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepStartRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepStartResponse"];
+                };
+            };
+            /** @description Coded (wrong_password, code_required, code_format, wrong_code, clock_differs), or field errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
@@ -12421,6 +13018,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_second_step_off_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"];
+                };
             };
             403: {
                 headers: {

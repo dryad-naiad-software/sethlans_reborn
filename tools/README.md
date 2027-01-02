@@ -229,8 +229,9 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   Step 2: `--setup-file <answers> --setup-result <file> --no-browser`,
   without `--setup-only`: the result says saved, the launcher reaches
   `RUNNING`, the manager's health answers `mode: normal` through Caddy,
-  the worker page's health answers, the admin logs in and gets the API
-  documentation,
+  the worker page's health answers, the admin logs in, gets the API
+  documentation and begins to set up a phone code (its picture comes,
+  nothing is turned on),
   `unattended-setup.log` and `setup/answers_used` are written, the
   answers file is unchanged, and no old setup file or plain password is
   left anywhere. Step 3: the same command again is skipped, setup stays
@@ -260,10 +261,12 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   answers and secret files with `shared.owner_only_acl` and checks that
   setup is finished.
 - `_install_smoke_files.py`, `_install_smoke_checks.py`,
-  `_install_smoke_run.py`, `_install_smoke_teardown.py` — the pieces
+  `_install_smoke_run.py`, `_install_smoke_second_step.py`,
+  `_install_smoke_teardown.py` — the pieces
   of `install_smoke.py`: its scratch folders, environment and answers
   file; the checks that need no running process (each returns a list
-  of problems); one launcher start with its deadlines; and ending the
+  of problems); one launcher start with its deadlines; the phone code
+  picture (also for the installed product and the Docker image); and ending the
   launcher's process tree by the PIDs it started, never by name.
 - `_smoke_common.py` — general helpers shared by `setup_smoke.py` and
   the install-smoke tools (`install_smoke.py` and its `_install_smoke_*`

@@ -49,6 +49,7 @@ NO_RECORD = {
     'services/pilot_result.py:_store': _NOT_A_RENDER,
     'services/project_delete.py:delete_project': "refused while a job of the project renders",
     'services/requeue_files.py:clear_job_files': "clears the names of two files",
+    'services/second_step/known_computers.py:remember': "writes and deletes remembered browsers, no job",
     'services/sequence_assembly.py:_retry': _OTHER_ROWS,
     'services/sequence_control.py:rerender_shot': _NEVER_RUNNING,
     'services/sequence_delete.py:delete_submission': "refused while a piece renders",

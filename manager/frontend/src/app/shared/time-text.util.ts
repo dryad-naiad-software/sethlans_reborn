@@ -24,6 +24,21 @@ export function dayAndTime(value: string | null | undefined, now = new Date()): 
   return day === time ? `today, ${time}` : `${day}, ${time}`;
 }
 
+/** The day without its time, as far as the year is clear: "Feb 5"; '' when it is missing or no time. */
+export function dayOnly(value: string | null | undefined): string {
+  return format(DAY, value);
+}
+
+/** The day with its year: "Jan 5, 2027"; '' when it is missing or no time. */
+export function dayAndYear(value: string | null | undefined): string {
+  return format(DAY_AND_YEAR, value);
+}
+
+function format(by: Intl.DateTimeFormat, value: string | null | undefined): string {
+  const time = new Date(value ?? '');
+  return Number.isNaN(time.getTime()) ? '' : by.format(time);
+}
+
 /** A time span in words, rounded: "1 min", "40 min", "1 h 20 min", "14 h", "3 days". */
 export function spanText(seconds: number): string {
   const minutes = Math.max(1, Math.round(seconds / 60));

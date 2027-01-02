@@ -13,7 +13,7 @@ export const NEW_SETTINGS: AccountSettings = { signup_enabled: false, signup_nee
 /** One account row as `GET /api/users/` answers it. */
 export function userRow(over: Partial<UserRow> = {}): UserRow {
   return {
-    id: 2, username: 'ana', email: '', role: 'user', state: 'active', may_send_unreal: false,
+    id: 2, username: 'ana', email: '', role: 'user', state: 'active', may_send_unreal: false, second_step: false,
     created_at: '2026-12-01T10:00:00Z', last_login: null, project_count: 0, scene_bytes: 0, ...over,
   };
 }

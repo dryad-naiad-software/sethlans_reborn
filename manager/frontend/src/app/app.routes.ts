@@ -73,6 +73,7 @@ export const routes: Routes = [
       {
         // Own password and own connected computers (UR-WEB-4).
         path: 'account',
+        canDeactivate: [(page: { mayLeave(): boolean }) => page.mayLeave()],
         loadComponent: () =>
           import('./features/account/account-page.component')
             .then(m => m.AccountPageComponent),

@@ -35,6 +35,7 @@ import { AdminNotification, NotificationService } from '../core/services/notific
                 @case ('worker_online') { <strong class="alert-name">{{ n.worker_name }}</strong> is back online }
                 @case ('worker_pending') { <strong class="alert-name">{{ n.worker_name }}</strong> is waiting for approval }
                 @case ('user_pending') { <strong class="alert-name">{{ n.user_name }}</strong> asks for an account }
+                @case ('sign_in_guessing') { <strong class="alert-name">{{ n.user_name }}</strong>: many wrong codes after the right password }
                 @case ('disk_low') { {{ n.message }} }
                 @case ('certificate_changed') { {{ n.message }} }
                 @case ('worker_renamed') {

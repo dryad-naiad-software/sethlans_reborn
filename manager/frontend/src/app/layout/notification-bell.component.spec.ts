@@ -97,6 +97,15 @@ describe('NotificationBellComponent', () => {
     expect(item.getAttribute('href')).toBe('/users');
   });
 
+  it('many wrong codes at sign-in show the name in bold, what happened, and link to /users', async () => {
+    await render([alert({ kind: 'sign_in_guessing', worker_name: '', user_name: '<b>sam</b>', link: '/users' })]);
+    open();
+    const item = overlay().querySelector('a.alert-item') as HTMLElement;
+    expect(item.querySelector('strong.alert-name')!.textContent).toBe('<b>sam</b>');
+    expect(item.textContent).toContain('<b>sam</b>: many wrong codes after the right password');
+    expect(item.getAttribute('href')).toBe('/users');
+  });
+
   it('#932: a full disk and a replaced certificate show the sentence of the manager and their link', async () => {
     await render([
       alert({ kind: 'disk_low', worker_name: '', message: 'The disk with the scenes is nearly full.', link: '/projects' }),

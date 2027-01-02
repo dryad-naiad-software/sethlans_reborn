@@ -14,11 +14,14 @@ from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
 from .views.auth_new_project_mode import new_project_mode_view
+from .views.auth_login_second_step import login_second_step_view
 from .views.auth_password import own_password_view
+from .views.auth_second_step import known_computer_view, second_step_view
+from .views.auth_second_step_set_up import backup_codes_view, confirm_view, start_view, turn_off_view
 from .views.account_settings import account_settings_view
 from .views.client_tokens import ClientTokenViewSet
 from .views.sign_up import sign_up_view
-from .views.user_actions import approve_user_view, reject_user_view, reset_password_view
+from .views.user_actions import approve_user_view, reject_user_view, reset_password_view, second_step_off_view
 from .views.users import user_detail_view, users_view
 from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
@@ -82,9 +85,16 @@ urlpatterns = [
     # Auth endpoints
     path('auth/csrf/', csrf_view, name='auth-csrf'),
     path('auth/login/', login_view, name='auth-login'),
+    path('auth/login/second-step/', login_second_step_view, name='auth-login-second-step'),
     path('auth/logout/', logout_view, name='auth-logout'),
     path('auth/user/', user_view, name='auth-user'),
     path('auth/password/', own_password_view, name='auth-password'),
+    path('auth/second-step/', second_step_view, name='auth-second-step'),
+    path('auth/second-step/start/', start_view, name='auth-second-step-start'),
+    path('auth/second-step/confirm/', confirm_view, name='auth-second-step-confirm'),
+    path('auth/second-step/backup-codes/', backup_codes_view, name='auth-second-step-backup-codes'),
+    path('auth/second-step/off/', turn_off_view, name='auth-second-step-off'),
+    path('auth/second-step/computers/<int:pk>/', known_computer_view, name='auth-second-step-computer'),
     path('auth/new-project-mode/', new_project_mode_view, name='auth-new-project-mode'),
     path('auth/signup/', sign_up_view, name='auth-signup'),
     # Managing accounts (admin session only)
@@ -93,6 +103,7 @@ urlpatterns = [
     path('users/<int:pk>/approve/', approve_user_view, name='user-approve'),
     path('users/<int:pk>/reject/', reject_user_view, name='user-reject'),
     path('users/<int:pk>/reset-password/', reset_password_view, name='user-reset-password'),
+    path('users/<int:pk>/second-step-off/', second_step_off_view, name='user-second-step-off'),
     path('account-settings/', account_settings_view, name='account-settings'),
     path(
         'auth/regenerate_enrollment_key/',

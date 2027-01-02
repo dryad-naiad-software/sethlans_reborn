@@ -20,6 +20,7 @@ from workers.constants_worker import NotificationKind, WorkerApproval, WorkerHol
 from workers.models import Notification, Worker
 from workers.services import worker_names
 from workers.services.worker_users import _is_reusable_worker_user, get_or_create_worker_user
+from workers.services.worker_watch_cleanup import _CAPPED_KINDS
 from workers.worker_states import accepted_q, eligible_q
 
 User = get_user_model()
@@ -170,7 +171,7 @@ class TestNotification:
     def test_fields_and_kinds(self):
         assert [kind.value for kind in NotificationKind] == [
             'worker_offline', 'worker_online', 'worker_pending', 'worker_renamed',
-            'user_pending', 'disk_low', 'certificate_changed']
+            'user_pending', 'disk_low', 'certificate_changed', 'sign_in_guessing']
         worker = Worker.objects.create(hostname='alerted')
         alert = Notification.objects.create(
             kind=NotificationKind.WORKER_PENDING, message='alerted is waiting for approval',
@@ -178,6 +179,11 @@ class TestNotification:
         alert.refresh_from_db()
         assert (alert.previous_name, alert.acknowledged_at) == (None, None)
         assert alert.created_at is not None
+
+    def test_every_kind_has_a_cap(self):
+        """A kind without a cap would fill the table without end."""
+        capped = [kind for kinds, _ in _CAPPED_KINDS for kind in kinds]
+        assert sorted(capped) == sorted(NotificationKind)
 
     def test_removing_the_worker_keeps_the_alert_and_its_name(self):
         worker = Worker.objects.create(hostname='gone')
