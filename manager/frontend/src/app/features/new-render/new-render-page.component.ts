@@ -14,6 +14,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, combineLatest, map, tap } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
+import { enteredFields } from './entered-values.util';
 import { AdvancedViewComponent } from './advanced-view.component';
 import { GuidedViewComponent } from './guided-view.component';
 import { ModeSwitchComponent } from './mode-switch.component';
@@ -223,7 +224,8 @@ export class NewRenderPageComponent {
     if (!user) return;
     writeDraft(project.id, {
       user, mode: this.mode(), assetId: asset.id, from: this.store.from, renderType: model.renderType,
-      values: model.form.getRawValue(), sizeOther: model.sizeOther, samplesOther: model.samplesOther,
+      values: model.form.getRawValue(), entered: enteredFields(model), sceneRead: model.scene !== null,
+      sizeOther: model.sizeOther, samplesOther: model.samplesOther,
     });
   }
 }
