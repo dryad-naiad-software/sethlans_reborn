@@ -18,7 +18,7 @@ from .views.auth_password import own_password_view
 from .views.account_settings import account_settings_view
 from .views.client_tokens import ClientTokenViewSet
 from .views.sign_up import sign_up_view
-from .views.user_actions import approve_user_view, reject_user_view, reset_password_view
+from .views.user_actions import approve_user_view, reject_user_view, reset_password_view, second_step_off_view
 from .views.users import user_detail_view, users_view
 from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
@@ -93,6 +93,7 @@ urlpatterns = [
     path('users/<int:pk>/approve/', approve_user_view, name='user-approve'),
     path('users/<int:pk>/reject/', reject_user_view, name='user-reject'),
     path('users/<int:pk>/reset-password/', reset_password_view, name='user-reset-password'),
+    path('users/<int:pk>/second-step-off/', second_step_off_view, name='user-second-step-off'),
     path('account-settings/', account_settings_view, name='account-settings'),
     path(
         'auth/regenerate_enrollment_key/',

@@ -24,7 +24,8 @@ manager's own process and against its own database:
    created with no password, then given the hash. When the username
    exists (``IntegrityError``): the same stored hash is a retry and the
    account is left as it is; ``replace_password = true`` puts the hash on
-   that account and makes it an active superuser, unless it is a worker's
+   that account, makes it an active superuser and turns its second step at
+   sign-in off (the phone may be lost too), unless it is a worker's
    service account (exit 12); otherwise exit 12. On exit 12 the section is
    kept. On success the digest is recorded in the same transaction.
 4. The section is removed. If that fails, a WARNING is logged and the
@@ -53,6 +54,7 @@ logger = logging.getLogger(__name__)
 SECTION = settings_file.SECTION_FIRST_ADMIN
 ADMIN_FIELDS = ("is_superuser", "is_staff", "is_active")
 CREATED, UNCHANGED, REPLACED, ALREADY_APPLIED = "created", "unchanged", "replaced", "already_applied"
+REPLACED_SECOND_STEP_OFF = "replaced_second_step_off"
 
 
 def _unusable(reason: str) -> FirstStartError:
@@ -112,7 +114,9 @@ def _is_worker_account(user) -> bool:
 
 
 def _existing_account(admin: dict, error_name: str) -> str:
-    """Step 3: the username is taken. Returns ``unchanged`` or ``replaced``."""
+    """Step 3: the username is taken. Returns ``unchanged``, ``replaced`` or ``replaced_second_step_off``."""
+    from workers.services.second_step import state
+
     username = admin["username"]
     user = get_user_model().objects.select_for_update().filter(username=username).first()
     if user is None:
@@ -138,7 +142,7 @@ def _existing_account(admin: dict, error_name: str) -> str:
     for name in ADMIN_FIELDS:
         setattr(user, name, True)
     user.save(update_fields=["password", *ADMIN_FIELDS])
-    return REPLACED
+    return REPLACED_SECOND_STEP_OFF if state.clear(user.pk) else REPLACED
 
 
 def _apply(admin: dict) -> str:
@@ -157,12 +161,13 @@ _OUTCOME_LOG = {
     CREATED: "Created the first admin account %r",
     UNCHANGED: "First admin %r already has the password from setup; nothing to do",
     REPLACED: "Replaced the password of the existing account %r; it is an admin",
+    REPLACED_SECOND_STEP_OFF: "Replaced the password of the existing account %r and turned its phone code off; it is an admin",
     ALREADY_APPLIED: f"[{SECTION}] for %r was applied by an earlier start; ignoring the leftover section",
 }
 
 
 def create_first_admin(admin: dict) -> str:
-    """Steps 2 and 3. Returns ``created``, ``unchanged``, ``replaced`` or ``already_applied``."""
+    """Steps 2 and 3. Returns one of the outcomes of ``_OUTCOME_LOG``."""
     digest = hash_digest(admin["password_hash"])
     with transaction.atomic():
         row = _settings_row()

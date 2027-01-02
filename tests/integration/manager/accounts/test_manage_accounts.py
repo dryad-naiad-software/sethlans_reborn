@@ -47,8 +47,8 @@ def test_list_has_every_person_and_no_worker(admin, boss, scene_roots, default_v
     assert [rows[n]['state'] for n in ('ann', 'waiting', 'off')] == ['active', 'pending', 'deactivated']
     assert (rows['ann']['may_send_unreal'], rows['ann']['project_count'], rows['boss']['project_count']) == (True, 2, 0)
     assert rows['ann']['scene_bytes'] > 0 and rows['off']['scene_bytes'] == 0
-    assert set(rows['ann']) == {'id', 'username', 'email', 'role', 'state', 'may_send_unreal', 'created_at',
-                                'last_login', 'project_count', 'scene_bytes'}
+    assert set(rows['ann']) == {'id', 'username', 'email', 'role', 'state', 'may_send_unreal', 'second_step',
+                                'created_at', 'last_login', 'project_count', 'scene_bytes'}
 
 
 def test_create_makes_an_approved_account_that_must_change_its_password(admin, boss):

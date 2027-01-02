@@ -7,6 +7,8 @@ What an admin does to accounts (UR-MG-2 to UR-MG-5).
 Every write starts with ``lock_accounts`` (UR-MG-4) inside one transaction, and decides
 from the locked rows. Passwords are hashed by the caller, before any lock is taken.
 """
+import logging
+
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, Q
@@ -14,19 +16,24 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from ..account_names import username_key
-from ..models import Account, AccountApproval, ClientPairingCode, ClientToken, Worker
+from ..models import Account, AccountApproval, ClientPairingCode, ClientToken, KnownComputer, Worker
 from ..refusals import Refusal
+from . import login_limits
 from .account_locks import NOT_FOUND_TEXT, lock_accounts, refuse_loss
 from .account_projects import move_projects
 from .accounts import ensure_account
 from .row_locks import lock_own_rows
+from .second_step import state
 from .sign_up import TAKEN_TEXT, username_taken
 from .user_alerts import clear_signup_alerts
+
+logger = logging.getLogger(__name__)
 
 PENDING_TEXT = "This account is waiting for approval. Accept or refuse it first."
 NOT_PENDING_TEXT = "This account is not waiting for approval."
 IN_USE_TEXT = "This account still owns something that cannot be moved."
 OWN_PASSWORD_TEXT = "Change your own password on the Account page, with your current one."
+OWN_SECOND_STEP_TEXT = "Turn off your own phone code on the Account page."
 
 
 def _account_of(user) -> Account:
@@ -38,6 +45,10 @@ def _account_of(user) -> Account:
 
 def _drop_unused_codes(user_id) -> None:
     ClientPairingCode.objects.filter(user_id=user_id, used_at__isnull=True).delete()
+
+
+def _forget_computers(user_id) -> None:
+    KnownComputer.objects.filter(user_id=user_id).delete()
 
 
 def create_user(acting, data: dict, password_hash: str):
@@ -71,6 +82,7 @@ def _apply_role_and_state(locked, changes, user, fields) -> None:
         if not changes['is_active']:
             refuse_loss(locked)
             _drop_unused_codes(user.pk)
+            _forget_computers(user.pk)
         user.is_active = changes['is_active']
         fields.append('is_active')
 
@@ -121,7 +133,11 @@ def reject_user(acting, pk) -> None:
 
 
 def reset_password(acting, pk, password_hash: str):
-    """Set a new password the person must change; disconnect their computers. Never one's own: that needs the current one."""
+    """Set a new password the person must change; disconnect their computers. Never one's own: that needs the current one.
+
+    The second step stays on, but every computer is asked for the code again, and wrong codes tried with the old
+    password no longer count.
+    """
     with transaction.atomic():
         locked = lock_accounts(acting, pk)
         user = locked.target
@@ -133,7 +149,24 @@ def reset_password(acting, pk, password_hash: str):
         Account.objects.filter(pk=account.pk).update(must_change_password=True)
         ClientToken.objects.filter(user_id=user.pk).delete()
         _drop_unused_codes(user.pk)
+        _forget_computers(user.pk)
+        login_limits.forget_phone_codes(user.pk)
+    logger.info("Admin id=%s gave user id=%s a new password.", acting.pk, user.pk)
     return user
+
+
+def turn_off_second_step(acting, pk) -> None:
+    """Turn the second step of somebody who lost their phone off and end their sessions; the password stays.
+
+    Never one's own: that needs the password and a code. Nothing changes when it is off already.
+    """
+    with transaction.atomic():
+        locked = lock_accounts(acting, pk)
+        if locked.target.pk == locked.acting.pk:
+            raise Refusal(409, 'cannot_change_self', OWN_SECOND_STEP_TEXT)
+        was_on = state.clear(locked.target.pk)
+    if was_on:
+        logger.info("Admin id=%s turned the phone code of user id=%s off.", acting.pk, pk)
 
 
 def _clear_worker_marks(user_id) -> None:

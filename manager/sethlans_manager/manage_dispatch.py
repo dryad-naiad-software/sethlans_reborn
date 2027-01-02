@@ -35,10 +35,11 @@ from typing import Iterable
 from shared.start_failure import report
 
 # Subcommands ``--manage`` may run against the frozen manager binary.
-# ``changepassword`` reads the new password with getpass, never from argv.
+# ``changepassword`` reads the new password with getpass, never from argv;
+# ``second_step_off`` takes a username, which is no secret.
 # Never add one that takes a password, token or API key on argv: argv
 # shows in process lists and in the caller's logs.
-_ALLOWED_MANAGE_SUBCOMMANDS = {"migrate", "changepassword"}
+_ALLOWED_MANAGE_SUBCOMMANDS = {"migrate", "changepassword", "second_step_off"}
 
 
 def setup_django_for_management() -> None:

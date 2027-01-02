@@ -55,7 +55,8 @@ ROUTES = _table([
     ('auth/signup/', {'get': 'anyone', 'post': 'anyone'}),
     ('users/', {'get': 'admin', 'post': 'admin'}),
     ('users/<pk>/', {'patch': 'admin', 'delete': 'admin'}),
-    *[(f'users/<pk>/{name}/', {'post': 'admin'}) for name in ('approve', 'reject', 'reset-password')],
+    *[(f'users/<pk>/{name}/', {'post': 'admin'}) for name in (
+        'approve', 'reject', 'reset-password', 'second-step-off')],
     ('account-settings/', {'get': 'admin', 'put': 'admin'}),
     ('auth/regenerate_enrollment_key/', {'post': 'admin'}),
     ('auth/enrollment_key_notice/', {'get': 'admin', 'post': 'admin'}),

@@ -133,6 +133,7 @@ class UserRow(serializers.Serializer):
     role = serializers.CharField(help_text="admin or user.")
     state = serializers.CharField(help_text="active, pending or deactivated.")
     may_send_unreal = serializers.BooleanField()
+    second_step = serializers.BooleanField(help_text="Whether signing in also asks for a code of the phone.")
     created_at = serializers.DateTimeField(allow_null=True)
     last_login = serializers.DateTimeField(allow_null=True)
     project_count = serializers.IntegerField()
