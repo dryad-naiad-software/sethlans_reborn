@@ -37,6 +37,10 @@ class TypedCode(NamedTuple):
     code: str
     is_paper: bool
 
+    def __repr__(self):
+        """Without the code: this text may end up in a log or an error report."""
+        return f'TypedCode(is_paper={self.is_paper})'
+
 
 def new_secret() -> bytes:
     """A fresh random secret for one phone."""

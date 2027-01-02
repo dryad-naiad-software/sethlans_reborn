@@ -14,7 +14,9 @@ from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
 from .views.auth_new_project_mode import new_project_mode_view
+from .views.auth_login_second_step import login_second_step_view
 from .views.auth_password import own_password_view
+from .views.auth_second_step import known_computer_view, second_step_view
 from .views.account_settings import account_settings_view
 from .views.client_tokens import ClientTokenViewSet
 from .views.sign_up import sign_up_view
@@ -82,9 +84,12 @@ urlpatterns = [
     # Auth endpoints
     path('auth/csrf/', csrf_view, name='auth-csrf'),
     path('auth/login/', login_view, name='auth-login'),
+    path('auth/login/second-step/', login_second_step_view, name='auth-login-second-step'),
     path('auth/logout/', logout_view, name='auth-logout'),
     path('auth/user/', user_view, name='auth-user'),
     path('auth/password/', own_password_view, name='auth-password'),
+    path('auth/second-step/', second_step_view, name='auth-second-step'),
+    path('auth/second-step/computers/<int:pk>/', known_computer_view, name='auth-second-step-computer'),
     path('auth/new-project-mode/', new_project_mode_view, name='auth-new-project-mode'),
     path('auth/signup/', sign_up_view, name='auth-signup'),
     # Managing accounts (admin session only)

@@ -70,6 +70,14 @@ class CodedRefusal(serializers.Serializer):
     detail = serializers.CharField(help_text="A plain sentence to show.")
 
 
+class SignInRefusal(CodedRefusal):
+    """The 403 of sign in; the two numbers come with second_step_required only."""
+
+    expires_in = serializers.IntegerField(required=False, help_text="Seconds left to send the code.")
+    manager_time = serializers.IntegerField(
+        required=False, help_text="The manager's clock (Unix time), to compare with the browser's.")
+
+
 class OwnPasswordRequest(serializers.Serializer):
     """Body of ``POST /api/auth/password/`` (UR-SI-4)."""
 

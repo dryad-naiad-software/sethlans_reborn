@@ -39,6 +39,12 @@ def test_what_is_typed_is_read_as_a_phone_or_a_paper_code(typed, expected):
     assert totp.read_typed(typed) == expected
 
 
+def test_a_typed_code_never_shows_itself():
+    """It may end up in a log or an error report as text."""
+    typed = totp.read_typed('123456')
+    assert f'{typed} {typed!r}' == 'TypedCode(is_paper=False) TypedCode(is_paper=False)'
+
+
 @pytest.mark.parametrize('typed', [
     None, 123456, '', '12345', '1234567',
     '\uff11\uff12\uff13\uff14\uff15\uff16',  # full-width digits

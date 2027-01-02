@@ -55,12 +55,17 @@ class InMemoryRateLimiter:
         return self.check_and_record_window(ip)[0]
 
     def check_and_record_window(self, ip):
+        """``check_and_record_count(ip)`` without the count."""
+        return self.check_and_record_count(ip)[:2]
+
+    def check_and_record_count(self, ip):
         """Atomically check the limit for ``ip`` and record an attempt.
 
         Returns
         -------
         tuple
-            ``(limited, window_start)``. ``limited`` is ``True`` if the caller should be treated as rate-limited
+            ``(limited, window_start, count)``, ``count`` with this attempt in it.
+            ``limited`` is ``True`` if the caller should be treated as rate-limited
             (i.e., the attempt count was already at/over the limit
             BEFORE this call); the attempt is still recorded so that
             repeated probes continue to extend the window.  ``False``
@@ -85,7 +90,8 @@ class InMemoryRateLimiter:
                 self._attempts[ip] = (entry[0] + 1, entry[1])
             else:
                 self._attempts[ip] = (1, now)
-            return limited, self._attempts[ip][1]
+            count, started = self._attempts[ip]
+            return limited, started, count
 
     # ------------------------------------------------------------------
     # Legacy two-call API.

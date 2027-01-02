@@ -30,6 +30,8 @@ WINDOW_SECONDS = 300
 MAX_PHONE_CODES_PER_DAY = 30
 DAY_SECONDS = 24 * 60 * 60
 
+TOO_MANY_TEXT = "Too many login attempts. Try again later."
+
 by_address = InMemoryRateLimiter(max_attempts=MAX_ATTEMPTS, window_seconds=WINDOW_SECONDS)
 by_pair = InMemoryRateLimiter(max_attempts=MAX_ATTEMPTS, window_seconds=WINDOW_SECONDS)
 by_username = InMemoryRateLimiter(max_attempts=MAX_PER_USERNAME, window_seconds=WINDOW_SECONDS)
@@ -47,10 +49,17 @@ def _pair_key(address: str, username) -> str:
 
 
 class Attempt:
-    """One counted attempt: ``blocked`` when a limit was over; ``release()`` takes it back from the counts."""
+    """One counted attempt: ``blocked`` when a limit was over; ``release()`` takes it back from the counts.
 
-    def __init__(self, blocked: bool, marks=()):
+    ``account_blocked``: it was a limit of the account's phone codes, not that of the address.
+    ``codes_in_day``: the phone codes of the account within its 24 hours, this one included; 0 when this try
+    was not counted there.
+    """
+
+    def __init__(self, blocked: bool, marks=(), *, account_blocked: bool = False, codes_in_day: int = 0):
         self.blocked = blocked
+        self.account_blocked = account_blocked
+        self.codes_in_day = codes_in_day
         self._marks = marks
 
     def release(self) -> None:
@@ -73,28 +82,26 @@ def record_and_check(address: str, username) -> Attempt:
     return Attempt(pair or name, marks)
 
 
-def _count_in_turn(*counts) -> Attempt:
-    """Count one attempt in each ``(limiter, key)``; the first one over its limit stops before the next."""
-    marks = []
-    for limiter, key in counts:
-        blocked, started = limiter.check_and_record_window(key)
-        marks.append((limiter, key, started))
-        if blocked:
-            return Attempt(True, marks)
-    return Attempt(False, marks)
-
-
 def record_phone_code(address: str, user_pk: int) -> Attempt:
     """Count one try at a phone code, before it is checked; a right one is released.
 
-    The short count is asked before the long one, so blocked clicks do not use up the 24 hours.
+    The first limit that is over stops before the next count: the short one is asked before the long one, so
+    blocked clicks do not use up the 24 hours.
     """
-    return _count_in_turn((by_address, address_key(address)), (by_phone_code, user_pk), (by_phone_code_day, user_pk))
+    marks = []
+    for limiter, key in ((by_address, address_key(address)), (by_phone_code, user_pk), (by_phone_code_day, user_pk)):
+        blocked, started, count = limiter.check_and_record_count(key)
+        marks.append((limiter, key, started))
+        if blocked:
+            return Attempt(True, marks, account_blocked=limiter is not by_address)
+    return Attempt(False, marks, codes_in_day=count)
 
 
 def record_paper_code(address: str) -> Attempt:
     """Count one try at a paper code: by address only."""
-    return _count_in_turn((by_address, address_key(address)))
+    address = address_key(address)
+    blocked, started = by_address.check_and_record_window(address)
+    return Attempt(blocked, [(by_address, address, started)])
 
 
 def forget_phone_codes(user_pk: int) -> None:

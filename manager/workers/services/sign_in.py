@@ -17,16 +17,21 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.hashers import check_password, is_password_usable, make_password
 
 from ..models import AccountApproval
-from .second_step.session_mark import SESSION_MARK_KEY
+from .second_step.session_mark import SESSION_MARK_KEY, mark_of
 
 SESSION_BACKEND = 'workers.auth_backend.SessionModelBackend'
 
 
 @dataclass(frozen=True)
 class Credentials:
-    """The outcome: ``user`` is set only for a right password of a person's row."""
+    """The outcome: ``user`` is set only for a right password of a person's row.
+
+    ``mark`` and ``second_step`` come from the same read as the password hash that was checked.
+    """
     user: Optional[object]
     pending: bool = False
+    mark: str = ''
+    second_step: bool = False
 
 
 def hash_matches(password: str, encoded: str, setter=None) -> bool:
@@ -61,7 +66,7 @@ def check_credentials(username: str, password: str) -> Credentials:
     cost, so the time says nothing about whether a name exists.
     """
     user = (
-        get_user_model().objects.select_related('account', 'worker_profile')
+        get_user_model().objects.select_related('account', 'worker_profile', 'second_step')
         .filter(username=username).first() if username else None
     )
     usable = user is not None and not hasattr(user, 'worker_profile') and is_password_usable(user.password)
@@ -78,7 +83,7 @@ def check_credentials(username: str, password: str) -> Credentials:
         return Credentials(None)
     if outdated and not _upgraded(user, outdated[0]):
         return Credentials(None)
-    return Credentials(user)
+    return Credentials(user, mark=mark_of(user), second_step=hasattr(user, 'second_step'))
 
 
 def start_session(request, user, mark: str) -> None:

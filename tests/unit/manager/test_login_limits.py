@@ -148,3 +148,14 @@ def test_paper_codes_count_by_address_only():
         assert login_limits.record_paper_code(address).blocked
     assert not login_limits.record_paper_code('10.7.0.5').blocked
     assert not phone('10.7.0.5').blocked
+
+
+def test_a_phone_code_try_says_which_limit_refused_and_how_many_the_day_has():
+    """The address limit gets another text and no alert; the tenth code of a day raises one."""
+    assert [phone(f'10.8.0.{n}').codes_in_day for n in range(10)] == list(range(1, 11))
+    of_account = phone('10.8.1.1')
+    assert (of_account.blocked, of_account.account_blocked, of_account.codes_in_day) == (True, True, 0)
+    for n in range(10):
+        blocked('10.8.2.1', f'name{n}')
+    of_address = phone('10.8.2.1', user_pk=8)
+    assert (of_address.blocked, of_address.account_blocked, of_address.codes_in_day) == (True, False, 0)

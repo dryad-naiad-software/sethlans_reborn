@@ -24,7 +24,7 @@ from workers.services import login_limits
 from workers.services.second_step.session_mark import SESSION_MARK_KEY
 
 from .helpers import PASSWORD, make_user, make_worker_user, sign_in
-from .second_step_helpers import remember_computer, turn_on
+from .second_step_helpers import remember_computer, sign_in_with_code, turn_on
 
 pytestmark = pytest.mark.django_db
 NEW_PASSWORD = 'another-long-passphrase-7'
@@ -94,6 +94,18 @@ def test_an_admin_turns_it_off_and_the_person_signs_in_with_the_password(admin, 
     ann.refresh_from_db()
     assert ann.check_password(PASSWORD)
     sign_in(ann)
+
+
+def test_an_admin_turning_it_off_ends_every_session_of_the_person(admin, ann):
+    """Whoever holds the lost phone is out at the next request, on a remembered computer too; the admin stays."""
+    sessions = [sign_in_with_code(ann), sign_in_with_code(ann, remember=True)]
+    assert [session.get('/api/auth/user/').status_code for session in sessions] == [200, 200]
+
+    assert admin.post(f'/api/users/{ann.pk}/second-step-off/').status_code == 200
+
+    assert [session.get('/api/auth/user/').status_code for session in sessions] == [401, 401]
+    assert [session.get('/api/projects/').status_code for session in sessions] == [401, 401]
+    assert admin.get('/api/auth/user/').status_code == 200
 
 
 def test_turning_off_what_is_off_ends_no_session(admin):

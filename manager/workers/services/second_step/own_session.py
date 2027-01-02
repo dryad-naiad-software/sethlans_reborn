@@ -4,8 +4,8 @@
 """
 Changing the session of the person who is signed in, in the transaction that changes the account.
 
-Lock the user's row first, then load the session again here: what the request read at its
-start decides nothing. Change the store this returns, then write it once: ``write`` keeps the
+Lock the user's row first, then load the session again here (``lock_signed_in`` does both):
+what the request read at its start decides nothing. Change the store this returns, then write it once: ``write`` keeps the
 session's key and end, ``write_with_new_key`` gives it a new key.
 
 Every caller leaves ``request.session`` alone, on success and on a refusal. Otherwise
@@ -16,14 +16,16 @@ becomes the request's session, so the browser is told the new key.
 from importlib import import_module
 
 from django.conf import settings
-from django.contrib.auth import HASH_SESSION_KEY, SESSION_KEY
+from django.contrib.auth import HASH_SESSION_KEY, SESSION_KEY, get_user_model
 from django.utils.crypto import constant_time_compare
 
 from ...refusals import Refusal
+from ..row_locks import lock_own_rows
 from .session_mark import session_fits
 
 CHANGED_CODE = 'second_step_changed'
 CHANGED_TEXT = "The phone code was changed somewhere else. Load the page again."
+INACTIVE_TEXT = "This account is no longer active."
 
 
 def changed() -> Refusal:
@@ -51,6 +53,17 @@ def load_or_refuse(session_key, locked_user):
     if store is None:
         raise changed()
     return store
+
+
+def lock_signed_in(user_pk, session_key):
+    """Lock the user's row, then check the account and the session; returns ``(locked user, session store)``.
+
+    Call it first in the transaction. Raises 403 ``account_inactive``, or 409 ``second_step_changed``.
+    """
+    locked = lock_own_rows(get_user_model().objects.filter(pk=user_pk)).first()
+    if locked is None or not locked.is_active:
+        raise Refusal(403, 'account_inactive', INACTIVE_TEXT)
+    return locked, load_or_refuse(session_key, locked)
 
 
 def write(store) -> None:

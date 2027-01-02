@@ -14,8 +14,8 @@ from workers.refusals import Refusal
 from workers.services import login_limits
 from workers.services.second_step import own_session, session_mark, state
 
-from .helpers import LOGIN_URL, PASSWORD, PASSWORD_URL, USER_URL, make_user, sign_in
-from .second_step_helpers import remember_computer, turn_on
+from .helpers import PASSWORD, PASSWORD_URL, USER_URL, make_user, sign_in
+from .second_step_helpers import remember_computer, send_password, sign_in_with_code, turn_on
 
 pytestmark = pytest.mark.django_db
 NEW = 'a-brand-new-passphrase-42'
@@ -111,7 +111,7 @@ def test_a_request_beside_the_change_goes_on(ann, mocker, ask):
 def test_a_session_gone_meanwhile_is_not_taken_for_one_without_a_mark(ann, mocker):
     """The second look finds no session: it is over, although an empty one carries no other mark."""
     turn_on(ann)
-    client = sign_in(ann)
+    client = sign_in_with_code(ann)
     user = get_user_model().objects.get(pk=ann.pk)
     user.account.session_mark = ''
     store = Session.get_session_store_class()(key_of(client))
@@ -126,9 +126,9 @@ def test_every_sign_in_gets_a_new_key_and_an_ended_session_stays_ended(ann):
     old_key = key_of(client)
     turn_on(ann)
 
-    response = client.post(LOGIN_URL, {'username': 'ann', 'password': PASSWORD}, format='json')
+    assert send_password(client, 'ann').status_code == 403
+    sign_in_with_code(ann, client)
 
-    assert response.status_code == 200
     assert key_of(client) != old_key
     assert client.get(USER_URL).status_code == 200
     assert gate_user(old_key) is None and not Session.objects.filter(session_key=old_key).exists()

@@ -2,14 +2,19 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Not a test module. Accounts with the second step on.
+Not a test module. Accounts with the second step on, and signing in with a code.
 """
+import time
+
 from django.utils import timezone
 
 from workers.models import KnownComputer, SecondStep
 from workers.services.second_step import backup_codes, secret_box, session_mark, totp
 
+from .helpers import LOGIN_URL, PASSWORD, browser
+
 SECRET = b'12345678901234567890'
+CODE_URL = '/api/auth/login/second-step/'
 
 
 def turn_on(user, *, secret=SECRET, last_used_step=0):
@@ -32,3 +37,47 @@ def remember_computer(user, token_hash='a' * 64):
     return KnownComputer.objects.create(
         user=user, token_hash=token_hash, mark=session_mark.mark_of(user), browser='Firefox on Windows',
         password_state=user.get_session_auth_hash(), created_at=now, last_used_at=now)
+
+
+def code_now():
+    """A right phone code for this moment."""
+    return phone_code(time.time())
+
+
+def wrong_code():
+    """Six digits that are no code of these minutes."""
+    near = {phone_code(time.time() + 30 * away) for away in range(-4, 5)}
+    return next(code for code in ('000000', '111111', '222222', *map(str, range(300000, 300010))) if code not in near)
+
+
+def send_password(client, username, **extra):
+    """The first step of a sign-in."""
+    return client.post(LOGIN_URL, {'username': username, 'password': PASSWORD}, format='json', **extra)
+
+
+def send_code(client, code, address='127.0.0.1', **body):
+    """The second step of a sign-in, from ``address``."""
+    return client.post(CODE_URL, {'code': code, **body}, format='json', REMOTE_ADDR=address)
+
+
+def half_signed_in(user):
+    """A browser after the right password, asked for the code."""
+    client = browser()
+    response = send_password(client, user.username)
+    assert (response.status_code, response.json()['code']) == (403, 'second_step_required'), response.content
+    return client
+
+
+def sign_in_with_code(user, client=None, **body):
+    """A browser signed in with password and phone code; any number of times within one 30-second step."""
+    SecondStep.objects.filter(user=user).update(last_used_step=0)
+    client = client or half_signed_in(user)
+    response = send_code(client, code_now(), **body)
+    assert response.status_code == 200, response.content
+    client.credentials(HTTP_X_CSRFTOKEN=client.cookies['csrftoken'].value)  # sign in rotates the token
+    return client
+
+
+def refused(response):
+    """``(status, code)`` of an answer."""
+    return response.status_code, response.json().get('code')
