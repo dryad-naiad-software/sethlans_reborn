@@ -219,7 +219,7 @@ class TestFirewall:
 class TestUninstallDataRemoval:
 
     def test_data_is_kept_unless_asked(self, nsi: str) -> None:
-        """FR-IN-5 (decision 2a): data removal runs only under /REMOVE_DATA=1 or the checkbox."""
+        """FR-IN-5 (decision 2a): data removal runs only under /REMOVE_DATA=1 or REMOVE on the page."""
         assert 'StrCpy $REMOVE_DATA "0"' in _block(nsi, "Function un.onInit", "FunctionEnd")
         uninstall = _block(nsi, 'Section "Uninstall"', "SectionEnd")
         assert re.search(r'\$\{If\} \$REMOVE_DATA == "1"\s+Call un\.RemoveSethlansData\s+\$\{Else\}', uninstall)
