@@ -120,11 +120,11 @@ def test_the_phone_code_of_somebody_who_lost_the_phone_is_turned_off(manager, ui
     turn_on(ana)
     _open(ui_page, manager, '/users', 'tr[data-name=ana]')
     cell = ui_page.locator('tr[data-name=ana] .phone-code-cell')
-    expect(cell).to_contain_text('on')
+    expect(cell).to_have_text('on', use_inner_text=True)
 
     lb.choose(ui_page, 'ana', 'Turn off phone code')
     ui_page.get_by_role('dialog').get_by_role('button', name='Turn off').click()
-    expect(cell).to_contain_text('off')
+    expect(cell).to_have_text('off', use_inner_text=True)
     assert not SecondStep.objects.filter(user=ana).exists()
     ui_page.get_by_role('button', name='More for ana').click()
     expect(ui_page.get_by_role('menuitem', name='Reset password')).to_be_visible()
