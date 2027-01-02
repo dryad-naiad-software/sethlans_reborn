@@ -20,7 +20,8 @@ A 16-bit TIFF takes up to 8 bytes a pixel (#951).  The join compresses it only w
 much that saves depends on the picture (a noisy one: next to nothing), so the limit counts it as not compressed.
 When the settings name no colour mode, the scene decides and the manager does not know it: the limit is then that of
 a picture without transparency, which surely can be joined.  One with transparency above 535 million pixels can
-still fail at joining.
+still fail at joining.  When they name no colour depth, as from the web app, 4 bytes a pixel are counted, and a
+16-bit scene above 713 million pixels (535 million with transparency) can still fail at joining.
 """
 
 from PIL import Image
