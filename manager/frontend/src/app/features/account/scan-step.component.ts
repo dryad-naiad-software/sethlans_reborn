@@ -93,7 +93,7 @@ export class ScanStepComponent {
   protected readonly picture = signal(false);
   protected readonly said = signal('');
   protected readonly code = new FormControl('', { nonNullable: true });
-  protected readonly wrong: ErrorStateMatcher = { isErrorState: () => this.refusal() !== null };
+  protected readonly wrong: ErrorStateMatcher = { isErrorState: () => this.refusal()?.field === 'code' };
   /** Groups of four, half of them in each line. */
   protected readonly keyLines = computed(() => {
     const groups = this.setUp().key.split(' ');

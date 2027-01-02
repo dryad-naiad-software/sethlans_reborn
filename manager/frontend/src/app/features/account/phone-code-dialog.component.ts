@@ -76,6 +76,7 @@ export class PhoneCodeDialogComponent {
   }
 
   private ask<T>(request: Observable<T>, next: (answer: T) => void): void {
+    if (this.busy()) return; // the steps hear of `busy` only when the page is drawn again
     this.busy.set(true);
     this.refusal.set(null);
     request.subscribe({

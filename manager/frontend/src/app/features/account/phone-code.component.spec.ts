@@ -22,6 +22,7 @@ describe('The phone code on the Account page', () => {
     await page.render(ON);
     page.find('.forget')!.focus();
     await page.click('.forget');
+    await page.click('.forget'); // a double click asks once
     await page.answer('computers/3/', null, 204);
     expect(document.querySelectorAll('.computer').length).toBe(1);
     expect(document.activeElement).toBe(page.find('h2'));

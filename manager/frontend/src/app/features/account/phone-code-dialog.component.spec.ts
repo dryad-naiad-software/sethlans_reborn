@@ -60,6 +60,7 @@ describe('The phone code dialogs', () => {
     await page.render(OFF);
     await page.toPicture();
     page.type('input.code', '123456');
+    page.find('.go')!.click(); // a double click asks once
     await page.click('.go');
     await page.escape();
     expect(page.fixture.componentInstance.holdsPage()).toBeTrue();
@@ -79,6 +80,9 @@ describe('The phone code dialogs', () => {
     await page.render(OFF);
     await page.toPicture();
     page.type('input.code', '123456');
+    await page.click('.go');
+    await page.answer('confirm/', { code: 'second_step_changed', detail: 'Changed somewhere else.' }, 409);
+    expect(page.find('input.code')!.getAttribute('aria-invalid')).withContext('not about the code').toBe('false');
     await page.click('.go');
     const detail = "The manager's clock and your phone differ by about 4 minutes. Correct the clock, then try again.";
     await page.answer('confirm/', { code: 'clock_differs', detail }, 400);

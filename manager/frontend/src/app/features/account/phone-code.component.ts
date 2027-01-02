@@ -122,6 +122,7 @@ export class PhoneCodeComponent implements OnInit, OnDestroy {
   }
 
   protected forget(computer: KnownComputer): void {
+    if (this.forgetting()) return;
     this.forgetting.set(true);
     this.service.forget(computer).subscribe({
       next: () => this.forgotten(computer),
