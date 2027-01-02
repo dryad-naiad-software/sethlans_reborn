@@ -141,24 +141,25 @@ def _session_user(store):
     """The user of a live session, or ``None``; reads only.
 
     The checks of ``django.contrib.auth.get_user`` without its writes: a
-    session whose hash no longer matches is left for Django to flush.
+    session whose hash no longer matches is left for Django to flush. Then
+    the check of ``middleware.session_mark``.
     """
     from django.conf import settings
     from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY, get_user_model, load_backend
     from django.utils.crypto import constant_time_compare
+    from workers.services.second_step.session_mark import current_session
 
-    data = store.load()
-    backend_path = data.get(BACKEND_SESSION_KEY)
-    if SESSION_KEY not in data or backend_path not in settings.AUTHENTICATION_BACKENDS:
+    backend_path = store.get(BACKEND_SESSION_KEY)
+    if SESSION_KEY not in store or backend_path not in settings.AUTHENTICATION_BACKENDS:
         return None
-    user = load_backend(backend_path).get_user(get_user_model()._meta.pk.to_python(data[SESSION_KEY]))
-    stored = data.get(HASH_SESSION_KEY)
+    user = load_backend(backend_path).get_user(get_user_model()._meta.pk.to_python(store[SESSION_KEY]))
+    stored = store.get(HASH_SESSION_KEY)
     if user is None or not stored:
         return None
-    if constant_time_compare(stored, user.get_session_auth_hash()):
-        return user
-    fallbacks = user.get_session_auth_fallback_hash()
-    return user if any(constant_time_compare(stored, fallback) for fallback in fallbacks) else None
+    hashes = (user.get_session_auth_hash(), *user.get_session_auth_fallback_hash())
+    if not any(constant_time_compare(stored, known) for known in hashes):
+        return None
+    return None if current_session(store, user) is None else user
 
 
 def _session(headers):

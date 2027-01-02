@@ -17,6 +17,7 @@ from django.views.decorators.debug import sensitive_variables
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.response import Response
 
 from sethlans_manager import runtime_state
@@ -73,7 +74,11 @@ def client_pairing_view(request):
         return Response({"detail": CERT_NOT_READY}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     if _code_rate_limiter.check_and_record(request.user.pk):
         return Response({"detail": TOO_MANY_CODES}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-    code, expires_at = client_pairing.create_code(request.user, body.validated_data['client_kind'])
+    try:
+        code, expires_at = client_pairing.create_code(
+            request.user, body.validated_data['client_kind'], session_key=request.session.session_key or '')
+    except client_pairing.SessionEnded:
+        raise NotAuthenticated() from None
     logger.info(
         "Client pairing code (%s) made by user id=%s", body.validated_data['client_kind'], request.user.pk,
     )

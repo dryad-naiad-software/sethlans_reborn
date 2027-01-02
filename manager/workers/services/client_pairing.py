@@ -35,6 +35,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from ..enrollment_key import CROCKFORD_ALPHABET
 from ..models import ClientPairingCode, ClientToken
+from .second_step import own_session
 
 CODE_LENGTH = 8
 CODE_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{8}$")
@@ -53,6 +54,10 @@ _CODE_ATTEMPTS = 3
 
 class InvalidCode(Exception):
     """The code is wrong, expired, used, of another kind, or its user is inactive."""
+
+
+class SessionEnded(Exception):
+    """The session that asked for a code was ended before the code was made."""
 
 
 class TooManyComputers(Exception):
@@ -119,8 +124,15 @@ def _lock_user(user_id):
         model.objects.select_for_update().filter(pk=user_id).exists()
 
 
+def _check_session(user_id, session_key) -> None:
+    """Under the user lock: the session must still be signed in, as the account is now."""
+    user = get_user_model().objects.filter(pk=user_id, is_active=True).first()
+    if user is None or own_session.load_live(session_key, user) is None:
+        raise SessionEnded()
+
+
 @sensitive_variables('code')
-def create_code(user, client_kind):
+def create_code(user, client_kind, *, session_key=None):
     """Make a code for ``user`` and ``client_kind`` (BA-MGR-2, -3).
 
     Returns ``(display_code, expires_at)``.  The user's other unused codes
@@ -128,6 +140,13 @@ def create_code(user, client_kind):
     kinds stay.  The user's row is locked first, so two creates of one user
     go one after the other and leave one unused code per kind on
     PostgreSQL and MySQL too.
+
+    ``session_key``: the session that asks (``''`` for none), checked again
+    after the lock, since it may have ended while this waited; a code made then
+    would outlive it.  ``None`` only where no session is involved.
+
+    Raises:
+        SessionEnded: that session is over; no code is made.
     """
     for attempt in range(_CODE_ATTEMPTS):
         code = _new_code()
@@ -136,6 +155,8 @@ def create_code(user, client_kind):
         try:
             with transaction.atomic():
                 _lock_user(user.pk)
+                if session_key is not None:
+                    _check_session(user.pk, session_key)
                 delete_stale_codes(now)
                 ClientPairingCode.objects.filter(
                     user=user, client_kind=client_kind, used_at__isnull=True,
