@@ -12,7 +12,7 @@ from pathlib import Path
 import psutil
 import pytest
 
-from sethlans_worker_agent.unreal_executor import command, orphans, process_runner, user_state
+from sethlans_worker_agent.unreal_executor import command, isolation_state, orphans, process_runner, user_state
 from sethlans_worker_agent.unreal_executor.job_object import JobObject
 from sethlans_worker_agent.unreal_executor.runner_types import MB, WARMUP_SUCCESS, RunSpec
 
@@ -130,7 +130,29 @@ def test_runner_child_sees_the_isolation_environment(tmp_path, profile):
     assert f"USERPROFILE={profile / 'Profile'}" in text and f"TEMP={profile / 'Temp'}" in text
 
 
+def _folders_outside_user_profile():
+    """This computer's shell folders, of those the check looks at, not at their usual place in ``%USERPROFILE%``."""
+    import winreg
+    outside = []
+    key_name = r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
+    usual = {'Local AppData': r'%userprofile%\appdata\local', 'AppData': r'%userprofile%\appdata\roaming',
+             'Personal': r'%userprofile%\documents'}  # 'Personal' is Documents
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_name) as key:
+        for name, place in usual.items():
+            try:
+                value, _kind = winreg.QueryValueEx(key, name)  # as written: not expanded
+            except FileNotFoundError:
+                continue
+            if value.rstrip('\\').lower() != place:
+                outside.append(name)
+    return outside
+
+
 def test_known_folder_probe_through_the_runner_resolves_into_the_farm_profile(tmp_path, profile):
+    """FR-UE-27: the real probe; #956: not on a computer whose folders do not move with the user profile."""
+    outside = _folders_outside_user_profile()
+    if outside:
+        pytest.skip(f"this computer's shell folders do not follow the user profile: {', '.join(outside)}")
     spec = spec_for(tmp_path, launch_for(profile, user_state.probe_command()))
     outcome = process_runner.run(spec, process_runner.RunnerRegistry())
     assert outcome.reason == 'exited' and outcome.survivors == ()
@@ -138,6 +160,7 @@ def test_known_folder_probe_through_the_runner_resolves_into_the_farm_profile(tm
     result = user_state.evaluate_probe_output(stdout, str(profile), lambda: 0.0)
     assert result.ok, result.reason
     assert user_state.check_known_folders(str(profile)).ok
+    assert isolation_state._check(str(profile)).ok  # the worker's own default check
 
 
 def test_known_folder_check_fails_when_the_profile_folders_are_missing(tmp_path):

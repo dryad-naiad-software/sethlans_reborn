@@ -49,6 +49,19 @@ def tree():
         parent.communicate(timeout=30)
 
 
+@pytest.fixture()
+def one_look_at_the_stand_in(monkeypatch):
+    """The stand-in root never goes, so one look at it is enough. The late child's wait stays the real one: it
+    ends as soon as the child is gone, however busy the computer is (#956)."""
+    real = process_tree.wait_gone
+
+    def wait_gone(procs, timeout_s, root_pid=None):
+        procs = list(procs)
+        return real(procs, 0 if any(isinstance(p, _Survives) for p in procs) else timeout_s, root_pid)
+
+    monkeypatch.setattr(process_tree, 'wait_gone', wait_gone)
+
+
 def _stale(pid, name=None):
     """A ``Process`` as cached for an earlier owner of ``pid``."""
     proc = psutil.Process(pid)
@@ -65,25 +78,27 @@ def _plant(monkeypatch, pid, name=None):
     assert psutil._pmap[pid] is stale and stale != psutil.Process(pid)  # fails loudly if psutil changes
 
 
-def test_the_runner_default_scan_finds_a_late_child_behind_a_stale_entry(tree, monkeypatch):
+def test_the_runner_default_scan_finds_a_late_child_behind_a_stale_entry(
+        tree, monkeypatch, one_look_at_the_stand_in):
     """#606: the stale entry's ``ppid()`` raised, so the late child was neither killed nor reported."""
     parent, child = tree
     _plant(monkeypatch, child.pid)
     spec = SimpleNamespace(spill=None, ram_target=None, phase='render', first_output_dir=None,
                            on_first_output=None, excluded_images=frozenset())
-    runner = process_runner.ProcessRunner(spec, windows=False, process_factory=_Survives, exit_wait_s=0.5)
+    runner = process_runner.ProcessRunner(spec, windows=False, process_factory=_Survives, exit_wait_s=30)
     runner.proc = SimpleNamespace(pid=parent.pid, poll=parent.poll)
     survivors = runner._confirm()
     child.wait(timeout=10)
     assert [pid for pid, _exe in survivors] == [parent.pid]  # the stand-in root only
 
 
-def test_a_late_child_on_a_reused_target_pid_is_killed_and_the_target_not_waited_on(tree, monkeypatch):
+def test_a_late_child_on_a_reused_target_pid_is_killed_and_the_target_not_waited_on(
+        tree, monkeypatch, one_look_at_the_stand_in):
     """#606: a gone target is no survivor, and the new process on its PID is compared by (pid, create_time)."""
     parent, child = tree
     monkeypatch.setattr(psutil, 'pids', lambda: [child.pid])
     snapshot = [_Survives(parent.pid), _stale(child.pid)]
-    survivors = process_tree.confirm_fallback_exit(snapshot, frozenset(), timeout_s=0.5)
+    survivors = process_tree.confirm_fallback_exit(snapshot, frozenset(), timeout_s=30)
     child.wait(timeout=10)
     assert [pid for pid, _exe in survivors] == [parent.pid]
 

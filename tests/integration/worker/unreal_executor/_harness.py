@@ -6,6 +6,8 @@ Harness for the executor integration tests: a real cache under ``tmp_path``,
 a local directory standing in for the share, the fake engine, a fake GPU
 sampler and a fake manager (cancel watcher, release, upload, pilot-result,
 shots-result, frames, piece-result, sound-result). ``sampler = None`` runs a job with no GPU memory reading at all.
+The known-folder check gets a made-up answer (``passing_folder_check``), so these tests do not depend on this
+computer's shell-folder settings (#956).
 """
 import functools
 import json
@@ -57,6 +59,12 @@ def free_port(count: int = SLOT_PORTS, start=None) -> int:
         if all(port_is_free('0.0.0.0', p) for p in range(port, port + count)):
             return port
     raise RuntimeError(f'No {count} consecutive free ports in {PORT_RANGE.start}-{PORT_RANGE.stop - 1}')
+
+
+def passing_folder_check(profile, clock):
+    """Stands for ``isolation_state._check``: the real comparison over a made-up probe answer for ``profile``."""
+    answer = json.dumps({'folders': user_state.expected_known_folders(profile)})
+    return user_state.evaluate_probe_output(answer, profile, clock)
 
 
 class FakeSampler:
@@ -157,6 +165,7 @@ class Harness:
         self.sha = make_zip(self.share / 'incoming' / 'demo.zip', self.project_files(opts or {}))
         self.port = free_port()
         monkeypatch.setattr(executor.config_unreal, 'ZEN_PORT', self.port)
+        monkeypatch.setattr(isolation_state, '_check', passing_folder_check)
         self.make_profile()
         self.sampler = FakeSampler(self.exe)
         self.manager = FakeManager()

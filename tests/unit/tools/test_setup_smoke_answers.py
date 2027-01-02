@@ -82,18 +82,21 @@ def test_result_problems_names_a_bad_result(code, stdout, skipped, problem):
     assert problem in "; ".join(step.result_problems(code, stdout, skipped=skipped))
 
 
-@pytest.mark.parametrize("text, finished, problem", [
-    (_ini(), "manager", None),
-    (_ini(extra=f"password = {PASSWORD}\n"), "manager", "plain admin password"),
-    (_ini(password_hash="pbkdf2_sha256$1$other$hash"), "manager", "not the hash"),
-    (_ini(), None, "setup_finished() is None"),
+@pytest.mark.parametrize("ini_args, finished, problem", [
+    ({}, "manager", None),
+    ({"extra": f"password = {PASSWORD}\n"}, "manager", "plain admin password"),
+    ({"password_hash": "pbkdf2_sha256$1$other$hash"}, "manager", "not the hash"),
+    ({}, None, "setup_finished() is None"),
 ], ids=["good", "plain-password", "other-hash", "not-finished"])
-def test_settings_problems(tmp_path, mocker, text, finished, problem):
-    """FR-SM-6, FR-UA-2: sethlans.ini is finished, holds the given hash and no plain password."""
+def test_settings_problems(tmp_path, mocker, ini_args, finished, problem):
+    """FR-SM-6, FR-UA-2: sethlans.ini is finished, holds the given hash and no plain password.
+
+    #956: the text is made here, not at collection: the check refuses an old ``completed_at``.
+    """
     mocker.patch.object(step.settings_file, "setup_finished", return_value=finished)
     mocker.patch.object(step.owner_only_acl, "verify_owner_only", return_value=True)
     ini = tmp_path / "sethlans.ini"
-    ini.write_text(text, encoding="utf-8")
+    ini.write_text(_ini(**ini_args), encoding="utf-8")
 
     problems = step.settings_problems(ini, PASSWORD, HASH)
 
