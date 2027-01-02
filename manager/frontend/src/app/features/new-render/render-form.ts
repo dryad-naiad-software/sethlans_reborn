@@ -45,6 +45,8 @@ export class RenderForm {
   readonly framerateNote: string | null;
   blenderSeries: string | null;
   renderType: RenderType;
+  /** The kind was chosen by the person, not taken from the scene. */
+  kindChosen = false;
   /** Set when a change of one field had to change another one. */
   notice = '';
   /** "Other size" or other samples were chosen: their fields stay open whatever the numbers are. */
@@ -126,6 +128,7 @@ export class RenderForm {
 
   setRenderType(type: RenderType): void {
     this.renderType = type;
+    this.kindChosen = true;
     this.onRenderTypeChange();
   }
 

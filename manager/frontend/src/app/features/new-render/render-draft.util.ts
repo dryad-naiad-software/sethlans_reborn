@@ -8,6 +8,7 @@
  */
 import { DRAFT_PREFIX } from '../../core/services/render-drafts.util';
 import { JobCreateDialogData, RenderType } from '../projects/job-create-form.types';
+import { keepEntered, markEntered } from './entered-values.util';
 import { RenderForm } from './render-form';
 
 export type NewProjectMode = 'guided' | 'advanced';
@@ -21,6 +22,10 @@ export interface RenderDraft {
   from?: string;
   renderType?: RenderType;
   values?: Record<string, unknown>;
+  /** Whether the form had the scene's values; without them only what was entered goes over those read since. */
+  sceneRead?: boolean;
+  /** The fields the person changed: they stay when the scene is read later. */
+  entered?: string[];
   sizeOther?: boolean;
   samplesOther?: boolean;
 }
@@ -58,8 +63,15 @@ export function dropDraft(projectId: DraftProject): void {
 /** Puts the kept values back, when they belong to this scene and the same start. */
 export function applyDraft(model: RenderForm, draft: RenderDraft, assetId: number, from: string): void {
   if (!draft.values || !draft.renderType || draft.assetId !== assetId || (draft.from ?? '') !== from) return;
+  if (draft.sceneRead === false && model.scene) {
+    const old = new RenderForm({ scene: null, blenderSeries: model.blenderSeries, renderType: draft.renderType });
+    applyDraft(old, draft, assetId, from);
+    keepEntered(model, old);
+    return;
+  }
   model.renderType = draft.renderType;
   model.form.patchValue(draft.values);
+  markEntered(model, draft.entered ?? []);
   model.sizeOther = draft.sizeOther === true;
   model.samplesOther = draft.samplesOther === true;
   model.syncSamples();

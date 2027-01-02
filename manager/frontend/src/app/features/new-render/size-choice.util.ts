@@ -55,6 +55,9 @@ export function chooseSize(model: RenderForm, choice: string): void {
   const size = choice === SCENE_CHOICE ? sceneSize(model) : preset ? { x: preset.x, y: preset.y, percentage: 100 } : null;
   if (size) {
     model.form.patchValue({ resolutionX: size.x, resolutionY: size.y, resolutionPercentage: size.percentage });
+    // All three were chosen, also one that had that number before.
+    const { resolutionX, resolutionY, resolutionPercentage } = model.form.controls;
+    for (const control of [resolutionX, resolutionY, resolutionPercentage]) control.markAsDirty();
   }
 }
 

@@ -16,6 +16,7 @@ import { refusable } from './refusable.util';
 import { ProjectRender, ProjectRendersService, MAX_RENDERS } from '../../core/services/project-renders.service';
 import { freeName } from './scene-values.util';
 import { applyDraft, dropDraft, readDraft } from './render-draft.util';
+import { keepEntered } from './entered-values.util';
 import { EarlierRender } from './earlier-render.service';
 import { matchingVersion, versionSentence } from './scene-values.util';
 
@@ -195,6 +196,8 @@ export class NewRenderStore {
     if (!old) {
       applyDraft(model, readDraft(project.id, this.auth.user?.username), asset.id, this.from);
       dropDraft(project.id); // one reload, one restore
+    } else {
+      keepEntered(model, old);
     }
     this.model.set(model);
     const match = justRead && this.newProject ? matchingVersion(scene, project, this.versions()) : null;
