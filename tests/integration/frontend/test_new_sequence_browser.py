@@ -104,7 +104,10 @@ def test_the_reading_of_new_shots_and_a_frame_range_on_a_phone(manager, ui_page)
     expect(ui_page.locator('input[name=map]')).to_have_value(seed.MAP_PATH)
     assert fits()
     ui_page.locator('input[name=map]').fill('/Game/Maps/Night.Night')
-    ui_page.get_by_role('button', name='Read shots').click()
+    # The page says that it waits as soon as the button is pressed; the reading exists once the manager has answered.
+    with ui_page.expect_response(lambda answer: answer.request.method == 'POST'
+                                 and answer.url.endswith('/api/sequence-discoveries/')):
+        ui_page.get_by_role('button', name='Read shots').click()
     expect(ui_page.locator('.discovery-status')).to_contain_text('Waiting for a machine')
     assert SequenceDiscovery.objects.filter(map='/Game/Maps/Night.Night', status='QUEUED').count() == 1
     assert fits()
